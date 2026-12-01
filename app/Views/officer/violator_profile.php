@@ -112,12 +112,16 @@
 
             <!-- Identity -->
             <div class="vp-hero-info">
+                <div class="vp-hero-eyebrow">
+                    <span class="vp-hero-eyebrow-rule" aria-hidden="true"></span>
+                    <span>Violator Record</span>
+                    <span class="vp-hero-eyebrow-dot" aria-hidden="true">&middot;</span>
+                    <span>Apprehension History</span>
+                </div>
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                     <h2 class="vp-hero-name mb-0"><?= esc($violator['name']) ?></h2>
                     <?php if (!empty($violator['license_plate']) && !in_array(strtolower(trim($violator['license_plate'])), ['no', 'none', 'n/a', '-'])): ?>
                         <span class="vp-hero-plate"><?= tricycle_icon('me-1') ?><?= esc(strtoupper($violator['license_plate'])) ?></span>
-                    <?php else: ?>
-                        <span class="vp-hero-plate"><i class="bi bi-person-vcard me-1"></i>Record #<?= (int) $photoViolatorId ?></span>
                     <?php endif; ?>
                     <span class="vp-hero-outcome vp-hero-outcome--<?= esc($outcomeTone) ?>">
                         <?php if ($outcomeTone === 'paid'): ?><i class="bi bi-check-circle-fill me-1"></i>
@@ -156,7 +160,7 @@
             </div>
 
             <!-- Outcome HUD: what the record stands at right now -->
-            <div class="vp-hero-hud ms-lg-auto me-lg-3">
+            <div class="vp-hero-hud vp-hero-hud--<?= esc($outcomeTone) ?> ms-lg-auto me-lg-3">
                 <div class="vp-hud-status vp-hud-status--<?= esc($outcomeTone) ?>">
                     <span class="vp-radar-dot vp-radar-dot--<?= esc($outcomeTone) ?>"></span>
                     <span class="fw-bold"><?= esc($outcomeHeadline) ?></span>
@@ -199,7 +203,39 @@
        floating orbs, a circular portrait with an outcome dot, the identity
        block, an outcome HUD and the photo actions. */
     .vp-hero { position:relative; overflow:hidden; border-radius:20px; padding:1.9rem 2rem; margin-bottom:1rem; background:linear-gradient(135deg,#1e3a8a 0%,#3b82f6 50%,#0066ff 100%); box-shadow:0 12px 32px rgba(30, 58, 138,.25); border:1px solid rgba(255,255,255,.15); isolation:isolate; }
+    .vp-hero::before {
+        content:'';
+        position:absolute;
+        inset:0;
+        z-index:0;
+        pointer-events:none;
+        /* A faint dot matrix fades across the banner, matching the officer
+           profile's texture. The mask keeps the HUD on a calm surface. */
+        background:radial-gradient(circle at 1px 1px, rgba(255,255,255,.13) 1px, transparent 0) 0 0 / 22px 22px;
+        -webkit-mask-image:linear-gradient(90deg, #000 0%, rgba(0,0,0,.35) 62%, transparent 100%);
+        mask-image:linear-gradient(90deg, #000 0%, rgba(0,0,0,.35) 62%, transparent 100%);
+    }
     .vp-hero-content { position:relative; z-index:2; display:flex; flex-wrap:wrap; align-items:center; gap:1.35rem; }
+    .vp-hero-eyebrow {
+        display:flex;
+        align-items:center;
+        flex-wrap:wrap;
+        gap:.55rem;
+        margin-bottom:.5rem;
+        color:rgba(255,255,255,.78);
+        font-size:.68rem;
+        font-weight:700;
+        letter-spacing:.14em;
+        text-transform:uppercase;
+    }
+    .vp-hero-eyebrow-rule {
+        width:22px;
+        height:2px;
+        border-radius:2px;
+        background:#93c5fd;
+        box-shadow:0 0 8px rgba(147,197,253,.7);
+    }
+    .vp-hero-eyebrow-dot { color:rgba(255,255,255,.45); }
 
     .vp-hero-avatar-wrap { position:relative; width:104px; height:104px; flex-shrink:0; border-radius:50%; }
     .vp-avatar-display { width:100%; height:100%; border-radius:50%; overflow:hidden; position:relative; background:rgba(255,255,255,.12); }
@@ -214,17 +250,39 @@
     .vp-outcome-dot--cancelled { background:#94a3b8; }
 
     .vp-hero-info { min-width:0; flex:1 1 320px; }
-    .vp-hero-name { font-size:1.7rem; font-weight:800; color:#fff; letter-spacing:-.03em; }
+    .vp-hero-name { font-size:1.55rem; font-weight:800; color:#fff; letter-spacing:-.035em; line-height:1.15; text-shadow:0 2px 14px rgba(8,30,80,.35); }
     .vp-hero-plate { display:inline-flex; align-items:center; background:#fff; color:#0052cc; font-weight:800; font-size:.78rem; letter-spacing:.04em; padding:.32rem .7rem; border-radius:999px; box-shadow:0 2px 8px rgba(0,0,0,.18); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
     .vp-hero-outcome { display:inline-flex; align-items:center; font-size:.73rem; font-weight:700; padding:.3rem .75rem; border-radius:20px; letter-spacing:.03em; text-transform:uppercase; }
     .vp-hero-outcome--paid { background:rgba(4,47,34,.55); border:1px solid rgba(167,243,208,.45); color:#a7f3d0; }
     .vp-hero-outcome--pending { background:rgba(127,29,29,.55); border:1px solid rgba(254,202,202,.55); color:#fecaca; }
     .vp-hero-outcome--cancelled { background:rgba(15,23,42,.5); border:1px solid rgba(203,213,225,.4); color:#e2e8f0; }
-    .vp-hero-meta { display:flex; flex-wrap:wrap; gap:.35rem 1.05rem; color:rgba(255,255,255,.82); font-size:.85rem; margin-top:.4rem; }
-    .vp-hero-meta span { display:inline-flex; align-items:center; min-width:0; }
+    .vp-hero-meta { display:flex; flex-wrap:wrap; gap:.45rem; color:rgba(255,255,255,.86); font-size:.8rem; margin-top:.5rem; }
+    /* Plain detail lines read as glass chips; the sanction badge and warning
+       keep their own, more assertive treatments. */
+    .vp-hero-meta > span { display:inline-flex; align-items:center; min-width:0; }
+    .vp-hero-meta > span:not(.badge):not(.sanction-warning) {
+        gap:.35rem;
+        padding:.28rem .65rem;
+        border-radius:999px;
+        background:rgba(255,255,255,.1);
+        border:1px solid rgba(255,255,255,.16);
+        line-height:1.2;
+    }
     .vp-hero-meta i { opacity:.85; }
 
-    .vp-hero-hud { background:rgba(15,23,42,.45); backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,.18); border-radius:16px; padding:.75rem 1.25rem; display:flex; flex-direction:column; gap:.35rem; box-shadow:0 8px 24px rgba(0,0,0,.2); min-width:0; }
+    .vp-hero-hud { position:relative; overflow:hidden; background:rgba(15,23,42,.45); backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,.18); border-radius:16px; padding:.8rem 1.3rem; display:flex; flex-direction:column; gap:.4rem; box-shadow:0 8px 24px rgba(0,0,0,.2); min-width:0; }
+    .vp-hero-hud::before {
+        content:'';
+        position:absolute;
+        top:0;
+        left:0;
+        right:0;
+        height:2px;
+        pointer-events:none;
+    }
+    .vp-hero-hud--paid::before { background:linear-gradient(90deg,#4ade80,rgba(74,222,128,0)); }
+    .vp-hero-hud--pending::before { background:linear-gradient(90deg,#f87171,rgba(248,113,113,0)); }
+    .vp-hero-hud--cancelled::before { background:linear-gradient(90deg,#94a3b8,rgba(148,163,184,0)); }
     .vp-hud-status { display:inline-flex; align-items:center; gap:.45rem; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; }
     .vp-hud-status--paid { color:#4ade80; }
     .vp-hud-status--pending { color:#fca5a5; }
@@ -248,7 +306,7 @@
 
     .vp-hero-orb { position:absolute; border-radius:50%; pointer-events:none; z-index:1; filter:blur(55px); opacity:.38; }
     .vp-hero-orb-1 { width:240px; height:240px; background:#60a5fa; top:-70px; right:8%; animation:vpOrbFloat 14s ease-in-out infinite alternate; }
-    .vp-hero-orb-2 { width:160px; height:160px; background:#c084fc; bottom:-55px; right:28%; animation:vpOrbFloat 18s ease-in-out infinite alternate-reverse; }
+    .vp-hero-orb-2 { width:160px; height:160px; background:#93c5fd; bottom:-55px; right:28%; animation:vpOrbFloat 18s ease-in-out infinite alternate-reverse; }
     .vp-hero-orb-3 { width:120px; height:120px; background:#93c5fd; top:20%; right:4%; animation:vpOrbFloat 11s ease-in-out infinite alternate; }
     @keyframes vpOrbFloat { from { transform:translate(0,0); } to { transform:translate(18px,14px); } }
 
@@ -265,6 +323,31 @@
     .vp-outcome-value--paid { color:#15803d; }
     .vp-outcome-value--cancelled { color:#475569; }
     .vp-outcome-sub { display:block; font-size:.72rem; color:#52627a; margin-top:.1rem; overflow-wrap:anywhere; }
+
+    /* ── RECORDS CARD & FILTERS ─────────────────────────────────────────── */
+    /* The ledger carries the same thin outcome accent the officer profile's
+       record card wears, tying the two pages to one visual language. */
+    #citationRecordsCard { position:relative; }
+    #citationRecordsCard::before {
+        content:'';
+        position:absolute;
+        top:0; left:0; right:0;
+        height:3px;
+        z-index:2;
+        pointer-events:none;
+        background:linear-gradient(90deg, var(--brand-primary), transparent 85%);
+    }
+    /* The shell scales whole table rows on hover; on a dense ledger that
+       shifts every value under the cursor. Keep the highlight, drop the move. */
+    #citationRecordsTable tbody tr:hover { transform:none !important; }
+    @media (min-width:1260px) {
+        #citationRecordsTable.table-hover tbody tr:hover > td {
+            background-color:rgba(var(--brand-rgb), .035) !important;
+        }
+        :root[data-bs-theme="dark"] #citationRecordsTable.table-hover tbody tr:hover > td {
+            background-color:#172554 !important;
+        }
+    }
 
     /* ── RESPONSIVE — same steps as the admin profile's banner ── */
     @media (max-width: 991px) {
@@ -299,12 +382,15 @@
     @media print {
         .vp-hero { background:#fff !important; border:1px solid #94a3b8 !important; box-shadow:none !important; border-radius:0 !important; padding:10px 0 !important; margin-bottom:0 !important; }
         .vp-hero-orb,
+        .vp-hero::before,
+        .vp-hero-hud::before,
         .vp-outcome-dot,
         .vp-avatar-overlay,
         .vp-hero-upload,
         .vp-avatar-spinner,
         .vp-radar-dot,
         #violatorPhotoForm { display:none !important; }
+        #citationRecordsCard::before { display:none !important; }
         .vp-hero-name,
         .vp-hero-meta,
         .vp-hero-meta *,
@@ -338,33 +424,8 @@
             <h5 class="mb-0 fw-bold d-flex align-items-center gap-2" style="color: #0f172a;">
                 <i class="bi bi-clock-history text-primary"></i> Complete Citation Records
             </h5>
-            <?php
-                // Pending and paid are counted here so the chips below can section
-                // the record the same way the ledger and the admin directory do.
-                $citationCount = count($tickets ?? []);
-                $citationPendingCount = 0;
-                $citationPaidCount    = 0;
-                foreach (($tickets ?? []) as $ticketStatusRow) {
-                    $ticketStatus = strtolower((string) ($ticketStatusRow['status'] ?? ''));
-                    if ($ticketStatus === 'paid') {
-                        $citationPaidCount++;
-                    } elseif ($ticketStatus === 'pending') {
-                        $citationPendingCount++;
-                    }
-                }
-            ?>
+            <?php $citationCount = count($tickets ?? []); ?>
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <div class="vp-section-chips" role="group" aria-label="Filter citations by status">
-                    <button type="button" class="vp-section-chip active" data-citation-filter="all" aria-pressed="true">
-                        All <span class="vp-section-count"><?= number_format($citationCount) ?></span>
-                    </button>
-                    <button type="button" class="vp-section-chip vp-section-chip--pending" data-citation-filter="pending" aria-pressed="false">
-                        Pending <span class="vp-section-count"><?= number_format($citationPendingCount) ?></span>
-                    </button>
-                    <button type="button" class="vp-section-chip vp-section-chip--paid" data-citation-filter="paid" aria-pressed="false">
-                        Paid <span class="vp-section-count"><?= number_format($citationPaidCount) ?></span>
-                    </button>
-                </div>
                 <span class="badge bg-secondary-subtle text-secondary rounded-pill px-3 py-1.5 fw-semibold"
                       style="font-size: 0.78rem;"
                       title="Tickets listed below; the sanction record beside the name counts every apprehension">
@@ -518,12 +579,6 @@
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
-                            <!-- Shown when the chosen section has nothing in it. -->
-                            <tr id="citationFilterEmpty" class="d-none">
-                                <td colspan="8" class="text-center text-muted py-4" style="font-size: 0.85rem;">
-                                    <i class="bi bi-funnel me-1"></i>No citations in this section.
-                                </td>
-                            </tr>
                         </tbody>
                     </table>
                 </div>
@@ -875,51 +930,6 @@
     border-color: #fca5a5;
     color: #991b1b;
 }
-/* Pending / Paid section chips over the citation record */
-.vp-section-chips {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px;
-    border-radius: 999px;
-    background: #f1f5f9;
-    border: 1px solid #e2e8f0;
-}
-.vp-section-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    border: 1px solid transparent;
-    background: transparent;
-    border-radius: 999px;
-    padding: 4px 11px;
-    font-size: 0.78rem;
-    font-weight: 700;
-    color: #475569;
-    cursor: pointer;
-    transition: background-color .16s ease, color .16s ease, box-shadow .16s ease;
-}
-.vp-section-chip:hover { background: #e2e8f0; color: #1e293b; }
-.vp-section-chip.active {
-    background: #fff;
-    border-color: #cbd5e1;
-    color: #0f172a;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, .12);
-}
-.vp-section-count {
-    font-family: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
-    font-size: 0.7rem;
-    padding: 1px 6px;
-    border-radius: 999px;
-    background: rgba(15, 23, 42, .08);
-}
-.vp-section-chip--pending .vp-section-count { background: #fee2e2; color: #991b1b; }
-.vp-section-chip--paid .vp-section-count { background: #d1fae5; color: #047857; }
-:root[data-bs-theme="dark"] .vp-section-chips { background: #0f172a; border-color: #1e293b; }
-:root[data-bs-theme="dark"] .vp-section-chip { color: #94a3b8; }
-:root[data-bs-theme="dark"] .vp-section-chip:hover { background: #1e293b; color: #e2e8f0; }
-:root[data-bs-theme="dark"] .vp-section-chip.active { background: #1e293b; border-color: #334155; color: #f1f5f9; }
-:root[data-bs-theme="dark"] .vp-section-count { background: rgba(255, 255, 255, .12); }
 /* Official Receipt number under the PAID pill: an explicit label plus the
    number itself, sized to read at a glance instead of a faint caption. */
 /* Block wrapper so the pill drops onto its own line under the PAID pill
@@ -1409,36 +1419,5 @@
     }
 })();
 
-// Section the citation record by status, the same All / Pending / Paid split
-// the ledger and the admin directory use.
-(function () {
-    const chips = Array.from(document.querySelectorAll('.vp-section-chip'));
-    const table = document.getElementById('citationRecordsTable');
-    if (!chips.length || !table) return;
-
-    const rows  = Array.from(table.querySelectorAll('tbody tr[data-citation-status]'));
-    const empty = document.getElementById('citationFilterEmpty');
-
-    const apply = function (filter) {
-        let shown = 0;
-        rows.forEach(function (row) {
-            const match = filter === 'all' || row.dataset.citationStatus === filter;
-            row.classList.toggle('d-none', !match);
-            if (match) shown++;
-        });
-        if (empty) empty.classList.toggle('d-none', shown > 0);
-    };
-
-    chips.forEach(function (chip) {
-        chip.addEventListener('click', function () {
-            chips.forEach(function (other) {
-                const isActive = other === chip;
-                other.classList.toggle('active', isActive);
-                other.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-            });
-            apply(chip.dataset.citationFilter || 'all');
-        });
-    });
-})();
 </script>
 <?= $this->endSection() ?>

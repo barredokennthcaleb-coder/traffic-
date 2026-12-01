@@ -5,27 +5,21 @@
     $hasSidebarImg = !empty($profileImg) && is_file(FCPATH . 'uploads/profile/' . $profileImg);
     $initial = strtoupper(substr((string) $username, 0, 1));
 
-    // A violator's own record is served from penalties/violator/{id} for
-    // historical reasons, but it is part of the Violators registry, not the
-    // money screens. Without this the sidebar moved its highlight (and popped
-    // the Payment group open) every time someone opened a violator.
-    $currentUri        = uri_string();
-    $onViolatorProfile = strpos($currentUri, 'penalties/violator/') === 0;
-
-    // A single ticket opened from a violator's record belongs to that section;
-    // the same page opened from History stays under Payment. The referring
-    // screen says which by passing from=violators.
-    $cameFromViolators = (string) (service('request')->getGet('from') ?? '') === 'violators';
-    $onViolatorTicket  = strpos($currentUri, 'penalties/view/') === 0 && $cameFromViolators;
-
-    // penalties/all is an "All Violators" list that predates the dedicated
-    // directory. It belongs to the Violators section, so opening it (from an
-    // old bookmark or a redirect) must not move the highlight to Payment.
+    // All "which section is this?" decisions live in navigation_helper.php.
+    // The side rail and the phone drawer (opened by the top hamburger) read the
+    // same table, so they cannot disagree after an in-place navigation, a back
+    // step or a reload.
+    $currentUri           = app_nav_uri();
+    $onViolatorProfile    = strpos($currentUri, 'penalties/violator/') === 0;
     $onLegacyViolatorList = $currentUri === 'penalties/all';
+    $onPendingPayments    = $currentUri === 'penalties';
+    $fromPaymentHistory   = service('request')->getGet('from') === 'payment';
+    $onPaidHistory        = $currentUri === 'penalties/history'
+        || (strpos($currentUri, 'penalties/violator/') === 0 && $fromPaymentHistory);
 ?>
 
 <!-- Sidebar -->
-<nav class="sidebar p-0">
+<nav class="sidebar p-0" id="appSidebar">
     <button type="button" class="sidebar-toggle" title="Toggle Sidebar" aria-label="Collapse sidebar" aria-expanded="true">
         <i class="bi bi-chevron-left" aria-hidden="true"></i>
     </button>
@@ -67,75 +61,72 @@
             </div>
         </div>
 
-        <!-- Navigation Links -->
+        <!-- Navigation Links: the drawer opened by the phone's hamburger button
+             carries the destinations that used to sit in the bottom tab bar. -->
         <ul class="nav flex-column sidebar-nav flex-grow-1 px-2">
+            <?php
+                // One decision table for the desktop rail and the phone drawer,
+                // so the two screen sizes never disagree on the active section.
+                foreach (app_nav_primary_links($role) as [$tabLabel, $tabHref, $tabIcon, $tabActive]):
+                    $isDashboard = $tabHref === base_url('dashboard');
+            ?>
+                <li class="nav-item mb-1">
+                    <a class="nav-link <?= $tabActive ? 'active' : '' ?>" href="<?= $tabHref ?>"
+                       aria-label="<?= esc($tabLabel) ?>"
+                       <?= $isDashboard ? 'onclick="try{localStorage.removeItem(\'admin_analytics_hidden\');}catch(e){}"' : '' ?>>
+                        <i class="bi <?= $tabIcon ?> nav-icon" aria-hidden="true"></i>
+                        <span class="nav-text ms-2"><?= esc($tabLabel) ?></span>
+                    </a>
+                </li>
+            <?php endforeach; ?>
+
             <?php if ($role === 'admin'): ?>
-                <li class="nav-item mb-1">
-                    <a class="nav-link <?= (uri_string() == 'dashboard') ? 'active' : '' ?>" href="<?= base_url('dashboard') ?>" aria-label="Dashboard" onclick="try{localStorage.removeItem('admin_analytics_hidden');}catch(e){}">
-                        <i class="bi bi-speedometer2 nav-icon"></i>
-                        <span class="nav-text ms-2">Dashboard</span>
-                    </a>
-                </li>
-                <li class="nav-item mb-1">
-                    <a class="nav-link <?= ($currentUri === 'violators' || strpos($currentUri, 'violators/') === 0 || $onViolatorProfile || $onViolatorTicket || $onLegacyViolatorList) ? 'active' : '' ?>" href="<?= base_url('violators') ?>" aria-label="Violators">
-                        <i class="bi bi-person-vcard nav-icon"></i>
-                        <span class="nav-text ms-2">Violators</span>
-                    </a>
-                </li>
-                <li class="nav-item mb-1">
-                    <a class="nav-link <?= (uri_string() == 'reports' || strpos(uri_string(), 'reports') === 0) ? 'active' : '' ?>" href="<?= base_url('reports') ?>" aria-label="Reports">
-                        <i class="bi bi-file-earmark-bar-graph nav-icon"></i>
-                        <span class="nav-text ms-2">Reports</span>
-                    </a>
-                </li>
                 <?php
                     // Payment opens a group instead of navigating: the two money
                     // screens live one level down, so the sidebar stays short and
                     // clicking the row never reloads the page.
                     $onPendingPayments = $currentUri === 'penalties';
-                    $onPaidHistory     = $currentUri === 'penalties/history';
-                    $onPayments        = $onPendingPayments || $onPaidHistory
-                        || (strpos($currentUri, 'penalties/') === 0
-                            && ! $onViolatorProfile
-                            && ! $onViolatorTicket
-                            && ! $onLegacyViolatorList);
+                    $onPaidHistory     = $currentUri === 'penalties/history'
+                        || (strpos($currentUri, 'penalties/violator/') === 0 && $fromPaymentHistory);
+                    $onPayments        = app_nav_section_active('payments', $role);
                 ?>
                 <li class="nav-item mb-1">
                     <a class="nav-link nav-group-link <?= $onPayments ? 'active' : '' ?>"
                        href="#paymentSubmenu"
                        data-bs-toggle="collapse"
                        role="button"
-                       aria-label="Toggle Payment submenu"
+                       aria-label="Toggle payments submenu"
                        aria-expanded="<?= $onPayments ? 'true' : 'false' ?>"
                        aria-controls="paymentSubmenu">
-                        <i class="bi bi-wallet2 nav-icon"></i>
-                        <span class="nav-text ms-2">Payment</span>
-                        <i class="bi bi-chevron-down nav-caret ms-auto"></i>
+                        <i class="bi bi-wallet2 nav-icon" aria-hidden="true"></i>
+                        <span class="nav-text ms-2">Payments</span>
+                        <i class="bi bi-chevron-down nav-caret ms-auto" aria-hidden="true"></i>
                     </a>
                     <div class="collapse <?= $onPayments ? 'show' : '' ?>" id="paymentSubmenu">
                         <ul class="nav flex-column sidebar-subnav">
                             <li class="nav-item">
                                 <a class="nav-link <?= $onPendingPayments ? 'active' : '' ?>" href="<?= base_url('penalties') ?>" aria-label="Pending payments">
-                                    <i class="bi bi-hourglass-split nav-icon"></i>
-                                    <span class="nav-text ms-2">Payment</span>
+                                    <i class="bi bi-hourglass-split nav-icon" aria-hidden="true"></i>
+                                    <span class="nav-text ms-2">Pending Payments</span>
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link <?= $onPaidHistory ? 'active' : '' ?>" href="<?= base_url('penalties/history') ?>" aria-label="Payment history">
-                                    <i class="bi bi-receipt nav-icon"></i>
+                                    <i class="bi bi-receipt nav-icon" aria-hidden="true"></i>
                                     <span class="nav-text ms-2">History</span>
                                 </a>
                             </li>
                         </ul>
                     </div>
                 </li>
+
                 <?php
-                    // Violation Types, Users and Inspection are supporting screens,
-                    // so they live inside one Settings group instead of each
-                    // taking a permanent slot in the main navigation.
-                    $onViolationTypes = uri_string() === 'violation-types' || strpos(uri_string(), 'violation-types/') === 0;
-                    $onUsers          = uri_string() === 'users' || strpos(uri_string(), 'users/') === 0;
-                    $onInspections    = uri_string() === 'inspections' || strpos(uri_string(), 'inspections/') === 0;
+                    // Violation Types, Users and Inspection are supporting
+                    // screens, so they live inside one Settings group instead of
+                    // each taking a permanent slot in the main navigation.
+                    $onViolationTypes = app_nav_section_active('settings', $role);
+                    $onUsers          = app_nav_section_active('users', $role);
+                    $onInspections    = app_nav_section_active('inspections', $role);
                     $onSettings       = $onViolationTypes || $onUsers || $onInspections;
                 ?>
                 <li class="sidebar-nav-divider" aria-hidden="true"></li>
@@ -147,27 +138,27 @@
                        aria-label="Toggle Settings submenu"
                        aria-expanded="<?= $onSettings ? 'true' : 'false' ?>"
                        aria-controls="settingsSubmenu">
-                        <i class="bi bi-gear nav-icon"></i>
+                        <i class="bi bi-gear nav-icon" aria-hidden="true"></i>
                         <span class="nav-text ms-2">Settings</span>
-                        <i class="bi bi-chevron-down nav-caret ms-auto"></i>
+                        <i class="bi bi-chevron-down nav-caret ms-auto" aria-hidden="true"></i>
                     </a>
                     <div class="collapse <?= $onSettings ? 'show' : '' ?>" id="settingsSubmenu">
                         <ul class="nav flex-column sidebar-subnav">
                             <li class="nav-item">
                                 <a class="nav-link <?= $onInspections ? 'active' : '' ?>" href="<?= base_url('inspections') ?>" aria-label="Inspection">
-                                    <i class="bi bi-file-earmark-check nav-icon"></i>
+                                    <i class="bi bi-file-earmark-check nav-icon" aria-hidden="true"></i>
                                     <span class="nav-text ms-2">Inspection</span>
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link <?= $onViolationTypes ? 'active' : '' ?>" href="<?= base_url('violation-types') ?>" aria-label="Violation types">
-                                    <i class="bi bi-card-list nav-icon"></i>
+                                    <i class="bi bi-card-list nav-icon" aria-hidden="true"></i>
                                     <span class="nav-text ms-2">Violation Types</span>
                                 </a>
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link <?= $onUsers ? 'active' : '' ?>" href="<?= base_url('users') ?>" aria-label="Users">
-                                    <i class="bi bi-people nav-icon"></i>
+                                    <i class="bi bi-people nav-icon" aria-hidden="true"></i>
                                     <span class="nav-text ms-2">Users</span>
                                 </a>
                             </li>
@@ -175,36 +166,6 @@
                     </div>
                 </li>
 
-            <?php elseif ($role === 'enforcer'): ?>
-                <li class="nav-item mb-1">
-                    <a class="nav-link <?= (uri_string() == 'officer/violations' || uri_string() == 'officer' || uri_string() == 'officer/' || strpos(uri_string(), 'officer/violator-profile/') === 0) ? 'active' : '' ?>" href="<?= base_url('officer/violations') ?>" aria-label="Violations">
-                        <i class="bi bi-list-ul nav-icon"></i>
-                        <span class="nav-text ms-2">Violations</span>
-                    </a>
-                </li>
-
-                <li class="nav-item mb-1">
-                    <a class="nav-link <?= (uri_string() == 'officer/profile') ? 'active' : '' ?>" href="<?= base_url('officer/profile') ?>" aria-label="My profile">
-                        <i class="bi bi-person-badge nav-icon"></i>
-                        <span class="nav-text ms-2">My Profile</span>
-                    </a>
-                </li>
-
-
-            <?php else: ?>
-                <!-- Driver portal navigation -->
-                <li class="nav-item mb-1">
-                    <a class="nav-link <?= (uri_string() == 'user/dashboard') ? 'active' : '' ?>" href="<?= base_url('user/dashboard') ?>" aria-label="Dashboard">
-                        <i class="bi bi-speedometer2 nav-icon"></i>
-                        <span class="nav-text ms-2">Dashboard</span>
-                    </a>
-                </li>
-                <li class="nav-item mb-1">
-                    <a class="nav-link <?= (uri_string() == 'user/violations') ? 'active' : '' ?>" href="<?= base_url('user/violations') ?>" aria-label="My violations">
-                        <i class="bi bi-exclamation-triangle nav-icon"></i>
-                        <span class="nav-text ms-2">My Violations</span>
-                    </a>
-                </li>
             <?php endif; ?>
 
             <li class="nav-item mb-1 pwa-install-item" hidden>
@@ -326,7 +287,10 @@
 .sidebar-nav .nav-link.active::before {
     transform: translate(0, -50%);
     opacity: 1;
-    animation: sidebar-active-accent 220ms ease both;
+    /* The active marker must be final on the same frame as the new screen;
+       animating it made the rail look like it was still settling. */
+    animation: none;
+    transition: none;
 }
 @keyframes sidebar-active-accent {
     from { opacity: 0; transform: translate(-4px, -50%); }

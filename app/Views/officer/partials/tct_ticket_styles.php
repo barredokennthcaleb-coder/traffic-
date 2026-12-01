@@ -415,7 +415,7 @@
         opacity: 0.65 !important;
     }
     .tct-input:focus {
-        background: #f5f3ff;
+        background: #eff6ff;
         border-bottom-color: #0d6efd;
         box-shadow: none;
     }
@@ -583,8 +583,8 @@
         font-size: 0.85rem;
     }
     .combo-toggle:hover {
-        background: #f5f3ff;
-        color: #6d28d9;
+        background: #eff6ff;
+        color: #0052cc;
     }
     .combo-toggle i {
         pointer-events: none;
@@ -624,8 +624,8 @@
     .combo-option:hover,
     .combo-option:focus,
     .combo-option:active {
-        background: #f5f3ff;
-        color: #6d28d9;
+        background: #eff6ff;
+        color: #0052cc;
     }
     .combo-empty {
         padding: 0.6rem 0.7rem;
@@ -633,3 +633,7 @@
         color: #64748b;
         font-style: italic;
     }
+
+    /* The full ticket stays on one continuous scroll at every screen size.
+       The former phone stepper/wizard was removed so the Record New Violation
+       form matches the original single-ticket process again. */

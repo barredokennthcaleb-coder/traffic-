@@ -431,7 +431,10 @@ function vdrTogglePeriod(type) {
         inFlight = controller;
         markBusy(true);
 
-        fetch(url.toString(), { signal: controller.signal })
+        fetch(url.toString(), {
+            signal: controller.signal,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
             .then(function (response) {
                 if (!response.ok) throw new Error('HTTP ' + response.status);
                 return response.text();
@@ -452,8 +455,10 @@ function vdrTogglePeriod(type) {
                 if (reportSearch) reportSearch.value = term;
 
                 if (hits === 0) {
-                    // Login page or an unexpected body: fall back to navigation.
-                    window.location.assign(url.toString());
+                    // Login page or an unexpected body: the shared engine
+                    // falls back to a full load when the shell is missing.
+                    if (window.AppNavigation) window.AppNavigation.navigate(url.toString());
+                    else window.location.assign(url.toString());
                     return;
                 }
 
@@ -474,7 +479,7 @@ function vdrTogglePeriod(type) {
 
     const schedule = function () {
         clearTimeout(timer);
-        timer = setTimeout(runSearch, 400);
+        timer = setTimeout(runSearch, 120);
     };
 
     input.addEventListener('input', schedule);
@@ -494,9 +499,8 @@ function vdrTogglePeriod(type) {
         if (inFlight) inFlight.abort();
     });
 
-    window.addEventListener('popstate', function () {
-        window.location.reload();
-    });
+    // History steps are handled by the shared engine in place; reloading here
+    // turned every back/forward after a search into a full document load.
 })();
 </script>
 

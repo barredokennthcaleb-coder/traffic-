@@ -154,7 +154,7 @@
                     <i class="bi bi-arrow-left"></i><span><?= esc($backLabel) ?></span>
                 </a>
                 <span class="vp-breadcrumb">/</span>
-                <span class="vp-breadcrumb-current font-monospace"><?= esc($violation['ticket_id'] ?? 'N/A') ?></span>
+                <span class="vp-breadcrumb-current font-monospace"><?= esc(tct_display_ticket_id($violation['ticket_id'] ?? null)) ?></span>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <?php if ($detailOwnerId > 0): ?>
@@ -190,8 +190,6 @@
                         <h2 class="vp-hero-name mb-0"><?= esc($detailName) ?></h2>
                         <?php if ($detailPlate !== '—'): ?>
                             <span class="vp-hero-plate"><?= tricycle_icon('me-1') ?><?= esc(strtoupper($detailPlate)) ?></span>
-                        <?php else: ?>
-                            <span class="vp-hero-plate"><i class="bi bi-person-vcard me-1"></i>Record #<?= $detailOwnerId > 0 ? $detailOwnerId : (int) ($violation['id'] ?? 0) ?></span>
                         <?php endif; ?>
                         <span class="vp-hero-outcome vp-hero-outcome--<?= esc($heroTone) ?>">
                             <?php if ($heroTone === 'paid'): ?><i class="bi bi-check-circle-fill me-1"></i>
@@ -252,7 +250,7 @@
                             <div class="vp-ticket-head">
                                 <div class="d-flex align-items-center gap-2 flex-wrap">
                                     <span class="vp-ticket-id font-monospace">
-                                        <i class="bi bi-ticket-perforated"></i><?= esc($violation['ticket_id'] ?? 'N/A') ?>
+                                        <i class="bi bi-ticket-perforated"></i><?= esc(tct_display_ticket_id($violation['ticket_id'] ?? null)) ?>
                                     </span>
                                     <?php if ($ticketStatus === 'Paid'): ?>
                                         <span class="vp-ticket-status vp-ticket-status--paid"><i class="bi bi-check-circle-fill"></i>Paid</span>
@@ -386,7 +384,6 @@
                     <?php if ($detailOwnerId > 0): ?>
                         <div class="vp-profile-link">
                             <span class="vp-profile-link-name"><?= esc($detailName) ?></span>
-                            <span class="vp-profile-link-id font-monospace">Record #<?= $detailOwnerId ?></span>
                             <a href="<?= base_url('officer/violator-profile/' . $detailOwnerId) ?>" class="vp-profile-link-btn">
                                 <i class="bi bi-arrow-up-right"></i><span>View Violator Profile</span>
                             </a>
@@ -503,6 +500,11 @@
                     </div>
                 <?php endforeach; ?>
             </div>
+
+            <div class="tct-fine-total">
+                <span class="tct-fine-total-label">Total Fine:</span>
+                <span class="tct-fine-total-value">&#8369;<?= number_format($totalFine, 2) ?></span>
+            </div>
         </div>
 
         <!-- Section 3: Place, Date & Legal Notice -->
@@ -612,21 +614,21 @@
 <!-- Styles -->
 <style>
     /* ── Citation page — the violator profile's design language ────────── */
-    .vp-page { --vp-ink:#0b1730; --vp-line:#dbe5f1; --vp-violet:#7c3aed; --vp-green-dark:#047857; }
+    .vp-page { --vp-ink:#0b1730; --vp-line:#dbe5f1; --vp-brand:#0066ff; --vp-green-dark:#047857; }
 
     .vp-topbar { display:flex; align-items:center; justify-content:space-between; gap:.75rem; flex-wrap:wrap; margin-bottom:1rem; }
-    .vp-back-btn { display:inline-flex; align-items:center; gap:.45rem; padding:.56rem 1rem; border-radius:10px; border:1px solid #6d28d9; background:linear-gradient(135deg,#8b5cf6,#6d28d9); color:#fff; font-size:.92rem; font-weight:750; text-decoration:none; box-shadow:0 3px 9px rgba(124, 58, 237,.24); transition:all .18s ease; }
-    .vp-back-btn:hover { background:linear-gradient(135deg,#7c3aed,#5b21b6); border-color:#5b21b6; color:#fff; box-shadow:0 5px 13px rgba(109, 40, 217,.3); transform:translateY(-1px); }
+    .vp-back-btn { display:inline-flex; align-items:center; gap:.45rem; padding:.56rem 1rem; border-radius:10px; border:1px solid #0052cc; background:linear-gradient(135deg,#3b82f6,#0052cc); color:#fff; font-size:.92rem; font-weight:750; text-decoration:none; box-shadow:0 3px 9px rgba(0, 102, 255, .24); transition:all .18s ease; }
+    .vp-back-btn:hover { background:linear-gradient(135deg,#0066ff,#0047b3); border-color:#0047b3; color:#fff; box-shadow:0 5px 13px rgba(0, 82, 204, .3); transform:translateY(-1px); }
     .vp-breadcrumb { color:#64748b; font-weight:800; }
     .vp-breadcrumb-current { color:#24344d; font-size:.92rem; font-weight:750; }
-    .vp-record-btn { display:inline-flex; align-items:center; gap:.5rem; padding:.6rem 1.1rem; border-radius:10px; background:linear-gradient(135deg,#8b5cf6,#6d28d9); color:#fff; font-size:.9rem; font-weight:750; text-decoration:none; box-shadow:0 3px 10px rgba(124, 58, 237,.24); transition:all .18s ease; }
-    .vp-record-btn:hover { color:#fff; background:linear-gradient(135deg,#7c3aed,#5b21b6); box-shadow:0 5px 14px rgba(109, 40, 217,.3); transform:translateY(-1px); }
-    .vp-report-btn { display:inline-flex; align-items:center; gap:.5rem; padding:.6rem 1.1rem; border-radius:10px; border:1px solid #ddd6fe; background:#f5f3ff; color:#6d28d9; font-size:.9rem; font-weight:750; text-decoration:none; transition:all .18s ease; }
-    .vp-report-btn:hover { background:#ede9fe; border-color:#c4b5fd; color:#4c1d95; transform:translateY(-1px); }
-    .vp-page a:focus-visible, .vp-page button:focus-visible { outline:3px solid rgba(124, 58, 237,.42); outline-offset:3px; }
+    .vp-record-btn { display:inline-flex; align-items:center; gap:.5rem; padding:.6rem 1.1rem; border-radius:10px; background:linear-gradient(135deg,#3b82f6,#0052cc); color:#fff; font-size:.9rem; font-weight:750; text-decoration:none; box-shadow:0 3px 10px rgba(0, 102, 255, .24); transition:all .18s ease; }
+    .vp-record-btn:hover { color:#fff; background:linear-gradient(135deg,#0066ff,#0047b3); box-shadow:0 5px 14px rgba(0, 82, 204, .3); transform:translateY(-1px); }
+    .vp-report-btn { display:inline-flex; align-items:center; gap:.5rem; padding:.6rem 1.1rem; border-radius:10px; border:1px solid #bfdbfe; background:#eff6ff; color:#0052cc; font-size:.9rem; font-weight:750; text-decoration:none; transition:all .18s ease; }
+    .vp-report-btn:hover { background:#dbeafe; border-color:#93c5fd; color:#1e3a8a; transform:translateY(-1px); }
+    .vp-page a:focus-visible, .vp-page button:focus-visible { outline:3px solid rgba(0, 102, 255, .42); outline-offset:3px; }
 
     /* ── Hero banner ──────────────────────────────────────────────────── */
-    .vp-hero { position:relative; overflow:hidden; border-radius:20px; padding:1.9rem 2rem; margin-bottom:1rem; background:linear-gradient(135deg,#4c1d95 0%,#8b5cf6 50%,#7c3aed 100%); box-shadow:0 12px 32px rgba(76, 29, 149,.25); border:1px solid rgba(255,255,255,.15); isolation:isolate; }
+    .vp-hero { position:relative; overflow:hidden; border-radius:20px; padding:1.9rem 2rem; margin-bottom:1rem; background:linear-gradient(135deg,#1e3a8a 0%,#3b82f6 50%,#0066ff 100%); box-shadow:0 12px 32px rgba(30, 58, 138, .25); border:1px solid rgba(255,255,255,.15); isolation:isolate; }
     .vp-hero-content { position:relative; z-index:2; display:flex; flex-wrap:wrap; align-items:center; gap:1.35rem; }
 
     .vp-hero-avatar-wrap { position:relative; width:104px; height:104px; flex-shrink:0; border-radius:50%; }
@@ -639,7 +641,7 @@
 
     .vp-hero-info { min-width:0; flex:1 1 320px; }
     .vp-hero-name { font-size:1.7rem; font-weight:800; color:#fff; letter-spacing:-.03em; }
-    .vp-hero-plate { display:inline-flex; align-items:center; background:#fff; color:#6d28d9; font-weight:800; font-size:.78rem; letter-spacing:.04em; padding:.32rem .7rem; border-radius:999px; box-shadow:0 2px 8px rgba(0,0,0,.18); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
+    .vp-hero-plate { display:inline-flex; align-items:center; background:#fff; color:#0052cc; font-weight:800; font-size:.78rem; letter-spacing:.04em; padding:.32rem .7rem; border-radius:999px; box-shadow:0 2px 8px rgba(0,0,0,.18); font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; }
     .vp-hero-outcome { display:inline-flex; align-items:center; font-size:.73rem; font-weight:700; padding:.3rem .75rem; border-radius:20px; letter-spacing:.03em; text-transform:uppercase; }
     .vp-hero-outcome--paid { background:rgba(4,47,34,.55); border:1px solid rgba(167,243,208,.45); color:#a7f3d0; }
     .vp-hero-outcome--pending { background:rgba(127,29,29,.55); border:1px solid rgba(254,202,202,.55); color:#fecaca; }
@@ -664,37 +666,37 @@
 
 
     .vp-hero-orb { position:absolute; border-radius:50%; pointer-events:none; z-index:1; filter:blur(55px); opacity:.38; }
-    .vp-hero-orb-1 { width:240px; height:240px; background:#a78bfa; top:-70px; right:8%; animation:vpOrbFloat 14s ease-in-out infinite alternate; }
-    .vp-hero-orb-2 { width:160px; height:160px; background:#c084fc; bottom:-55px; right:28%; animation:vpOrbFloat 18s ease-in-out infinite alternate-reverse; }
-    .vp-hero-orb-3 { width:120px; height:120px; background:#c4b5fd; top:20%; right:4%; animation:vpOrbFloat 11s ease-in-out infinite alternate; }
+    .vp-hero-orb-1 { width:240px; height:240px; background:#60a5fa; top:-70px; right:8%; animation:vpOrbFloat 14s ease-in-out infinite alternate; }
+    .vp-hero-orb-2 { width:160px; height:160px; background:#93c5fd; bottom:-55px; right:28%; animation:vpOrbFloat 18s ease-in-out infinite alternate-reverse; }
+    .vp-hero-orb-3 { width:120px; height:120px; background:#93c5fd; top:20%; right:4%; animation:vpOrbFloat 11s ease-in-out infinite alternate; }
 
     .vp-section-card { background:#fff; border:1px solid var(--vp-line); border-radius:14px; box-shadow:0 3px 12px rgba(15,23,42,.045); overflow:hidden; }
     .vp-section-head { display:flex; align-items:flex-start; justify-content:space-between; gap:.75rem; padding:1rem 1.15rem; border-bottom:1px solid #eaf0f7; background:linear-gradient(180deg,#fff,#fbfdff); }
     .vp-section-title { font-weight:800; color:var(--vp-ink); font-size:1rem; }
-    .vp-section-title i { color:#6d28d9; }
+    .vp-section-title i { color:#0052cc; }
     .vp-section-sub { font-size:.82rem; color:#52627a; margin-top:.16rem; }
-    .vp-count-badge { background:#f5f3ff; border:1px solid #ddd6fe; color:#5b21b6; font-size:.78rem; font-weight:800; border-radius:999px; padding:.28rem .7rem; white-space:nowrap; }
+    .vp-count-badge { background:#eff6ff; border:1px solid #bfdbfe; color:#0047b3; font-size:.78rem; font-weight:800; border-radius:999px; padding:.28rem .7rem; white-space:nowrap; }
 
     .vp-status-dot { width:7px; height:7px; border-radius:50%; background:#ef4444; box-shadow:0 0 6px rgba(239,68,68,.6); animation:vpPulse 2s infinite ease-in-out; }
 
     .vp-ticket-list { padding:.85rem; display:flex; flex-direction:column; gap:.75rem; }
     .vp-ticket { border:1px solid #e1e9f2; border-radius:12px; padding:.9rem 1rem; background:#fff; position:relative; transition:border-color .18s ease, box-shadow .18s ease; }
-    .vp-ticket:hover { border-color:#ddd6fe; box-shadow:0 4px 14px rgba(15,23,42,.06); }
+    .vp-ticket:hover { border-color:#bfdbfe; box-shadow:0 4px 14px rgba(15,23,42,.06); }
     .vp-ticket::before { content:''; position:absolute; left:0; top:12px; bottom:12px; width:3px; border-radius:0 3px 3px 0; background:#ef4444; }
     .vp-ticket--paid::before { background:#10b981; }
     .vp-ticket--cancelled::before { background:#ef4444; }
     .vp-ticket-head { display:flex; align-items:center; justify-content:space-between; gap:.6rem; flex-wrap:wrap; }
-    .vp-ticket-id { display:inline-flex; align-items:center; gap:.4rem; background:#f5f3ff; border:1px solid #ddd6fe; color:#6d28d9; border-radius:8px; padding:.3rem .6rem; font-size:.84rem; font-weight:800; font-variant-numeric:tabular-nums; }
+    .vp-ticket-id { display:inline-flex; align-items:center; gap:.4rem; background:#eff6ff; border:1px solid #bfdbfe; color:#0052cc; border-radius:8px; padding:.3rem .6rem; font-size:.84rem; font-weight:800; font-variant-numeric:tabular-nums; }
     .vp-ticket-status { display:inline-flex; align-items:center; gap:4px; font-size:.73rem; font-weight:800; border-radius:999px; padding:.28rem .65rem; text-transform:uppercase; letter-spacing:.04em; }
     .vp-ticket-status--pending { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
     .vp-ticket-status--paid { background:#ecfccb; color:#3f6212; border:1px solid #84cc16; }
     .vp-ticket-status--cancelled { background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; }
     .vp-ticket-date { font-size:.8rem; color:#475569; font-weight:650; white-space:nowrap; }
-    .vp-ticket-date i { margin-right:.2rem; color:#6d28d9; }
+    .vp-ticket-date i { margin-right:.2rem; color:#0052cc; }
     .vp-ticket-meta { display:flex; flex-wrap:wrap; gap:.3rem .9rem; margin-top:.48rem; font-size:.8rem; color:#475569; }
     .vp-ticket-meta i { color:#64748b; }
-    .vp-ticket-enforcer { display:inline-flex; align-items:center; gap:.35rem; background:#f5f3ff; border:1px solid #c4b5fd; color:#6d28d9; border-radius:999px; padding:.2rem .62rem; font-weight:700; }
-    .vp-ticket-meta .vp-ticket-enforcer i { color:#7c3aed; }
+    .vp-ticket-enforcer { display:inline-flex; align-items:center; gap:.35rem; background:#eff6ff; border:1px solid #93c5fd; color:#0052cc; border-radius:999px; padding:.2rem .62rem; font-weight:700; }
+    .vp-ticket-meta .vp-ticket-enforcer i { color:#0066ff; }
     .vp-ticket-enforcer-label { font-size:.68rem; font-weight:900; text-transform:uppercase; letter-spacing:.05em; opacity:.8; }
 
     .vp-infraction-table { margin-top:.6rem; border-top:1px dashed #e2e8f0; }
@@ -708,8 +710,8 @@
     .vp-infraction-state--cancelled { background:#fef2f2; color:#b91c1c; }
     .vp-infraction-amount { min-width:92px; text-align:right; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.84rem; font-weight:800; color:#1e293b; white-space:nowrap; font-variant-numeric:tabular-nums; }
     /* Every offense gets its own way into the official document. */
-    .vp-infraction-view { display:inline-flex; align-items:center; gap:.3rem; background:#f5f3ff; border:1px solid #ddd6fe; color:#6d28d9; font-size:.72rem; font-weight:800; border-radius:7px; padding:.24rem .55rem; white-space:nowrap; transition:all .18s ease; }
-    .vp-infraction-view:hover { background:#6d28d9; border-color:#6d28d9; color:#fff; transform:translateY(-1px); box-shadow:0 3px 8px rgba(109, 40, 217,.28); }
+    .vp-infraction-view { display:inline-flex; align-items:center; gap:.3rem; background:#eff6ff; border:1px solid #bfdbfe; color:#0052cc; font-size:.72rem; font-weight:800; border-radius:7px; padding:.24rem .55rem; white-space:nowrap; transition:all .18s ease; }
+    .vp-infraction-view:hover { background:#0052cc; border-color:#0052cc; color:#fff; transform:translateY(-1px); box-shadow:0 3px 8px rgba(0, 82, 204, .28); }
 
     .vp-ticket-foot { display:flex; align-items:flex-end; justify-content:space-between; gap:.75rem; flex-wrap:wrap; margin-top:.65rem; padding-top:.6rem; border-top:1px solid #f1f5f9; }
     .vp-ticket-totals { display:flex; gap:1rem; flex-wrap:wrap; }
@@ -741,8 +743,8 @@
     .vp-profile-link { display:flex; flex-direction:column; gap:.5rem; padding:.85rem 1rem 1rem; }
     .vp-profile-link-name { color:#0f172a; font-weight:800; font-size:.9rem; }
     .vp-profile-link-id { color:#52627a; font-size:.75rem; font-weight:700; letter-spacing:.04em; }
-    .vp-profile-link-btn { margin-top:.15rem; display:inline-flex; align-items:center; justify-content:center; gap:.35rem; padding:.5rem .8rem; border:1.5px solid #ddd6fe; border-radius:9px; background:#f5f3ff; color:#6d28d9; font-size:.8rem; font-weight:800; text-decoration:none; transition:all .18s ease; }
-    .vp-profile-link-btn:hover { background:#6d28d9; border-color:#6d28d9; color:#fff; transform:translateY(-1px); box-shadow:0 3px 8px rgba(109, 40, 217,.28); }
+    .vp-profile-link-btn { margin-top:.15rem; display:inline-flex; align-items:center; justify-content:center; gap:.35rem; padding:.5rem .8rem; border:1.5px solid #bfdbfe; border-radius:9px; background:#eff6ff; color:#0052cc; font-size:.8rem; font-weight:800; text-decoration:none; transition:all .18s ease; }
+    .vp-profile-link-btn:hover { background:#0052cc; border-color:#0052cc; color:#fff; transform:translateY(-1px); box-shadow:0 3px 8px rgba(0, 82, 204, .28); }
 
     /* Dark theme, matching the profile cards. */
     :root[data-bs-theme="dark"] .vp-page { --vp-ink:#f8fafc; --vp-line:#334155; --vp-green-dark:#a3e635; }
@@ -766,10 +768,10 @@
     :root[data-bs-theme="dark"] .vp-ticket-notes { color:#94a3b8; }
     :root[data-bs-theme="dark"] .vp-section-title { color:#f8fafc; }
     :root[data-bs-theme="dark"] .vp-ticket-meta i { color:#94a3b8; }
-    :root[data-bs-theme="dark"] .vp-ticket-enforcer { background:#2e1065; border-color:#5b21b6; color:#c4b5fd; }
-    :root[data-bs-theme="dark"] .vp-ticket-meta .vp-ticket-enforcer i { color:#a78bfa; }
+    :root[data-bs-theme="dark"] .vp-ticket-enforcer { background:#172554; border-color:#0047b3; color:#93c5fd; }
+    :root[data-bs-theme="dark"] .vp-ticket-meta .vp-ticket-enforcer i { color:#60a5fa; }
     :root[data-bs-theme="dark"] .vp-ticket-id,
-    :root[data-bs-theme="dark"] .vp-count-badge { background:#2e1065; border-color:#6d28d9; color:#ddd6fe; }
+    :root[data-bs-theme="dark"] .vp-count-badge { background:#172554; border-color:#0052cc; color:#bfdbfe; }
     :root[data-bs-theme="dark"] .vp-ticket-status--paid,
     :root[data-bs-theme="dark"] .vp-infraction-state--paid { background:rgba(132,204,22,.16); border-color:rgba(163,230,53,.42); color:#bef264; }
     :root[data-bs-theme="dark"] .vp-infraction-table,
@@ -781,7 +783,7 @@
     :root[data-bs-theme="dark"] .vp-action { background:#1e293b; border-color:#475569; color:#e2e8f0; }
     :root[data-bs-theme="dark"] .vp-action--print { background:#1e293b; border-color:#475569; color:#cbd5e1; }
     :root[data-bs-theme="dark"] .vp-infraction-view,
-    :root[data-bs-theme="dark"] .vp-profile-link-btn { background:rgba(124, 58, 237,.18); border-color:rgba(167, 139, 250,.4); color:#c4b5fd; }
+    :root[data-bs-theme="dark"] .vp-profile-link-btn { background:rgba(0, 102, 255, .18); border-color:rgba(96, 165, 250, .4); color:#93c5fd; }
     :root[data-bs-theme="dark"] .vp-vehicle { background:#172033; border-color:#334155; }
     :root[data-bs-theme="dark"] .vp-vehicle-plate { background:#0f172a; border-color:#475569; color:#f8fafc; }
 
@@ -835,7 +837,7 @@
         .vp-ticket-foot { flex-direction:column; align-items:stretch; }
         .vp-ticket-actions { justify-content:flex-end; }
         .vp-ticket-foot .vp-ticket-actions { padding-left:0; border-left:0; padding-top:.55rem; border-top:1px solid #eef2f7; }
-        .vp-action { height:40px; min-width:40px; }
+        .vp-action { height:44px; min-width:44px; }
     }
     @media (max-width: 576px) {
         .vp-hero-hud { flex-direction:column; align-items:flex-start; gap:.4rem; padding:.75rem 1rem; }
@@ -1014,6 +1016,34 @@
         font-size: 0.92rem;
     }
 
+    /* Fine total: the amount due for the offenses charged on this citation,
+       set off from the checklist so it reads as the form's summary line. */
+    .tct-fine-total {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px dashed #000;
+        font-family: Arial, sans-serif;
+    }
+    .tct-fine-total-label {
+        font-size: 0.95rem;
+        font-weight: 700;
+    }
+    .tct-fine-total-value {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 96px;
+        padding: 3px 8px;
+        border: 1.5px solid #000;
+        font-size: 1rem;
+        font-weight: 800;
+        line-height: 1.2;
+    }
+
     /* Legal Notice */
     .tct-legal-text {
         font-size: 0.85rem;
@@ -1073,13 +1103,10 @@
         letter-spacing: 0.05em;
     }
 
-    /* Print styling — tuned for a 58mm thermal receipt printer.
-       The printer's app/driver spools the page on an A4 canvas and then
-       squeezes that canvas down to the 58mm roll (210mm ÷ 58mm ≈ 3.62×).
-       The ticket is therefore still drawn as a 58mm column — readable
-       sizes, one field per line — and pre-scaled up by exactly that factor,
-       so the squeeze lands it back at true 58mm size on paper, with the
-       length following the ticket's own height. */
+    /* Print styling — exact 58mm thermal roll. The page is declared 58mm
+       wide and the ticket is drawn at true size (zoom 1), so the print-out
+       needs no A4 canvas and no printer-side squeezing. Its length follows
+       the content, one field per line. */
     @media print {
         /* Keep the ticket shading on paper: the black "X" boxes that mark each
            charged violation are background paints, which browsers drop by
@@ -1120,9 +1147,8 @@
             box-shadow: none !important;
             /* ~5mm side margins keep every line inside the printable band. */
             padding: 6px 20px 8px !important;
-            /* Pre-scaled for the A4 canvas the app squeezes onto the roll
-               (210 ÷ 58 ≈ 3.6207): the squeeze lands it back at 58mm, 1:1. */
-            zoom: 3.6207 !important;
+            /* True size on the 58mm roll — no A4 squeeze factor needed. */
+            zoom: 1 !important;
             transform: none !important;
         }
 
@@ -1209,6 +1235,18 @@
             margin-right: 4px;
             border-width: 1px;
         }
+        .tct-fine-total {
+            gap: 4px;
+            margin-top: 4px;
+            padding-top: 3px;
+        }
+        .tct-fine-total-label { font-size: 8.5px; }
+        .tct-fine-total-value {
+            min-width: 64px;
+            padding: 1px 3px;
+            border-width: 1px;
+            font-size: 9px;
+        }
 
         /* Legal notice: justified text leaves rivers this narrow; left-align. */
         .tct-legal-text {
@@ -1244,12 +1282,44 @@
         }
         .tct-number-tag { font-size: 10px; }
 
+        /* Readability pass: enlarge the type on the 58mm roll without changing
+           the A4 pre-scale or the one-field-per-line geometry above. */
+        html, body { font-size: 10px !important; }
+        .tct-seal-box,
+        .tct-seal-img {
+            width: 36px !important;
+            height: 36px !important;
+            max-width: 36px !important;
+            max-height: 36px !important;
+        }
+        .tct-doc-title { font-size: 10px !important; margin: 4px 0 2px !important; }
+        .tct-office { font-size: 10.5px !important; }
+        .tct-doc-section { padding-bottom: 4px !important; margin-bottom: 4px !important; }
+        .tct-row > .d-flex { margin-bottom: 4px !important; }
+        .tct-sub-label,
+        .tct-official-card .d-flex.w-100 .d-block:not(.tct-field-underline) { font-size: 8px !important; }
+        .tct-field-underline { font-size: 9.5px !important; min-height: 11px !important; }
+        .tct-sec-notice { font-size: 9px !important; }
+        .tct-checklist-container { line-height: 1.25 !important; }
+        .tct-check-item,
+        .tct-item-text { font-size: 10px !important; }
+        .tct-box { width: 14px !important; height: 14px !important; font-size: 8px !important; }
+        .tct-fine-total-label { font-size: 9.5px !important; }
+        .tct-fine-total-value { font-size: 10px !important; min-width: 70px !important; }
+        .tct-legal-text { font-size: 9.5px !important; line-height: 1.3 !important; }
+        .tct-ack-heading { font-size: 10px !important; }
+        .tct-officer-box { height: 40px !important; }
+        .officer-printed-name { font-size: 10px !important; }
+        .tct-number-tag { font-size: 11px !important; }
+
         /* The spool canvas the app squeezes onto the roll is A4-shaped; keep
            it flat (no margins) so the geometry above stays predictable. */
         @page {
-            size: A4 portrait;
+            size: 58mm 297mm;
             margin: 0;
         }
+        html, body { width: 58mm !important; margin: 0 auto !important; }
+        .tct-official-card { zoom: 1 !important; }
     }
 
 

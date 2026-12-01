@@ -138,6 +138,11 @@
                     </div>
                 <?php endforeach; ?>
             </div>
+
+            <div class="tct-fine-total">
+                <span class="tct-fine-total-label">Total Fine:</span>
+                <span class="tct-fine-total-value">&#8369;<?= number_format($totalFine, 2) ?></span>
+            </div>
         </div>
 
         <!-- Section 3: Place, Date & Legal Notice -->
@@ -358,6 +363,34 @@
         font-size: 0.92rem;
     }
 
+    /* Fine total: the amount due for the offenses charged on this citation,
+       set off from the checklist so it reads as the form's summary line. */
+    .tct-fine-total {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px dashed #000;
+        font-family: Arial, sans-serif;
+    }
+    .tct-fine-total-label {
+        font-size: 0.95rem;
+        font-weight: 700;
+    }
+    .tct-fine-total-value {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 96px;
+        padding: 3px 8px;
+        border: 1.5px solid #000;
+        font-size: 1rem;
+        font-weight: 800;
+        line-height: 1.2;
+    }
+
     /* Legal Notice */
     .tct-legal-text {
         font-size: 0.85rem;
@@ -509,13 +542,10 @@
         .tct-footer-area { flex-wrap: wrap; gap: 4px 12px; }
     }
 
-    /* Print styling — tuned for a 58mm thermal receipt printer.
-       The printer's app/driver spools the page on an A4 canvas and then
-       squeezes that canvas down to the 58mm roll (210mm ÷ 58mm ≈ 3.62×).
-       The ticket is therefore still drawn as a 58mm column — readable
-       sizes, one field per line — and pre-scaled up by exactly that factor,
-       so the squeeze lands it back at true 58mm size on paper, with the
-       length following the ticket's own height. */
+    /* Print styling — exact 58mm thermal roll. The page is declared 58mm
+       wide and the ticket is drawn at true size (zoom 1), so the print-out
+       needs no A4 canvas and no printer-side squeezing. Its length follows
+       the content, one field per line. */
     @media print {
         /* Keep the ticket shading on paper: the black "X" boxes that mark each
            charged violation are background paints, which browsers drop by
@@ -556,9 +586,8 @@
             box-shadow: none !important;
             /* ~5mm side margins keep every line inside the printable band. */
             padding: 6px 20px 8px !important;
-            /* Pre-scaled for the A4 canvas the app squeezes onto the roll
-               (210 ÷ 58 ≈ 3.6207): the squeeze lands it back at 58mm, 1:1. */
-            zoom: 3.6207 !important;
+            /* True size on the 58mm roll — no A4 squeeze factor needed. */
+            zoom: 1 !important;
             transform: none !important;
         }
 
@@ -645,6 +674,18 @@
             margin-right: 4px;
             border-width: 1px;
         }
+        .tct-fine-total {
+            gap: 4px;
+            margin-top: 4px;
+            padding-top: 3px;
+        }
+        .tct-fine-total-label { font-size: 8.5px; }
+        .tct-fine-total-value {
+            min-width: 64px;
+            padding: 1px 3px;
+            border-width: 1px;
+            font-size: 9px;
+        }
 
         /* Legal notice: justified text leaves rivers this narrow; left-align. */
         .tct-legal-text {
@@ -680,12 +721,44 @@
         }
         .tct-number-tag { font-size: 10px; }
 
+        /* Readability pass: enlarge the type on the 58mm roll without changing
+           the A4 pre-scale or the one-field-per-line geometry above. */
+        html, body { font-size: 10px !important; }
+        .tct-seal-box,
+        .tct-seal-img {
+            width: 36px !important;
+            height: 36px !important;
+            max-width: 36px !important;
+            max-height: 36px !important;
+        }
+        .tct-doc-title { font-size: 10px !important; margin: 4px 0 2px !important; }
+        .tct-office { font-size: 10.5px !important; }
+        .tct-doc-section { padding-bottom: 4px !important; margin-bottom: 4px !important; }
+        .tct-row > .d-flex { margin-bottom: 4px !important; }
+        .tct-sub-label,
+        .tct-official-card .d-flex.w-100 .d-block:not(.tct-field-underline) { font-size: 8px !important; }
+        .tct-field-underline { font-size: 9.5px !important; min-height: 11px !important; }
+        .tct-sec-notice { font-size: 9px !important; }
+        .tct-checklist-container { line-height: 1.25 !important; }
+        .tct-check-item,
+        .tct-item-text { font-size: 10px !important; }
+        .tct-box { width: 14px !important; height: 14px !important; font-size: 8px !important; }
+        .tct-fine-total-label { font-size: 9.5px !important; }
+        .tct-fine-total-value { font-size: 10px !important; min-width: 70px !important; }
+        .tct-legal-text { font-size: 9.5px !important; line-height: 1.3 !important; }
+        .tct-ack-heading { font-size: 10px !important; }
+        .tct-officer-box { height: 40px !important; }
+        .officer-printed-name { font-size: 10px !important; }
+        .tct-number-tag { font-size: 11px !important; }
+
         /* The spool canvas the app squeezes onto the roll is A4-shaped; keep
            it flat (no margins) so the geometry above stays predictable. */
         @page {
-            size: A4 portrait;
+            size: 58mm 297mm;
             margin: 0;
         }
+        html, body { width: 58mm !important; margin: 0 auto !important; }
+        .tct-official-card { zoom: 1 !important; }
     }
 
 </style>

@@ -5,16 +5,20 @@
 <?= $this->section('content') ?>
 
 <div class="container-fluid py-4">
+    <div id="copyStatus" class="visually-hidden" role="status" aria-live="polite"></div>
     <div class="row mb-4 align-items-center">
         <div class="col-md-4">
             <h4 class="mb-0"><i class="bi bi-hourglass-split me-2" style="color: #059669;"></i>Payment Penalties</h4>
         </div>
         <div class="col-md-5">
+            <label class="visually-hidden" for="searchInput">Filter pending payment records</label>
             <div class="input-group shadow-sm">
-                <span class="input-group-text bg-white border-end-0">
+                <span class="input-group-text bg-white border-end-0" aria-hidden="true">
                     <i class="bi bi-search text-muted"></i>
                 </span>
-                <input type="text" id="searchInput" class="form-control border-start-0 ps-0" placeholder="Filter pending records...">
+                <input type="search" id="searchInput" name="search" class="form-control border-start-0 ps-0"
+                       placeholder="Filter pending records…"
+                       autocomplete="off" aria-controls="pendingTable">
             </div>
         </div>
         <div class="col-md-3 text-end">
@@ -28,6 +32,7 @@
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0" id="pendingTable">
+                    <caption class="visually-hidden">Pending payment records</caption>
                     <thead>
                         <tr>
                             <th class="ps-4" style="width: 50px;">#</th>
@@ -70,10 +75,13 @@
                                 <td class="ps-4 text-muted small col-index" data-label="#"><?= $i++ ?></td>
                                 <td data-label="Ticket ID">
                                     <div class="d-inline-flex align-items-center gap-1">
-                                        <span class="ticket-id-pill font-monospace" title="Click to copy" onclick="copyTicketId('<?= esc($v['ticket_id'] ?? '') ?>', this)">
-                                            <i class="bi bi-ticket-perforated me-1"></i><?= esc($v['ticket_id'] ?? 'N/A') ?>
-                                            <i class="bi bi-clipboard ms-1 opacity-75 copy-icon" style="font-size: 0.75rem;"></i>
-                                        </span>
+                                        <button type="button" class="ticket-id-pill font-monospace"
+                                                title="Click to copy ticket ID"
+                                                aria-label="Copy ticket ID <?= esc($v['ticket_id'] ?? '', 'attr') ?>"
+                                                onclick="copyTicketId('<?= esc($v['ticket_id'] ?? '') ?>', this)">
+                                            <i class="bi bi-ticket-perforated me-1" aria-hidden="true"></i><?= esc($v['ticket_id'] ?? 'N/A') ?>
+                                            <i class="bi bi-clipboard ms-1 opacity-75 copy-icon" aria-hidden="true" style="font-size: 0.75rem;"></i>
+                                        </button>
                                     </div>
                                 </td>
                                 <td data-label="Driver & Vehicle">
@@ -126,18 +134,30 @@
                                 </td>
                                 <td class="text-end pe-4 col-actions" data-label="Actions">
                                     <div class="pn-action-group">
-                                        <a href="<?= base_url('penalties/pay/' . $v['id']) ?>" class="pn-action-btn pn-action--pay" title="Record Payment">
-                                            <i class="bi bi-cash-coin"></i>
+                                        <a href="<?= base_url('penalties/pay/' . $v['id']) ?>"
+                                           class="pn-action-btn pn-action--pay"
+                                           title="Record Payment"
+                                           aria-label="Record payment for ticket <?= esc($v['ticket_id'] ?? '', 'attr') ?>">
+                                            <i class="bi bi-cash-coin" aria-hidden="true"></i>
                                         </a>
-                                        <a href="<?= base_url('penalties/view/' . $v['id']) ?>" class="pn-action-btn pn-action--view" title="View Details">
-                                            <i class="bi bi-eye"></i>
+                                        <a href="<?= base_url('penalties/view/' . $v['id']) ?>"
+                                           class="pn-action-btn pn-action--view"
+                                           title="View Details"
+                                           aria-label="View ticket <?= esc($v['ticket_id'] ?? '', 'attr') ?>">
+                                            <i class="bi bi-eye" aria-hidden="true"></i>
                                         </a>
                                         <a href="<?= base_url('penalties/receipt/' . rawurlencode((string) $v['ticket_id'])) ?>?print=1"
-                                           class="pn-action-btn pn-action--print" title="Print Official Receipt (OR)" target="_blank">
-                                            <i class="bi bi-printer"></i>
+                                           class="pn-action-btn pn-action--print"
+                                           title="Print Official Receipt (OR)"
+                                           aria-label="Print official receipt for ticket <?= esc($v['ticket_id'] ?? '', 'attr') ?>"
+                                           target="_blank" rel="noopener">
+                                            <i class="bi bi-printer" aria-hidden="true"></i>
                                         </a>
-                                        <button type="button" class="pn-action-btn pn-action--delete btn-delete" data-id="<?= $v['id'] ?>" title="Delete Record">
-                                            <i class="bi bi-trash3"></i>
+                                        <button type="button" class="pn-action-btn pn-action--delete btn-delete"
+                                                data-id="<?= $v['id'] ?>"
+                                                title="Delete Record"
+                                                aria-label="Delete ticket <?= esc($v['ticket_id'] ?? '', 'attr') ?>">
+                                            <i class="bi bi-trash3" aria-hidden="true"></i>
                                         </button>
                                     </div>
                                 </td>
@@ -338,13 +358,15 @@
     align-items: center;
 }
 .pn-action-btn {
-    width: 32px;
-    height: 32px;
-    border-radius: 9px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 0.85rem;
+    font-size: 1rem;
     border: 1.5px solid;
     cursor: pointer;
     background: #fff;
@@ -437,19 +459,23 @@
     // ── 1-CLICK COPY TICKET ID ──────────────────────────────────
     window.copyTicketId = function(ticketId, el) {
         if (!ticketId || ticketId === 'N/A') return;
+        const status = document.getElementById('copyStatus');
         navigator.clipboard.writeText(ticketId).then(() => {
             el.classList.add('copied');
             const originalHTML = el.innerHTML;
             el.innerHTML = `<i class="bi bi-check2 text-success me-1"></i>Copied!`;
+            if (status) status.textContent = `Ticket ID ${ticketId} copied to the clipboard.`;
             setTimeout(() => {
                 el.innerHTML = originalHTML;
                 el.classList.remove('copied');
             }, 1800);
-        }).catch(() => {});
+        }).catch(() => {
+            if (status) status.textContent = 'Could not copy the ticket ID. Select it manually.';
+        });
     };
 
     // Live Search Filtering
-    document.getElementById('searchInput').addEventListener('keyup', function() {
+    document.getElementById('searchInput').addEventListener('input', function() {
         const keyword = this.value.toLowerCase();
         const rows = document.querySelectorAll('.pending-row');
         let hasResults = false;
@@ -470,7 +496,7 @@
                 const tbody = document.querySelector('#pendingTable tbody');
                 const row = tbody.insertRow();
                 row.id = 'noDataRow';
-                row.innerHTML = `<td colspan="6" class="text-center py-5 text-muted">No matching pending records found.</td>`;
+                row.innerHTML = `<td colspan="8" class="text-center py-5 text-muted">No matching pending records found.</td>`;
             }
         } else if (noDataRow) {
             noDataRow.remove();

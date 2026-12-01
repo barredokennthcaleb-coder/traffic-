@@ -25,6 +25,62 @@ if (! function_exists('normalize_tct_number')) {
     }
 }
 
+if (! function_exists('tct_base_ticket_id')) {
+    /**
+     * The official TCT number behind a stored ticket id.
+     *
+     * A cancelled ticket keeps its history under a "-V<row id>" suffix so the
+     * same number can safely be issued to a later violation. Every display and
+     * lookup that means the printed number should use the base value.
+     */
+    function tct_base_ticket_id(?string $ticketId): string
+    {
+        $ticketId = trim((string) $ticketId);
+
+        if (preg_match('/^(\d{4}-\d{1,7})-V\d+$/i', $ticketId, $matches)) {
+            return $matches[1];
+        }
+
+        return $ticketId;
+    }
+}
+
+if (! function_exists('tct_void_ticket_id')) {
+    /**
+     * Build the internal id that keeps a cancelled ticket in history without
+     * continuing to own the printed number.
+     */
+    function tct_void_ticket_id(?string $ticketId, int $rowId): string
+    {
+        $base = tct_base_ticket_id($ticketId);
+
+        return $base === '' ? '' : $base . '-V' . max(0, $rowId);
+    }
+}
+
+if (! function_exists('tct_is_voided_ticket')) {
+    /**
+     * Whether the stored id is the internal history id of a cancelled ticket.
+     */
+    function tct_is_voided_ticket(?string $ticketId): bool
+    {
+        return (bool) preg_match('/^\d{4}-\d{1,7}-V\d+$/i', trim((string) $ticketId));
+    }
+}
+
+if (! function_exists('tct_display_ticket_id')) {
+    /**
+     * The TCT number to show to a person. Cancelled history rows carry an
+     * internal suffix that must never appear on screen or in an export.
+     */
+    function tct_display_ticket_id(?string $ticketId, string $fallback = 'N/A'): string
+    {
+        $base = tct_base_ticket_id($ticketId);
+
+        return $base !== '' ? $base : $fallback;
+    }
+}
+
 if (! function_exists('parse_tct_number')) {
     /**
      * Parse a stored ticket id into prefix (YYYY-) and serial (XXXXXXX) for display.
@@ -33,7 +89,7 @@ if (! function_exists('parse_tct_number')) {
     {
         $ticketId = trim((string) $ticketId);
 
-        if ($ticketId !== '' && preg_match('/^(\d{4})-(\d{1,7})$/', $ticketId, $matches)) {
+        if ($ticketId !== '' && preg_match('/^(\d{4})-(\d{1,7})(?:-V\d+)?$/i', $ticketId, $matches)) {
             return [
                 'prefix' => $matches[1] . '-',
                 'serial' => str_pad($matches[2], 7, '0', STR_PAD_LEFT),

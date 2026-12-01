@@ -169,11 +169,20 @@ class ViolatorRecord extends Model
 
     /**
      * Preview the next TCT number without reserving it.
+     *
+     * A number released by a cancellation or deletion is offered again first;
+     * only when the released pool is empty does the sequence move forward.
      */
     public function peekNextTctNumber(?int $year = null): string
     {
         $year = $year ?? (int) date('Y');
         $this->ensureSequenceTable();
+        $this->ensureReleasedNumbersTable();
+
+        $released = $this->nextReleasedTctNumber($year);
+        if ($released !== null) {
+            return $released;
+        }
 
         $row = $this->db->table('tct_sequences')->where('year', $year)->get()->getRowArray();
         $sequence = $row ? (int) ($row['last_sequence'] ?? 0) : 0;
@@ -192,33 +201,49 @@ class ViolatorRecord extends Model
     {
         $year = $year ?? (int) date('Y');
         $this->ensureSequenceTable();
+        $this->ensureReleasedNumbersTable();
 
         $db = $this->db;
         $db->transStart();
 
+        // Make sure there is a row to lock. Without this, two first-time
+        // requests could both see no row and race to insert the same year.
+        $db->table('tct_sequences')->ignore(true)->insert([
+            'year'          => $year,
+            'last_sequence' => 0,
+            'updated_at'    => date('Y-m-d H:i:s'),
+        ]);
+
         $row = $db->query('SELECT last_sequence FROM tct_sequences WHERE year = ? FOR UPDATE', [$year])->getRowArray();
         $sequence = $row ? (int) ($row['last_sequence'] ?? 0) : 0;
-        
-        // Always verify against actual records to ensure we follow up the LATEST
-        $maxStored = $this->getMaxTctSequenceForYear($year);
-        $current = max($sequence, $maxStored);
-        
-        $next = $current + 1;
 
-        if (! $row) {
-            $db->table('tct_sequences')->insert([
-                'year'          => $year,
-                'last_sequence' => $next,
+        // Reuse the most recently released number when one is available. The
+        // sequence stays a high-water mark, so a reused lower serial never
+        // makes later allocations go backwards.
+        $released = $this->nextReleasedTctNumber($year, true);
+        if ($released !== null) {
+            $next = (int) substr($released, strrpos($released, '-') + 1);
+            $highWater = max($sequence, $next);
+
+            $base = tct_base_ticket_id($released);
+            if ($this->voidCancelledRowsForTicket($base)) {
+                $this->deleteRegistryIfUnused($base);
+            }
+            $this->consumeReleasedNumber($base);
+        } else {
+            // Always verify against actual records to ensure we follow up the LATEST
+            $maxStored = $this->getMaxTctSequenceForYear($year);
+            $current = max($sequence, $maxStored);
+            $next = $current + 1;
+            $highWater = $next;
+        }
+
+        $db->table('tct_sequences')
+            ->where('year', $year)
+            ->update([
+                'last_sequence' => $highWater,
                 'updated_at'    => date('Y-m-d H:i:s'),
             ]);
-        } else {
-            $db->table('tct_sequences')
-                ->where('year', $year)
-                ->update([
-                    'last_sequence' => $next,
-                    'updated_at'    => date('Y-m-d H:i:s'),
-                ]);
-        }
 
         if (! $db->transComplete()) {
             // The reservation was rolled back; returning the number anyway
@@ -257,7 +282,87 @@ class ViolatorRecord extends Model
 
     public function ticketIdExists(string $ticketId): bool
     {
-        return $this->where('ticket_id', $ticketId)->countAllResults() > 0;
+        // Cancelled rows are void: the printed number has been returned to the
+        // pool and must be claimable by the next violation record.
+        return $this->where('ticket_id', $ticketId)
+            ->where('status !=', 'Cancelled')
+            ->countAllResults() > 0;
+    }
+
+    /**
+     * Reserve a ticket number in the registry inside the caller's transaction.
+     * The table's primary key is the last line of defence against two officers
+     * issuing the same TCT number concurrently. Missing table = migration not
+     * applied yet; the existing application-level checks still apply.
+     */
+    public function reserveTicketNumber(string $ticketId): bool
+    {
+        $ticketId = trim($ticketId);
+        if ($ticketId === '') {
+            return true;
+        }
+
+        $base = tct_base_ticket_id($ticketId);
+
+        // A legacy cancelled row may still carry the base id. Rename it before
+        // claiming the number so the new ticket's history stays separate.
+        if ($this->voidCancelledRowsForTicket($base)) {
+            $this->deleteRegistryIfUnused($base);
+        }
+
+        if (! $this->db->tableExists('ticket_registry')) {
+            $this->consumeReleasedNumber($base);
+            return true;
+        }
+
+        if (! $this->tctNumberIsAvailable($base)) {
+            return false;
+        }
+
+        try {
+            $reserved = $this->db->table('ticket_registry')->insert([
+                'ticket_id'  => $base,
+                'created_at' => date('Y-m-d H:i:s'),
+            ]) !== false;
+        } catch (\Throwable $e) {
+            log_message('error', 'TCT reservation failed for {ticket}: {message}', [
+                'ticket'  => $base,
+                'message' => $e->getMessage(),
+            ]);
+            return false;
+        }
+
+        if ($reserved) {
+            $this->consumeReleasedNumber($base);
+        }
+
+        return $reserved;
+    }
+
+    /**
+     * Reserve an Official Receipt number for a ticket (one row per number, not
+     * per infraction). Must be called inside the payment transaction.
+     */
+    public function reserveReceiptNumber($number, string $ticketId, string $receiptNumber): bool
+    {
+        if (! $this->db->tableExists('receipt_registry')) {
+            return true;
+        }
+
+        try {
+            return $this->db->table('receipt_registry')->insert([
+                'receipt_no'     => (int) $number,
+                'ticket_id'      => $ticketId,
+                'receipt_number' => $receiptNumber,
+                'created_at'     => date('Y-m-d H:i:s'),
+            ]) !== false;
+        } catch (\Throwable $e) {
+            log_message('error', 'OR reservation failed for {number}: {message}', [
+                'number'  => (string) $number,
+                'message' => $e->getMessage(),
+            ]);
+            return false;
+        }
     }
 
     protected function ensureSequenceTable(): void
@@ -286,6 +391,303 @@ class ViolatorRecord extends Model
         ]);
         $forge->addKey('year', true);
         $forge->createTable('tct_sequences', true);
+    }
+
+    /**
+     * The pool of printed numbers returned by cancelled tickets. A composite
+     * key keeps one row per year + serial.
+     */
+    public function ensureReleasedNumbersTable(): void
+    {
+        if ($this->db->tableExists('tct_released_numbers')) {
+            // The one-time tail backfill is retired: only a real cancellation
+            // may put a number back into circulation. Drop those old seeds.
+            $this->db->table('tct_released_numbers')->where('reason', 'backfill')->delete();
+            return;
+        }
+
+        $forge = \Config\Database::forge();
+        $forge->addField([
+            'year' => [
+                'type'     => 'SMALLINT',
+                'unsigned' => true,
+                'null'     => false,
+            ],
+            'sequence' => [
+                'type'     => 'INT',
+                'unsigned' => true,
+                'null'     => false,
+            ],
+            'ticket_id' => [
+                'type'       => 'VARCHAR',
+                'constraint' => 60,
+                'null'       => false,
+            ],
+            'released_at' => [
+                'type' => 'DATETIME',
+                'null' => true,
+            ],
+            'reason' => [
+                'type'       => 'VARCHAR',
+                'constraint' => 20,
+                'null'       => true,
+            ],
+        ]);
+        $forge->addKey(['year', 'sequence'], true);
+        $forge->addKey('released_at');
+        $forge->createTable('tct_released_numbers', true);
+    }
+
+    /**
+     * The most recently released number for a year that is still free.
+     * LIFO order makes the number an enforcer just cancelled the first one
+     * offered for the next citation.
+     */
+    private function nextReleasedTctNumber(int $year, bool $cleanupStale = false): ?string
+    {
+        if (! $this->db->tableExists('tct_released_numbers')) {
+            return null;
+        }
+
+        $rows = $this->db->table('tct_released_numbers')
+            ->where('year', $year)
+            ->orderBy('released_at', 'DESC')
+            ->orderBy('sequence', 'DESC')
+            ->get()
+            ->getResultArray();
+
+        foreach ($rows as $row) {
+            $serial = (int) ($row['sequence'] ?? 0);
+            if ($serial < 1) {
+                if ($cleanupStale) {
+                    $this->db->table('tct_released_numbers')
+                        ->where('year', $year)
+                        ->where('sequence', $serial)
+                        ->delete();
+                }
+                continue;
+            }
+
+            $ticketId = sprintf('%d-%07d', $year, $serial);
+
+            if (! $this->tctNumberIsAvailable($ticketId)) {
+                if ($cleanupStale) {
+                    $this->db->table('tct_released_numbers')
+                        ->where('year', $year)
+                        ->where('sequence', $serial)
+                        ->delete();
+                }
+                continue;
+            }
+
+            return $ticketId;
+        }
+
+        return null;
+    }
+
+    /**
+     * A printed number is free when no live citation owns it and the registry
+     * has not already claimed it. Cancelled legacy rows do not count as owners;
+     * they are renamed by the caller before the number is used.
+     */
+    private function tctNumberIsAvailable(string $ticketId): bool
+    {
+        $base = tct_base_ticket_id($ticketId);
+        if ($base === '') {
+            return false;
+        }
+
+        $live = $this->db->table('violations')
+            ->where('ticket_id', $base)
+            ->where('status !=', 'Cancelled')
+            ->countAllResults();
+
+        if ($live > 0) {
+            return false;
+        }
+
+        if ($this->db->tableExists('ticket_registry')
+            && $this->db->table('ticket_registry')->where('ticket_id', $base)->countAllResults() > 0) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Remove a number from the released pool once a ticket has claimed it.
+     */
+    private function consumeReleasedNumber(string $ticketId): void
+    {
+        $base = tct_base_ticket_id($ticketId);
+
+        if (! preg_match('/^(\d{4})-(\d{1,7})$/', $base, $matches)) {
+            return;
+        }
+
+        if (! $this->db->tableExists('tct_released_numbers')) {
+            return;
+        }
+
+        $this->db->table('tct_released_numbers')
+            ->where('year', (int) $matches[1])
+            ->where('sequence', (int) $matches[2])
+            ->delete();
+    }
+
+    /**
+     * Rename the cancelled rows of a ticket to a unique internal id so the
+     * printed number is no longer attached to any row. Returns true when at
+     * least one row was renamed.
+     */
+    public function voidCancelledRowsForTicket(string $ticketId): bool
+    {
+        $base = tct_base_ticket_id($ticketId);
+
+        // Only the standard TCT format participates in recycling. A legacy
+        // free-form ticket id keeps its exact history label.
+        if ($base === '' || tct_is_voided_ticket($base) || ! preg_match('/^\d{4}-\d{1,7}$/', $base)) {
+            return false;
+        }
+
+        $row = $this->db->table('violations')
+            ->select('id')
+            ->where('ticket_id', $base)
+            ->where('status', 'Cancelled')
+            ->orderBy('id', 'ASC')
+            ->get()
+            ->getRowArray();
+
+        if (! $row) {
+            return false;
+        }
+
+        $voidId = tct_void_ticket_id($base, (int) $row['id']);
+        if ($voidId === '' || $voidId === $base) {
+            return false;
+        }
+
+        $this->db->table('violations')
+            ->where('ticket_id', $base)
+            ->where('status', 'Cancelled')
+            ->update(['ticket_id' => $voidId]);
+
+        return true;
+    }
+
+    /**
+     * A cancelled legacy row can leave its base id behind in the registry even
+     * though it no longer owns the number. Drop that stale claim only when the
+     * caller has just voided the last rows holding the base.
+     */
+    private function deleteRegistryIfUnused(string $ticketId): void
+    {
+        $base = tct_base_ticket_id($ticketId);
+        if ($base === '' || ! $this->db->tableExists('ticket_registry')) {
+            return;
+        }
+
+        $live = $this->db->table('violations')
+            ->where('ticket_id', $base)
+            ->where('status !=', 'Cancelled')
+            ->countAllResults();
+
+        if ($live > 0) {
+            return;
+        }
+
+        if ($this->db->table('violations')->where('ticket_id', $base)->countAllResults() > 0) {
+            return;
+        }
+
+        $this->db->table('ticket_registry')->where('ticket_id', $base)->delete();
+    }
+
+    /**
+     * Return a cancelled ticket's printed number to the pool.
+     *
+     * The caller must have already voided or removed every row that owned the
+     * number. If a live row still uses it (for example a partly cancelled
+     * ticket with paid infractions), the number stays reserved.
+     */
+    public function releaseTctNumber(string $ticketId, string $reason = 'cancelled'): bool
+    {
+        $base = tct_base_ticket_id($ticketId);
+
+        if (! preg_match('/^(\d{4})-(\d{1,7})$/', $base, $matches)) {
+            return false;
+        }
+
+        $year = (int) $matches[1];
+        $serial = (int) $matches[2];
+
+        $live = $this->db->table('violations')
+            ->where('ticket_id', $base)
+            ->where('status !=', 'Cancelled')
+            ->countAllResults();
+
+        if ($live > 0) {
+            return false;
+        }
+
+        // Rename any remaining cancelled rows still holding the base id, then
+        // release the registry claim so the number can be issued again.
+        $this->voidCancelledRowsForTicket($base);
+
+        if ($this->db->table('violations')->where('ticket_id', $base)->countAllResults() > 0) {
+            return false;
+        }
+
+        if ($this->db->tableExists('ticket_registry')) {
+            $this->db->table('ticket_registry')->where('ticket_id', $base)->delete();
+        }
+
+        $this->ensureReleasedNumbersTable();
+
+        $reason = mb_substr(trim($reason) !== '' ? trim($reason) : 'released', 0, 20);
+
+        try {
+            $this->db->table('tct_released_numbers')->ignore(true)->insert([
+                'year'        => $year,
+                'sequence'    => $serial,
+                'ticket_id'   => $base,
+                'released_at' => date('Y-m-d H:i:s'),
+                'reason'      => $reason,
+            ]);
+        } catch (\Throwable $e) {
+            log_message('error', 'TCT release failed for {ticket}: {message}', [
+                'ticket'  => $base,
+                'message' => $e->getMessage(),
+            ]);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Read-only check used by the cancellation screens to decide whether to
+     * tell the enforcer that the number is available again. Never claims or
+     * re-releases a number; a concurrent new ticket may already have taken it.
+     */
+    public function isTctNumberReleased(string $ticketId): bool
+    {
+        $base = tct_base_ticket_id($ticketId);
+
+        if (! preg_match('/^(\d{4})-(\d{1,7})$/', $base, $matches)) {
+            return false;
+        }
+
+        if (! $this->db->tableExists('tct_released_numbers')) {
+            return false;
+        }
+
+        return $this->db->table('tct_released_numbers')
+            ->where('year', (int) $matches[1])
+            ->where('sequence', (int) $matches[2])
+            ->countAllResults() > 0;
     }
 
     public function getDetailedViolation($id = null)
@@ -499,6 +901,13 @@ class ViolatorRecord extends Model
                 STR_PAD_LEFT
             );
 
+            // Claim the number before touching the payment rows. The registry's
+            // primary key rejects a number another ticket already owns, even if
+            // two admins submit it in the same millisecond.
+            if (! $this->reserveReceiptNumber($nextNumber, (string) ($violation['ticket_id'] ?? ''), $receiptNumber)) {
+                throw new \RuntimeException('That Official Receipt (OR) number is already assigned to another citation.');
+            }
+
             $db->table('orcr_sequences')->where('id', 1)->update([
                 'last_number'  => max($lastNumber, $nextNumber),
                 'number_width' => max($width, strlen($receiptNumber)),
@@ -597,27 +1006,73 @@ class ViolatorRecord extends Model
         }
 
         $reason = is_string($reason) ? trim($reason) : null;
+        $ticketId = trim((string) ($violation['ticket_id'] ?? ''));
 
-        if (! empty($violation['ticket_id'])) {
-            // Only Pending infractions may be cancelled. This keeps a payment
-            // that lands between the caller's check and this update from being
-            // silently voided, and leaves already-Paid/Cancelled rows alone.
-            return $this->where('ticket_id', $violation['ticket_id'])
-                ->where('status', 'Pending')
-                ->set([
-                    'status'  => 'Cancelled',
-                    'remarks' => $reason,
-                ])->update();
-        }
+        // Create the pool before opening the transaction: DDL would otherwise
+        // force an implicit commit in the middle of the cancellation.
+        $this->ensureReleasedNumbersTable();
 
-        if (($violation['status'] ?? '') !== 'Pending') {
+        $db = $this->db;
+        $db->transBegin();
+
+        try {
+            if ($ticketId !== '' && ! tct_is_voided_ticket($ticketId)) {
+                // Only Pending infractions may be cancelled. This keeps a
+                // payment that lands between the caller's check and this update
+                // from being silently voided, and leaves already-Paid rows
+                // alone.
+                $updated = $this->where('ticket_id', $ticketId)
+                    ->where('status', 'Pending')
+                    ->set([
+                        'status'  => 'Cancelled',
+                        'remarks' => $reason,
+                    ])->update();
+
+                if (! $updated || $db->affectedRows() === 0) {
+                    $db->transRollback();
+                    return false;
+                }
+
+                // Keep the cancelled history, but detach it from the printed
+                // number, then return that number to the released pool.
+                $this->voidCancelledRowsForTicket($ticketId);
+                $this->releaseTctNumber($ticketId, 'cancelled');
+
+                if ($db->transStatus() === false) {
+                    $db->transRollback();
+                    return false;
+                }
+
+                $db->transCommit();
+                return true;
+            }
+
+            if (($violation['status'] ?? '') !== 'Pending') {
+                $db->transRollback();
+                return false;
+            }
+
+            $updated = $this->update($id, [
+                'status'  => 'Cancelled',
+                'remarks' => $reason,
+            ]);
+
+            if (! $updated) {
+                $db->transRollback();
+                return false;
+            }
+
+            $db->transCommit();
+            return true;
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'TCT cancellation failed for violation #{id}: {message}', [
+                'id'      => (int) $id,
+                'message' => $e->getMessage(),
+            ]);
+
             return false;
         }
-
-        return $this->update($id, [
-            'status'  => 'Cancelled',
-            'remarks' => $reason,
-        ]);
     }
 
     public function searchViolations($keyword)

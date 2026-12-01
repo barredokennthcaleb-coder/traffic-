@@ -4,6 +4,30 @@
 
 <?= $this->section('content') ?>
 
+<?php
+// Keep links origin-relative so the app works on whatever host/port is
+// serving it (e.g. localhost:8080) rather than the configured baseURL host.
+$routePath = static function (string $route): string {
+    $path = parse_url(base_url($route), PHP_URL_PATH);
+
+    return is_string($path) && $path !== '' ? $path : '/' . ltrim($route, '/');
+};
+$usersPath = $routePath('users');
+
+// Small helpers for the account snapshot and per-field filled/empty states.
+$fieldValue = static function (string $field) use ($user) {
+    return old($field, $user[$field] ?? '');
+};
+$fieldClass = static function (string $field) use ($fieldValue): string {
+    return trim((string) $fieldValue($field)) !== '' ? ' is-filled' : '';
+};
+$fieldState = static function (string $field) use ($fieldValue): string {
+    return trim((string) $fieldValue($field)) !== ''
+        ? '<span class="field-state field-state-filled"><i class="bi bi-check-circle-fill"></i>Filled</span>'
+        : '<span class="field-state field-state-empty"><i class="bi bi-circle"></i>Not set</span>';
+};
+?>
+
 <style>
     /* Smooth Entrance & Keyframes */
     @keyframes fadeSlideIn {
@@ -36,6 +60,96 @@
         box-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.06), 0 4px 10px -3px rgba(15, 23, 42, 0.03);
         padding: 2.25rem 2.5rem;
         transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Account snapshot — saved values stay visible while editing. */
+    .account-snapshot {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: 1rem 1.15rem;
+        margin-bottom: 1.5rem;
+        border: 1px solid #dbeafe;
+        border-radius: 14px;
+        background: linear-gradient(135deg, #f8fbff 0%, #ffffff 100%);
+    }
+    .snapshot-avatar {
+        display: grid;
+        place-items: center;
+        width: 52px;
+        height: 52px;
+        flex: 0 0 auto;
+        border-radius: 14px;
+        background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+        color: #ffffff;
+        font-size: 1.05rem;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        box-shadow: 0 6px 16px -4px rgba(37, 99, 235, 0.4);
+    }
+    .snapshot-main {
+        min-width: 0;
+        flex: 1 1 auto;
+    }
+    .snapshot-name {
+        color: #0f172a;
+        font-size: 1rem;
+        font-weight: 700;
+        line-height: 1.25;
+    }
+    .snapshot-id {
+        margin-left: 0.4rem;
+        color: #94a3b8;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+    .snapshot-sub {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem 0.9rem;
+        margin-top: 0.2rem;
+        color: #64748b;
+        font-size: 0.78rem;
+    }
+    .snapshot-badges {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.5rem;
+        margin-left: auto;
+    }
+    .snapshot-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.3rem 0.65rem;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: capitalize;
+        white-space: nowrap;
+    }
+    .snapshot-chip.role-enforcer {
+        background: #eff6ff;
+        border-color: #bfdbfe;
+        color: #1d4ed8;
+    }
+    .snapshot-chip.role-admin,
+    .snapshot-chip.role-driver {
+        background: #fef2f2;
+        border-color: #fecaca;
+        color: #b91c1c;
+    }
+    .snapshot-chip.status-active {
+        background: #ecfdf5;
+        border-color: #a7f3d0;
+        color: #047857;
+    }
+    .snapshot-chip.status-inactive,
+    .snapshot-chip.status-suspended {
+        background: #f1f5f9;
+        border-color: #e2e8f0;
+        color: #475569;
     }
 
     /* Section Subheadings */
@@ -111,6 +225,37 @@
         color: #0f172a;
         box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
         transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* Filled values get a subtle tint so saved data reads at a glance. */
+    .field-group .form-control.is-filled,
+    .field-group .form-select.is-filled {
+        background-color: #f8fbff;
+        border-color: #c7ddff;
+        color: #0f172a;
+        font-weight: 600;
+    }
+    .field-state {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.1rem 0.45rem;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        font-size: 0.66rem;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        text-transform: none;
+    }
+    .field-state-filled {
+        background: #ecfdf5;
+        border-color: rgba(16, 185, 129, 0.22);
+        color: #047857;
+    }
+    .field-state-empty {
+        background: #f1f5f9;
+        border-color: #e2e8f0;
+        color: #64748b;
     }
 
     .field-group .form-control:hover,
@@ -330,6 +475,56 @@
         transform: translateY(1px);
     }
 
+    /* Dark theme keeps the same hierarchy and contrast. */
+    [data-bs-theme="dark"] .form-card {
+        background: #0f172a;
+        border-color: #1e293b;
+    }
+    [data-bs-theme="dark"] .form-card .text-dark {
+        color: #f8fafc !important;
+    }
+    [data-bs-theme="dark"] .section-divider {
+        color: #cbd5e1;
+        border-color: #1e293b;
+    }
+    [data-bs-theme="dark"] .form-label {
+        color: #cbd5e1;
+    }
+    [data-bs-theme="dark"] .field-group .form-control,
+    [data-bs-theme="dark"] .field-group .form-select {
+        background: #0b1220;
+        border-color: #1e293b;
+        color: #f8fafc;
+    }
+    [data-bs-theme="dark"] .field-group .form-control.is-filled,
+    [data-bs-theme="dark"] .field-group .form-select.is-filled {
+        background: rgba(59, 130, 246, 0.1);
+        border-color: #3b82f6;
+        color: #f8fafc;
+    }
+    [data-bs-theme="dark"] .role-card-item {
+        background: #0f172a;
+        border-color: #1e293b;
+    }
+    [data-bs-theme="dark"] .role-card-item:hover {
+        background: #131c2e;
+    }
+    [data-bs-theme="dark"] .account-snapshot {
+        background: linear-gradient(135deg, #131c2e 0%, #0f172a 100%);
+        border-color: #1e293b;
+    }
+    [data-bs-theme="dark"] .snapshot-name {
+        color: #f8fafc;
+    }
+    [data-bs-theme="dark"] .snapshot-sub {
+        color: #94a3b8;
+    }
+    [data-bs-theme="dark"] .field-state-empty {
+        background: rgba(148, 163, 184, 0.12);
+        border-color: #334155;
+        color: #94a3b8;
+    }
+
     /* Responsive adjustments */
     @media (max-width: 768px) {
         .form-card {
@@ -375,6 +570,16 @@
             font-size: 0.75rem;
             margin-top: 1.35rem;
         }
+        .account-snapshot {
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            padding: 0.9rem;
+        }
+        .snapshot-badges {
+            width: 100%;
+            margin-left: 0;
+            justify-content: flex-start;
+        }
     }
 </style>
 
@@ -382,7 +587,7 @@
     <div class="form-wrapper">
         <!-- Top Navigation -->
         <div class="d-flex align-items-center justify-content-between mb-3 px-1">
-            <a href="<?= base_url('users') ?>" class="btn btn-sm btn-light border text-secondary px-3 py-1.5 btn-back-electric" style="border-radius: 8px;">
+            <a href="<?= esc($usersPath) ?>" class="btn btn-sm btn-light border text-secondary px-3 py-1.5 btn-back-electric" style="border-radius: 8px;">
                 <i class="bi bi-arrow-left me-1"></i> Back to Users
             </a>
             <span class="text-muted small fw-medium">Edit: <?= esc($user['username']) ?></span>
@@ -401,6 +606,42 @@
                 </div>
             </div>
 
+            <!-- Account snapshot: saved values stay visible while editing. -->
+            <?php
+            $snapshotName    = trim(($user['firstname'] ?? '') . ' ' . ($user['lastname'] ?? ''));
+            $snapshotInitial = strtoupper(
+                substr(trim($user['firstname'] ?? ''), 0, 1) . substr(trim($user['lastname'] ?? ''), 0, 1)
+            );
+            if ($snapshotInitial === '') {
+                $snapshotInitial = strtoupper(substr((string) ($user['username'] ?? '?'), 0, 1));
+            }
+            $snapshotRole   = (string) ($user['role'] ?? '');
+            $snapshotStatus = (string) ($user['status'] ?? 'active');
+            ?>
+            <div class="account-snapshot">
+                <div class="snapshot-avatar" aria-hidden="true"><?= esc($snapshotInitial) ?></div>
+                <div class="snapshot-main">
+                    <div class="snapshot-name">
+                        <?= esc($snapshotName !== '' ? $snapshotName : ($user['username'] ?? 'User account')) ?>
+                        <span class="snapshot-id">#<?= esc($user['id']) ?></span>
+                    </div>
+                    <div class="snapshot-sub">
+                        <span><i class="bi bi-person-badge me-1" aria-hidden="true"></i><?= esc($user['username']) ?></span>
+                        <span><i class="bi bi-envelope me-1" aria-hidden="true"></i><?= esc($user['email']) ?></span>
+                    </div>
+                </div>
+                <div class="snapshot-badges">
+                    <span class="snapshot-chip role-<?= esc($snapshotRole) ?>">
+                        <i class="bi <?= $snapshotRole === 'admin' ? 'bi-shield-check' : 'bi-person-badge' ?> me-1" aria-hidden="true"></i>
+                        <?= esc(ucfirst($snapshotRole)) ?>
+                    </span>
+                    <span class="snapshot-chip status-<?= esc($snapshotStatus) ?>">
+                        <i class="bi bi-circle-fill me-1" aria-hidden="true"></i>
+                        <?= esc(ucfirst($snapshotStatus)) ?>
+                    </span>
+                </div>
+            </div>
+
             <!-- Validation Errors -->
             <?php if (session()->getFlashdata('errors')): ?>
                 <div class="alert alert-danger border-0 shadow-sm mb-3 py-2.5 px-3" style="border-radius: 10px;" role="alert" id="errorSummary" tabindex="-1">
@@ -416,7 +657,7 @@
                 </div>
             <?php endif; ?>
 
-            <form action="<?= base_url('users/update/' . $user['id']) ?>" method="POST" id="editUserForm" autocomplete="off">
+            <form action="<?= esc($usersPath . '/update/' . $user['id']) ?>" method="POST" id="editUserForm" autocomplete="off">
                 <?= csrf_field() ?>
 
                 <?php $currentRoleVal = old('role', $user['role']); ?>
@@ -469,7 +710,7 @@
                         <label for="firstname" class="form-label">First Name <span class="text-danger">*</span></label>
                         <div class="field-group">
                             <i class="bi bi-person field-icon"></i>
-                            <input type="text" name="firstname" id="firstname" class="form-control"
+                            <input type="text" name="firstname" id="firstname" class="form-control<?= $fieldClass('firstname') ?>"
                                    required autocomplete="off"
                                    value="<?= esc(old('firstname', $user['firstname'] ?? '')) ?>">
                         </div>
@@ -479,17 +720,17 @@
                         <label for="lastname" class="form-label">Last Name <span class="text-danger">*</span></label>
                         <div class="field-group">
                             <i class="bi bi-person field-icon"></i>
-                            <input type="text" name="lastname" id="lastname" class="form-control"
+                            <input type="text" name="lastname" id="lastname" class="form-control<?= $fieldClass('lastname') ?>"
                                    required autocomplete="off"
                                    value="<?= esc(old('lastname', $user['lastname'] ?? '')) ?>">
                         </div>
                     </div>
 
                     <div class="col-12 col-sm-12 col-md-2">
-                        <label for="middle_initial" class="form-label">M.I. <span class="text-muted fw-normal small">(Optional)</span></label>
+                        <label for="middle_initial" class="form-label">M.I. <?= $fieldState('middle_initial') ?></label>
                         <div class="field-group">
                             <i class="bi bi-fonts field-icon"></i>
-                            <input type="text" name="middle_initial" id="middle_initial" class="form-control text-center"
+                            <input type="text" name="middle_initial" id="middle_initial" class="form-control text-center<?= $fieldClass('middle_initial') ?>"
                                    maxlength="10" autocomplete="off"
                                    value="<?= esc(old('middle_initial', $user['middle_initial'] ?? '')) ?>">
                         </div>
@@ -502,7 +743,7 @@
                         <label for="birthdate" class="form-label">Birthdate <span class="text-danger">*</span></label>
                         <div class="field-group">
                             <i class="bi bi-calendar-event field-icon"></i>
-                            <input type="date" name="birthdate" id="birthdate" class="form-control" required
+                            <input type="date" name="birthdate" id="birthdate" class="form-control<?= $fieldClass('birthdate') ?>" required
                                    value="<?= esc(old('birthdate', $user['birthdate'] ?? '')) ?>">
                         </div>
                     </div>
@@ -514,7 +755,7 @@
                         </label>
                         <div class="field-group">
                             <i class="bi bi-hash field-icon"></i>
-                            <input type="number" name="age" id="age" class="form-control" readonly
+                            <input type="number" name="age" id="age" class="form-control<?= $fieldClass('age') ?>" readonly
                                    min="1" max="120" step="1" required
                                    value="<?= esc(old('age', $user['age'] ?? '')) ?>">
                         </div>
@@ -526,18 +767,29 @@
                     <label for="address" class="form-label">Complete Address <span class="text-danger">*</span></label>
                     <div class="field-group">
                         <i class="bi bi-geo-alt field-icon"></i>
-                        <input type="text" name="address" id="address" class="form-control"
+                        <input type="text" name="address" id="address" class="form-control<?= $fieldClass('address') ?>"
                                required autocomplete="off"
                                value="<?= esc(old('address', $user['address'] ?? '')) ?>">
                     </div>
                 </div>
 
+                <!-- Contact Number (optional) -->
+                <div class="mb-3">
+                    <label for="contact_number" class="form-label">Contact Number <?= $fieldState('contact_number') ?></label>
+                    <div class="field-group">
+                        <i class="bi bi-telephone field-icon"></i>
+                        <input type="tel" name="contact_number" id="contact_number" class="form-control<?= $fieldClass('contact_number') ?>"
+                               placeholder="e.g. 0917 123 4567" maxlength="20" inputmode="tel" autocomplete="off"
+                               value="<?= esc(old('contact_number', $user['contact_number'] ?? '')) ?>">
+                    </div>
+                </div>
+
                 <!-- Driver's License (optional) -->
                 <div class="mb-3">
-                    <label for="license_number" class="form-label">Driver's License No. <span class="text-muted fw-normal small">(Optional)</span></label>
+                    <label for="license_number" class="form-label">Driver's License No. <?= $fieldState('license_number') ?></label>
                     <div class="field-group">
                         <i class="bi bi-card-text field-icon"></i>
-                        <input type="text" name="license_number" id="license_number" class="form-control"
+                        <input type="text" name="license_number" id="license_number" class="form-control<?= $fieldClass('license_number') ?>"
                                placeholder="e.g. F02-00-123456" autocomplete="off"
                                value="<?= esc(old('license_number', $user['license_number'] ?? '')) ?>">
                     </div>
@@ -546,10 +798,10 @@
                 <!-- Assigned Station (Enforcer only) -->
                 <div id="stationSection" style="<?= $currentRoleVal === 'enforcer' ? '' : 'display: none;' ?>">
                     <div class="mb-3">
-                        <label for="assigned_station" class="form-label">Assigned Duty Station <span class="text-muted fw-normal small">(Enforcers Only)</span></label>
+                        <label for="assigned_station" class="form-label">Assigned Duty Station <?= $fieldState('assigned_station') ?></label>
                         <div class="field-group">
                             <i class="bi bi-geo field-icon"></i>
-                            <input type="text" name="assigned_station" id="assigned_station" class="form-control"
+                            <input type="text" name="assigned_station" id="assigned_station" class="form-control<?= $fieldClass('assigned_station') ?>"
                                    placeholder="e.g. Ceres Terminal, Main Crossing..." autocomplete="off"
                                    value="<?= esc(old('assigned_station', $user['assigned_station'] ?? '')) ?>">
                         </div>
@@ -567,27 +819,28 @@
                         <label for="username" class="form-label">Username <span class="text-danger">*</span></label>
                         <div class="field-group">
                             <i class="bi bi-person-badge field-icon"></i>
-                            <input type="text" name="username" id="username" class="form-control" 
+                            <input type="text" name="username" id="username" class="form-control<?= $fieldClass('username') ?>" 
                                    required autocomplete="off"
                                    value="<?= esc(old('username', $user['username'])) ?>">
                         </div>
                     </div>
 
                     <div class="col-12 col-md-4">
-                        <label for="email" class="form-label">Email Address <span class="text-danger">*</span></label>
+                        <label for="email" class="form-label">Gmail Address <span class="text-danger">*</span></label>
                         <div class="field-group">
                             <i class="bi bi-envelope field-icon"></i>
-                            <input type="email" name="email" id="email" class="form-control" 
-                                   required autocomplete="off"
+                            <input type="email" name="email" id="email" class="form-control<?= $fieldClass('email') ?>" 
+                                   required autocomplete="off" placeholder="name@gmail.com"
                                    value="<?= esc(old('email', $user['email'])) ?>">
                         </div>
+                        <div class="form-text">Only @gmail.com addresses can access the system.</div>
                     </div>
 
                     <div class="col-12 col-md-4">
                         <label for="status" class="form-label">Account Status <span class="text-danger">*</span></label>
                         <div class="field-group">
                             <i class="bi bi-activity field-icon"></i>
-                            <select name="status" id="status" class="form-select" required>
+                            <select name="status" id="status" class="form-select<?= $fieldClass('status') ?>" required>
                                 <option value="active" <?= old('status', $user['status']) === 'active' ? 'selected' : '' ?>>Active</option>
                                 <option value="inactive" <?= old('status', $user['status']) === 'inactive' ? 'selected' : '' ?>>Inactive</option>
                                 <option value="suspended" <?= old('status', $user['status']) === 'suspended' ? 'selected' : '' ?>>Suspended</option>
@@ -684,7 +937,7 @@
 
                 <!-- Footer Actions -->
                 <div class="d-flex align-items-center justify-content-between pt-3 border-top mt-4 footer-action-bar">
-                    <a href="<?= base_url('users') ?>" class="btn-action-cancel">
+                    <a href="<?= esc($usersPath) ?>" class="btn-action-cancel">
                         <i class="bi bi-x-circle"></i> Cancel
                     </a>
                     <button type="submit" class="btn btn-submit-save">

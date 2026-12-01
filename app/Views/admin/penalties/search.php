@@ -44,7 +44,7 @@
                         <?php else: ?>
                             <?php foreach ($violations as $v): ?>
                             <tr>
-                                <td><span class="badge bg-dark"><?= esc($v['ticket_id']) ?></span></td>
+                                <td><span class="badge bg-dark"><?= esc(tct_display_ticket_id($v['ticket_id'] ?? null)) ?></span></td>
                                 <td>
                                     <div class="fw-bold"><?= esc($v['driver_name']) ?></div>
                                     <small class="text-muted"><?= esc($v['license_plate']) ?></small>

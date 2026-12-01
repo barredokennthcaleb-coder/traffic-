@@ -356,16 +356,6 @@
         opacity: 1;
     }
 
-    .admin-dashboard .dashboard-kpi:hover .sparkline-dot {
-        animation: sparkline-dot-pulse 2s var(--dash-ease) infinite;
-    }
-
-    @keyframes sparkline-dot-pulse {
-        0% { transform: scale(1); opacity: 1; }
-        50% { transform: scale(1.9); opacity: 0.45; }
-        100% { transform: scale(1); opacity: 1; }
-    }
-
     .admin-dashboard .dashboard-collection-amounts {
         display: flex;
         align-items: baseline;
@@ -453,6 +443,7 @@
     .admin-dashboard .dashboard-chart-shell > canvas {
         display: block;
         max-width: 100%;
+        transition: opacity 220ms var(--dash-ease);
     }
 
     .admin-dashboard .chart-panel-muted {
@@ -552,10 +543,21 @@
         50%      { opacity: 1; transform: scaleY(1); }
     }
 
+    /* Tablets get a shorter plot; phones a shorter one still. Fixed heights
+       are required by Chart.js, so the steps are explicit rather than vh. */
+    @media (min-width: 576px) and (max-width: 991.98px) {
+        .admin-dashboard .dashboard-chart-shell { height: 280px; }
+    }
+
     @media (max-width: 575.98px) {
-        .admin-dashboard .dashboard-chart-shell { height: 260px; }
+        .admin-dashboard .dashboard-chart-title { white-space: normal; font-size: 1rem; }
+        .admin-dashboard .dashboard-chart-shell { height: 240px; }
         .admin-dashboard .chart-skeleton-bars,
         .admin-dashboard .chart-skeleton-line { width: 82%; }
+    }
+
+    @media (max-width: 359.98px) {
+        .admin-dashboard .dashboard-chart-shell { height: 220px; }
     }
 
     @media (prefers-reduced-motion: reduce) {
@@ -710,13 +712,53 @@
     }
 
     /* Icon medallion: a touch larger with a hairline ring and inset highlight,
-       which keeps it legible against every gradient in both themes. */
-    .admin-dashboard .dashboard-kpi-grid .premium-kpi .rounded-circle {
-        width: 46px !important;
-        height: 46px !important;
-        background: rgba(255, 255, 255, 0.18) !important;
+       which keeps it legible against every gradient in both themes. The
+       --rounded modifier is the soft-square treatment used by the Most
+       Violations card. The medallion itself carries the gravity float; the
+       emoji stays fixed inside it. */
+    .admin-dashboard .dashboard-kpi-grid .premium-kpi .kpi-medallion {
+        --kpi-gravity-y: -10px;
+        flex: 0 0 auto;
+        width: 46px;
+        height: 46px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.18);
         border: 1px solid rgba(255, 255, 255, 0.3);
         box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 4px 10px rgba(0, 0, 0, 0.12);
+        will-change: transform;
+    }
+
+    .admin-dashboard .dashboard-kpi-grid .premium-kpi .kpi-medallion--rounded {
+        border-radius: 12px;
+    }
+
+    /* All four KPI glyphs are emoji, so they share one optical size and one
+       emoji font stack. Emoji fonts carry their own padding; 1.7rem keeps
+       them at the visual weight of the 1.5rem icons they replaced. The emoji
+       does not animate on its own: it rides inside the moving medallion. */
+    .admin-dashboard .dashboard-kpi-grid .premium-kpi .kpi-emoji {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+        font-size: 1.7rem;
+        line-height: 1;
+        filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28));
+    }
+
+    @media (max-width: 575.98px) {
+        .admin-dashboard .dashboard-kpi-grid .premium-kpi .kpi-medallion {
+            --kpi-gravity-y: -5px;
+        }
+    }
+
+    /* The warning sign is yellow on an amber card, so it gets a deeper
+       shadow and a hairline light rim to hold its edge. */
+    .admin-dashboard .dashboard-kpi-grid .premium-kpi .kpi-emoji--warning {
+        filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 1px rgba(255, 255, 255, 0.4));
     }
 
     .admin-dashboard .dashboard-kpi-grid .premium-kpi .border-top > div > span:first-child {
@@ -770,11 +812,11 @@
          no digit jitter, no chart-canvas resize.
        • Never animate the KPI card's own transform on a loop. Its stacking
          context would cover the header dropdown again (see the note at the
-         top of this stylesheet). Only the icon glyph breathes.
+         top of this stylesheet). Only the icon medallion floats.
        • No opacity:0 entrance states: view transitions capture them mid-flight
          and scatter the text (the reason .premium-reveal is neutralised).
-       • --float-delay and --reveal-delay are already set inline on the cards;
-         this finally uses them instead of adding new magic numbers.
+       • --reveal-delay is already set inline on the cards. The medallions
+         share one synchronized cycle, so no per-card float delay is needed.
        • The OS reduced-motion / print guards live in layouts/admin.php.
        ════════════════════════════════════════════════════════════════════ */
 
@@ -789,18 +831,47 @@
         50%      { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);    opacity: 1;   }
     }
 
-    /* 2. KPI icon glyphs breathe very slowly, staggered by --float-delay
-          (0 / .4 / .8 / 1.2s). Scaled from the centre, so the medallion and
-          the figures around it never move a pixel. */
+    /* 2. All four medallions share one slow 12s gravity cycle and start at
+          the same instant, so the circles lift, fall, and settle together.
+          The whole circle moves; the emoji stays fixed and upright inside it.
+          Vertical translation only: no side sway, rotation, or scale. */
     @media (prefers-reduced-motion: no-preference) {
-        .admin-dashboard .dashboard-kpi-grid .premium-kpi .card-body > div:first-child > div:last-child > i.bi {
-            animation: dash-icon-breathe 6s var(--dash-ease) infinite;
-            animation-delay: var(--float-delay, 0s);
+        .admin-dashboard .dashboard-kpi-grid .premium-kpi .kpi-medallion {
+            animation-name: kpi-medallion-gravity;
+            animation-duration: 12s;
+            animation-timing-function: ease-in-out;
+            animation-iteration-count: infinite;
+            animation-delay: 0s;
         }
     }
-    @keyframes dash-icon-breathe {
-        0%, 100% { transform: scale(1); }
-        50%      { transform: scale(1.06); }
+    @keyframes kpi-medallion-gravity {
+        0% {
+            transform: translate3d(0, 0, 0);
+            animation-timing-function: cubic-bezier(.2, .7, .4, 1);
+        }
+        12% {
+            transform: translate3d(0, var(--kpi-gravity-y, -10px), 0);
+            animation-timing-function: cubic-bezier(.6, 0, .8, .4);
+        }
+        26% {
+            transform: translate3d(0, 0, 0);
+            animation-timing-function: cubic-bezier(.2, .7, .4, 1);
+        }
+        40% {
+            transform: translate3d(0, calc(var(--kpi-gravity-y, -10px) * 0.55), 0);
+            animation-timing-function: cubic-bezier(.6, 0, .8, .4);
+        }
+        54% {
+            transform: translate3d(0, 0, 0);
+            animation-timing-function: cubic-bezier(.2, .7, .4, 1);
+        }
+        66% {
+            transform: translate3d(0, calc(var(--kpi-gravity-y, -10px) * 0.22), 0);
+            animation-timing-function: cubic-bezier(.6, 0, .8, .4);
+        }
+        78%, 100% {
+            transform: translate3d(0, 0, 0);
+        }
     }
 
     /* 3. Collection meter fills once on arrival. A scaleX transform keeps
@@ -852,7 +923,7 @@
           local guard too. */
     @media (prefers-reduced-motion: reduce) {
         .admin-dashboard .dashboard-clock::before,
-        .admin-dashboard .dashboard-kpi-grid .premium-kpi .card-body > div:first-child > div:last-child > i.bi,
+        .admin-dashboard .dashboard-kpi-grid .premium-kpi .kpi-medallion,
         .admin-dashboard .dashboard-kpi-grid .premium-kpi .progress-bar {
             animation: none !important;
         }
@@ -1027,6 +1098,32 @@
         .admin-dashboard .dashboard-kpi-grid > .col-md-3:nth-child(3) .premium-kpi .progress::after { display: none !important; }
     }
 </style>
+<?php
+    // These two dashboard stylesheets are part of the screen, not optional
+    // decoration. Inlining them keeps the KPI deck, charts and panels styled in
+    // the same frame as their markup: an in-place swap can never expose raw
+    // numbers while a newly inserted <link> is still in flight. The dashboard
+    // HTML is already dynamic/no-store, so this changes the payload shape but
+    // not its cacheability; the fallback keeps a missing file recoverable.
+    $dashboardCssFiles = [
+        'css/dashboard-reference.css' => 'data-dashboard-reference-css',
+        'css/kpi-cards.css'           => 'data-dashboard-kpi-css',
+    ];
+?>
+<?php foreach ($dashboardCssFiles as $dashboardCssPath => $dashboardCssMarker): ?>
+    <?php
+        $dashboardCssFile = FCPATH . $dashboardCssPath;
+        $dashboardCss     = is_readable($dashboardCssFile) ? file_get_contents($dashboardCssFile) : false;
+    ?>
+    <?php if ($dashboardCss !== false): ?>
+<style <?= $dashboardCssMarker ?>>
+<?= $dashboardCss ?>
+</style>
+    <?php else: ?>
+    <?php $dashboardCssVersion = is_file($dashboardCssFile) ? filemtime($dashboardCssFile) : 0; ?>
+<link rel="stylesheet" href="<?= base_url($dashboardCssPath) ?>?v=<?= $dashboardCssVersion ?>">
+    <?php endif; ?>
+<?php endforeach; ?>
 <?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
@@ -1066,6 +1163,12 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2 flex-wrap justify-content-end dashboard-actions">
+            <!-- Manual theme switch: the page still follows the device setting
+                 until this button is used (the shell stores the preference). -->
+            <button type="button" id="dashboardThemeToggle" class="dashboard-theme-toggle" aria-label="Switch to dark theme" title="Switch to dark theme">
+                <span id="dashboardThemeIcon" aria-hidden="true">☾</span>
+            </button>
+
             <!-- Generate Reports Split Button -->
             <div class="btn-group shadow-sm">
                 <a href="<?= $reportYearlyUrl ?>" class="btn btn-primary btn-sm fw-bold px-3 py-2 d-inline-flex align-items-center">
@@ -1102,7 +1205,7 @@
 
             <form method="GET" class="d-flex align-items-center gap-2 bg-white p-2 rounded shadow-sm border border-primary-subtle">
                 <label for="year" class="form-label mb-0 fw-semibold text-primary px-2">Year:</label>
-                <select name="year" id="year" class="form-select form-select-sm border-0 bg-light" style="width: 100px; font-weight: bold;" onchange="this.form.submit()">
+                <select name="year" id="year" class="form-select form-select-sm border-0 bg-light" style="width: 100px; font-weight: bold;" onchange="this.form.requestSubmit()">
                     <?php $currentYear = date('Y'); ?>
                     <?php for($y = $currentYear; $y >= $currentYear - 4; $y--): ?>
                         <option value="<?= $y ?>" <?= ($year == $y) ? 'selected' : '' ?>><?= $y ?></option>
@@ -1128,111 +1231,7 @@
     <!-- ═══ ANALYTICS SECTION ══════════════════════════════════════ -->
     <div id="adminAnalyticsSection" class="admin-analytics-section-wrap">
     <div class="admin-analytics-inner">
-    <div class="row g-4 mb-4 dashboard-kpi-grid">
-        <div class="col-md-3">
-            <a href="<?= base_url('violators') ?>" class="text-decoration-none d-block h-100" aria-label="Open the violator directory">
-            <div class="card premium-kpi premium-reveal text-white border-0 h-100" style="--reveal-delay: 0.04s; --float-delay: 0s; cursor:pointer; background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);">
-                <div class="card-body p-3 p-xl-4 d-flex flex-column justify-content-between h-100">
-                    <div class="d-flex justify-content-between align-items-start mb-3">
-                        <div>
-                            <div class="d-flex align-items-center mb-2">
-                                <h6 class="text-uppercase mb-0 fw-bold opacity-75 small" style="letter-spacing: 0.5px;">Violators (<?= esc((string) $year) ?>)</h6>
-                            </div>
-                            <h3 class="mb-0 fw-bolder kpi-countup" data-target="<?= (int) ($summary['total_violators'] ?? count($top_violators_list)) ?>" data-prefix="" data-suffix=""><?= number_format((int) ($summary['total_violators'] ?? count($top_violators_list))) ?></h3>
-                        </div>
-                        <div class="bg-white bg-opacity-25 rounded-circle p-2.5 d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-                            <i class="bi bi-people-fill text-white fs-4 lh-1"></i>
-                        </div>
-                    </div>
-                    <div class="mt-4 pt-2 border-top border-white border-opacity-25">
-                        <div class="d-flex align-items-center justify-content-between">
-                            <span class="small opacity-75 fw-semibold" style="font-size: 0.75rem;"><span class="kpi-countup" data-target="<?= (int) ($summary['total_violations'] ?? 0) ?>" data-prefix="" data-suffix=""><?= number_format((int) ($summary['total_violations'] ?? 0)) ?></span> cited tickets · Open violator directory</span>
-                            <i class="bi bi-arrow-right-circle opacity-75"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            </a>
-        </div>
-        <div class="col-md-3">
-            <a href="<?= base_url('penalties/history') ?>" class="text-decoration-none d-block h-100">
-            <div class="card premium-kpi premium-reveal text-white border-0 h-100" style="--reveal-delay: 0.07s; --float-delay: 0.4s; cursor:pointer; background: linear-gradient(135deg, #10b981 0%, #059669 100%);">
-                <div class="card-body p-3 p-xl-4 d-flex flex-column justify-content-between h-100">
-                    <div class="d-flex justify-content-between align-items-start mb-3">
-                        <div>
-                            <div class="d-flex align-items-center mb-2">
-                                <h6 class="text-uppercase mb-0 fw-bold opacity-75 small" style="letter-spacing: 0.5px;">Total Revenue</h6>
-                            </div>
-                            <h3 class="mb-0 fw-bolder kpi-countup" data-target="<?= $summary['total_collected'] ?>" data-prefix="₱" data-suffix="" data-decimals="2">₱<?= number_format((float) $summary['total_collected'], 2) ?></h3>
-                        </div>
-                        <div class="bg-white bg-opacity-25 rounded-circle p-2.5 d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-                            <i class="bi bi-cash-stack text-white fs-4 lh-1"></i>
-                        </div>
-                    </div>
-                    <div class="mt-4 pt-2 border-top border-white border-opacity-25">
-                        <div class="d-flex align-items-center justify-content-between">
-                            <span class="small opacity-75 fw-semibold" style="font-size: 0.75rem;">Pending: ₱<?= number_format($summary['total_pending'], 2) ?></span>
-                            <i class="bi bi-arrow-right-circle opacity-75"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            </a>
-        </div>
-        <div class="col-md-3">
-            <a href="<?= base_url('penalties') ?>" class="text-decoration-none d-block h-100">
-            <div class="card premium-kpi premium-reveal text-white border-0 h-100" style="--reveal-delay: 0.10s; --float-delay: 0.8s; cursor:pointer; background: linear-gradient(135deg, #06b6d4 0%, #0891b2 100%);">
-                <div class="card-body p-3 p-xl-4 d-flex flex-column justify-content-between h-100">
-                    <div class="d-flex justify-content-between align-items-start mb-3">
-                        <div>
-                            <div class="d-flex align-items-center mb-2">
-                                <h6 class="text-uppercase mb-0 fw-bold opacity-75 small" style="letter-spacing: 0.5px;">Collection Rate</h6>
-                            </div>
-                            <h3 class="mb-0 fw-bolder kpi-countup" data-target="<?= $summary['collection_rate'] ?>" data-prefix="" data-suffix="%" data-decimals="1"><?= number_format((float) $summary['collection_rate'], 1) ?>%</h3>
-                        </div>
-                        <div class="bg-white bg-opacity-25 rounded-circle p-2.5 d-inline-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
-                            <i class="bi bi-pie-chart text-white fs-4 lh-1"></i>
-                        </div>
-                    </div>
-                    <div class="mt-4">
-                        <div class="progress" style="height: 6px; background-color: rgba(255,255,255,0.2); border-radius: 10px;">
-                            <div class="progress-bar bg-white rounded-pill" role="progressbar" style="width: <?= $summary['collection_rate'] ?>%;" aria-valuenow="<?= $summary['collection_rate'] ?>" aria-valuemin="0" aria-valuemax="100"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            </a>
-        </div>
-        <div class="col-md-3">
-            <?php
-                $topViolationName = trim((string) ($top_violations_list[0]['violation_type'] ?? ''));
-                $topViolationCount = (int) ($top_violations_list[0]['total_count'] ?? 0);
-            ?>
-            <a href="#topRankingsModal" class="text-decoration-none d-block h-100" data-bs-toggle="modal" data-rankings-tab="violations" aria-label="Open the most violations committed rankings">
-            <div class="card premium-kpi premium-reveal text-white border-0 h-100" style="--reveal-delay: 0.13s; --float-delay: 1.2s; cursor:pointer; background: linear-gradient(135deg, #eab308 0%, #ca8a04 100%);">
-                <div class="card-body p-3 p-xl-4 d-flex flex-column justify-content-between h-100">
-                    <div class="d-flex justify-content-between align-items-start mb-3">
-                        <div>
-                            <div class="d-flex align-items-center mb-2">
-                                <h6 class="text-uppercase mb-0 fw-bold opacity-75 small" style="letter-spacing: 0.5px;">Most Violations Committed</h6>
-                            </div>
-                            <h3 class="mb-0 fw-bolder kpi-top-violation-name"><?= esc($topViolationName !== '' ? $topViolationName : 'No violations yet') ?></h3>
-                        </div>
-                        <div class="bg-white bg-opacity-25 rounded p-2 d-inline-flex">
-                            <i class="bi bi-exclamation-triangle-fill text-white fs-5 lh-1"></i>
-                        </div>
-                    </div>
-                    <div class="mt-4 pt-2 border-top border-white border-opacity-25">
-                        <div class="d-flex align-items-center justify-content-between gap-2">
-                            <span class="small opacity-75 fw-semibold" style="font-size: 0.75rem;"><span class="kpi-countup" data-target="<?= $topViolationCount ?>" data-prefix="" data-suffix=""><?= number_format($topViolationCount) ?></span> cases recorded in <?= esc((string) $year) ?></span>
-                            <i class="bi bi-arrow-right-circle opacity-75"></i>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            </a>
-        </div>
-    </div>
+    <?= $this->include('admin/main/_kpi_deck') ?>
 
     <!-- Analytics Charts Row 1: Weekly & Monthly -->
     <div class="row g-4 mb-4">
@@ -1307,6 +1306,10 @@
                     <?php endif; ?>
                     <div class="dashboard-chart-shell" data-dashboard-chart-shell="weekly">
                         <canvas id="weeklyChart" role="img" aria-label="Ticket counts and collected revenue trend, switchable between weekly and daily"></canvas>
+                        <span class="chart-live-pulse" data-chart-live-pulse="weekly" aria-hidden="true"><span class="chart-live-pulse-core"></span></span>
+                        <!-- Static highlighted markers for the green revenue
+                             points. Chart.js only positions them. -->
+                        <div class="chart-dots-pattern" data-chart-dots-pattern="weekly" aria-hidden="true"></div>
                         <div class="chart-skeleton" aria-hidden="true"><div class="chart-skeleton-bars"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="chart-skeleton-line"></div></div>
                         <div class="chart-empty-state" role="status"><i class="bi bi-bar-chart"></i><strong>No trend data yet</strong><span>Weekly or daily activity will appear here when available.</span></div>
                     </div>
@@ -1316,22 +1319,39 @@
         
         <!-- Monthly Breakdown -->
         <div class="col-lg-6">
-            <div class="card border-0 shadow-sm h-100 premium-reveal dashboard-live-card" style="--reveal-delay: 0.17s;">
+            <div class="card border-0 shadow-sm h-100 premium-reveal dashboard-live-card" id="monthlyBreakdownCard" style="--reveal-delay: 0.17s;">
                 <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                    <div class="d-flex align-items-center gap-2">
-                        <h5 class="mb-0 fw-bold dashboard-chart-title"><i class="bi bi-calendar-month me-2 text-success"></i>Monthly Breakdown (<?= esc($year) ?>)</h5>
-                        <span class="nature-live-badge" id="monthlyLiveBadge" title="Auto-refreshes every 30 seconds">
+                    <div class="d-flex align-items-center gap-2 flex-wrap monthly-chart-heading">
+                        <span class="monthly-chart-icon" aria-hidden="true"><i class="bi bi-calendar3"></i></span>
+                        <h5 class="mb-0 fw-bold dashboard-chart-title">Monthly Breakdown (<?= esc($year) ?>)</h5>
+                        <span class="nature-live-badge monthly-live-badge" id="monthlyLiveBadge" title="Auto-refreshes every 30 seconds">
                             <span class="nature-live-dot"></span> LIVE
                         </span>
-                        <span class="badge bg-light text-muted border border-light-subtle rounded-pill px-2 py-0.5 d-none d-sm-inline chart-month-hint" style="font-size: 0.7rem;" title="Click any month to inspect its weekly trend">
-                            <i class="bi bi-cursor me-1"></i>Click month
-                            <button type="button" class="chart-hint-dismiss ms-1" aria-label="Dismiss month chart hint"><i class="bi bi-x" aria-hidden="true"></i></button>
+                        <span class="chart-month-hint d-none d-sm-inline-flex" title="Click any month to inspect its weekly trend">
+                            <i class="bi bi-cursor" aria-hidden="true"></i>
+                            <span>Click month</span>
+                            <button type="button" class="chart-hint-dismiss" aria-label="Dismiss month chart hint"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
                         </span>
                     </div>
                 </div>
-                <div class="card-body">
+                <div class="card-body monthly-chart-body">
+                    <div class="monthly-chart-legend" id="monthlyChartLegend" role="group" aria-label="Show or hide monthly chart series">
+                        <button type="button" class="monthly-legend-item" data-monthly-series="0" aria-pressed="true" aria-controls="monthlyChart">
+                            <span class="monthly-legend-swatch is-issued" aria-hidden="true"></span>
+                            <span>Total Issued</span>
+                        </button>
+                        <button type="button" class="monthly-legend-item" data-monthly-series="1" aria-pressed="true" aria-controls="monthlyChart">
+                            <span class="monthly-legend-swatch is-paid" aria-hidden="true"></span>
+                            <span>Paid</span>
+                        </button>
+                        <button type="button" class="monthly-legend-item" data-monthly-series="2" aria-pressed="true" aria-controls="monthlyChart">
+                            <span class="monthly-legend-swatch is-pending" aria-hidden="true"></span>
+                            <span>Pending</span>
+                        </button>
+                    </div>
                     <div class="dashboard-chart-shell" data-dashboard-chart-shell="monthly">
                         <canvas id="monthlyChart" role="img" aria-label="Monthly citation, paid and pending totals"></canvas>
+                        <span class="chart-live-pulse" data-chart-live-pulse="monthly" aria-hidden="true"><span class="chart-live-pulse-core"></span></span>
                         <div class="chart-skeleton" aria-hidden="true"><div class="chart-skeleton-bars"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="chart-skeleton-line"></div></div>
                         <div class="chart-empty-state" role="status"><i class="bi bi-calendar-x"></i><strong>No monthly data yet</strong><span>Monthly activity will appear here when available.</span></div>
                     </div>
@@ -1350,7 +1370,7 @@
                 <div class="card-header bg-white py-3 border-bottom-0">
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                         <div class="d-flex align-items-center gap-2">
-                            <i class="bi bi-diagram-3 fs-5 text-info"></i>
+                            <i class="bi bi-diagram-3 fs-5 text-info section-icon"></i>
                             <h5 class="mb-0 fw-bold">Nature of Violation</h5>
                             <!-- Live Pulse -->
                             <span class="nature-live-badge" id="natureLiveBadge" title="Auto-refreshes every 30 seconds">
@@ -1380,9 +1400,11 @@
                     <!-- ── Search Bar ── -->
                     <div class="mt-2 position-relative">
                         <i class="bi bi-search position-absolute" style="left:10px; top:50%; transform:translateY(-50%); color:var(--text-subtle, #5c6b80); font-size:0.8rem;"></i>
-                        <input type="text" id="natureSearchInput"
+                        <input type="search" id="natureSearchInput" name="search"
                             class="form-control form-control-sm ps-4 border-0 bg-light rounded-pill"
                             placeholder="Search violation type…"
+                            aria-label="Search violation types"
+                            autocomplete="off"
                             style="font-size:0.82rem;">
                     </div>
 
@@ -1420,7 +1442,7 @@
                                     <div class="chart-skeleton" aria-hidden="true"><div class="chart-skeleton-bars"><span></span><span></span><span></span><span></span><span></span></div></div>
                                     <div class="chart-empty-state" role="status"><strong>No data</strong></div>
                                 </div>
-                                <!-- Scrollable Legend -->
+                                <!-- Scrollable Legend (top eight, same as the charts) -->
                                 <div class="nature-legend-scroll w-100" id="natureLegendContainer"></div>
                             </div>
                         </div>
@@ -1432,10 +1454,10 @@
 
         <!-- Status and Role Combined Column -->
         <div class="col-lg-4">
-            <div class="card border-0 shadow-sm h-100 premium-reveal dashboard-live-card" style="--reveal-delay: 0.21s;">
+            <div class="card border-0 shadow-sm h-100 premium-reveal dashboard-live-card" id="violatorStatusCard" style="--reveal-delay: 0.21s;">
                 <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
                     <h5 class="mb-0 fw-bold" id="rightChartTitle">
-                        <i class="bi bi-pie-chart me-2 text-success"></i>Violator Status (<?= esc((string) $year) ?>)
+                        <i class="bi bi-pie-chart me-2 text-success section-icon"></i>Violator Status (<?= esc((string) $year) ?>)
                     </h5>
                     <div class="btn-group btn-group-sm shadow-sm" role="group">
                         <button type="button" class="btn btn-outline-success active" id="btnStatus" title="Show Violator Status">
@@ -1713,14 +1735,33 @@
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
-<script src="<?= base_url('vendor/chart.js/chart.umd.min.js') ?>"></script>
+<script src="<?= base_url('js/kpi-cards.js') ?>?v=<?= filemtime(FCPATH . 'js/kpi-cards.js') ?>" data-app-nav-once></script>
+<script src="<?= base_url('vendor/chart.js/chart.umd.min.js') ?>" data-app-nav-once></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
+        // The external KPI script is loaded once, but its delegated listeners
+        // are page-scoped and are removed on every in-place swap. Re-arm them
+        // as soon as the incoming dashboard controls exist.
+        if (window.AppKpiCards && typeof window.AppKpiCards.init === 'function') {
+            window.AppKpiCards.init();
+        }
+
         // Initialize Bootstrap Tooltips
         document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function(el) {
             new bootstrap.Tooltip(el);
         });
         const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        // Several sections listen for a tab returning to the foreground. Without
+        // a shared guard they all fired together, and on PHP's single-threaded
+        // server those requests queued in front of the next sidebar click.
+        let lastFocusRefresh = 0;
+        const refreshOnFocus = (fn) => {
+            const now = Date.now();
+            if (now - lastFocusRefresh < 1500) return;
+            lastFocusRefresh = now;
+            fn();
+        };
 
         // === Live Clock ===
         function updateClock() {
@@ -1758,7 +1799,8 @@
                 const prefix    = el.dataset.prefix  || '';
                 const suffix    = el.dataset.suffix  || '';
                 const decimals  = parseInt(el.dataset.decimals || '0', 10);
-                const duration  = Number.parseInt(el.dataset.duration || '650', 10);
+                // Short enough to read as a single settle, not a loading delay.
+                const duration  = Math.min(Number.parseInt(el.dataset.duration || '220', 10) || 220, 220);
                 const format = value => prefix + (decimals > 0
                     ? value.toLocaleString('en-PH', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
                     : Math.round(value).toLocaleString('en-PH')) + suffix;
@@ -1821,10 +1863,19 @@
                 // plain count so the label always fits inside the hole.
                 const value = opts.value || '';
                 ctx.font = `800 ${value.length > 8 ? 19 : 24}px Inter, sans-serif`;
-                ctx.fillText(value, slice.x, slice.y - 9);
+                ctx.fillText(value, slice.x, slice.y - 10);
+                // A short hairline separates the headline figure from its
+                // caption, so "61 / INCIDENTS" reads as one tidy unit.
+                const ruleW = Math.min(20, Math.max(10, ctx.measureText(value).width * 0.6));
+                ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(slice.x - ruleW / 2, slice.y + 4);
+                ctx.lineTo(slice.x + ruleW / 2, slice.y + 4);
+                ctx.stroke();
                 ctx.fillStyle = opts.captionColor || chartTextColor;
                 ctx.font = '700 10px Inter, sans-serif';
-                ctx.fillText(opts.caption || '', slice.x, slice.y + 14);
+                ctx.fillText(opts.caption || '', slice.x, slice.y + 17);
                 ctx.restore();
             }
         };
@@ -1866,11 +1917,17 @@
             afterDatasetsDraw(chart, _args, opts) {
                 if (!opts || !opts.enabled) return;
                 const ctx = chart.ctx;
-                ctx.save();
-                ctx.font = '700 11px Inter, sans-serif';
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'bottom';
-                (opts.datasets || [0]).forEach(di => {
+                // Pills drawn during this pass, used only to keep the two
+                // callouts from overlapping each other.
+                const placedPills = [];
+                (opts.datasets || [0]).forEach(entry => {
+                    const di = typeof entry === 'number' ? entry : entry.index;
+                    const offsetX = entry && typeof entry === 'object' ? Number(entry.offsetX) || 0 : 0;
+                    const offsetY = entry && typeof entry === 'object' ? Number(entry.offsetY) || 0 : 0;
+                    // A legend-hidden series should not leave its peak callout
+                    // floating over the chart.
+                    if (!chart.isDatasetVisible(di)) return;
+
                     const meta = chart.getDatasetMeta(di);
                     const values = chart.data.datasets[di]?.data || [];
                     if (!meta || !values.length) return;
@@ -1881,24 +1938,154 @@
                     });
                     if (maxIdx < 0 || !meta.data[maxIdx]) return;
                     const point = meta.data[maxIdx];
+                    const ds = chart.data.datasets[di];
+                    const color = ds.borderColor || ds.backgroundColor || getCssToken('--dash-text');
                     const text = opts.formatter
                         ? opts.formatter(maxVal, maxIdx, di)
                         : String(maxVal);
-                    const width = ctx.measureText(text).width + 14;
-                    const x = point.x, y = point.y - 10;
-                    const ds = chart.data.datasets[di];
-                    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-                    if (ctx.roundRect) {
+
+                    ctx.save();
+
+                    // Optional dashed guide from the peak down to the month axis.
+                    if (opts.guide && chart.chartArea) {
                         ctx.beginPath();
-                        ctx.roundRect(x - width / 2, y - 16, width, 17, 8);
-                        ctx.fill();
-                    } else {
-                        ctx.fillRect(x - width / 2, y - 16, width, 17);
+                        ctx.setLineDash([3, 4]);
+                        ctx.lineWidth = 1;
+                        ctx.strokeStyle = natureRgba(color, 0.55);
+                        ctx.moveTo(point.x, point.y + 5);
+                        ctx.lineTo(point.x, chart.chartArea.bottom);
+                        ctx.stroke();
+                        ctx.setLineDash([]);
                     }
-                    ctx.fillStyle = ds.borderColor || ds.backgroundColor || getCssToken('--dash-text');
-                    ctx.fillText(text, x, y - 2);
+
+                    ctx.font = '700 11px Inter, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'bottom';
+
+                    const width = ctx.measureText(text).width + 16;
+                    // Only the Weekly Trend asks for float. Its own rAF loop
+                    // redraws the pill, so no other chart is touched.
+                    const st = chart.$weeklyMotion;
+                    const floatY = opts.float && st && st.running && !st.entered
+                        && (!st.motionQuery || !st.motionQuery.matches)
+                        ? Math.sin((performance.now() - st.startAt) / 420 + maxIdx * 0.7) * 3
+                        : 0;
+                    const x = point.x + offsetX, y = point.y - 10 + offsetY + floatY;
+                    // Keep the callout inside the plot on narrow cards; the
+                    // guide line still points at the real peak x.
+                    const area = chart.chartArea;
+                    const half = width / 2;
+                    const labelX = area
+                        ? Math.max(area.left + half, Math.min(x, area.right - half))
+                        : x;
+                    const pillX = labelX - half;
+                    const pillH = 18;
+                    // Anchor the pill directly above its own peak. If two
+                    // peaks share the same column, stack the second pill
+                    // upward instead of sliding it sideways, so every badge
+                    // stays aligned with the bar or line it belongs to.
+                    let pillY = y - 17;
+                    let stacks = 0;
+                    while (stacks < 3) {
+                        const hits = placedPills.filter(p =>
+                            labelX + half > p.left && labelX - half < p.right &&
+                            pillY + pillH > p.top && pillY < p.bottom
+                        );
+                        if (!hits.length) break;
+                        // Lift just enough to clear the highest pill it hits,
+                        // keeping the badge as close to its peak as possible.
+                        const nextTop = Math.min(...hits.map(p => p.top)) - 4 - pillH;
+                        if (nextTop < 2) break;
+                        pillY = nextTop;
+                        stacks++;
+                    }
+                    placedPills.push({
+                        left: labelX - half,
+                        right: labelX + half,
+                        top: pillY,
+                        bottom: pillY + pillH
+                    });
+
+                    // A surface-coloured pill keeps the peak readable over the
+                    // filled area; monthly adds a thin ring in the series hue.
+                    ctx.fillStyle = natureRgba(getCssToken('--dash-surface'), 0.96);
+                    ctx.shadowColor = natureRgba(color, 0.22);
+                    ctx.shadowBlur = 8;
+                    ctx.shadowOffsetY = 3;
+                    ctx.beginPath();
+                    if (ctx.roundRect) ctx.roundRect(pillX, pillY, width, pillH, 9);
+                    else ctx.rect(pillX, pillY, width, pillH);
+                    ctx.fill();
+                    ctx.shadowColor = 'transparent';
+                    ctx.shadowBlur = 0;
+                    ctx.shadowOffsetY = 0;
+
+                    if (opts.pillBorder) {
+                        ctx.strokeStyle = color;
+                        ctx.lineWidth = 1.25;
+                        ctx.stroke();
+                    }
+
+                    ctx.fillStyle = color;
+                    ctx.fillText(text, labelX, pillY + pillH - 3);
+                    ctx.restore();
                 });
-                ctx.restore();
+            }
+        };
+
+        /* ── Live endpoint marker ───────────────────────────────────────────
+           The canvas stays untouched: this only parks a DOM span on the
+           latest point, so the CSS halo can beat independently of the chart
+           render loop. It hides itself while a tooltip is open and whenever
+           the dataset (or the whole chart) has nothing to show. */
+        const chartLivePulsePlugin = {
+            id: 'chartLivePulse',
+            afterDatasetsDraw(chart, _args, opts) {
+                if (!opts || !opts.enabled) return;
+                const el = document.querySelector(`[data-chart-live-pulse="${opts.key}"]`);
+                if (!el) return;
+
+                const hide = () => el.classList.remove('is-visible');
+                const meta = chart.getDatasetMeta(opts.datasetIndex);
+                const values = chart.data.datasets[opts.datasetIndex]?.data || [];
+
+                if (!meta || !meta.data.length || !chart.isDatasetVisible(opts.datasetIndex)) {
+                    hide();
+                    return;
+                }
+
+                let index = opts.index;
+                if (index === 'last') {
+                    index = meta.data.length - 1;
+                } else if (index === 'lastActive') {
+                    index = -1;
+                    values.forEach((value, i) => {
+                        if (Number(value) > 0) index = i;
+                    });
+                    if (index < 0) index = meta.data.length - 1;
+                }
+                index = Number(index);
+
+                const point = meta.data[index];
+                if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) {
+                    hide();
+                    return;
+                }
+
+                // Keep the marker alive while the user inspects another point;
+                // only step aside when the tooltip is showing its own index.
+                const active = chart.tooltip && chart.tooltip.getActiveElements
+                    ? chart.tooltip.getActiveElements()
+                    : [];
+                if (active.some(item => item && item.index === index)) {
+                    hide();
+                    return;
+                }
+
+                if (opts.color) el.style.setProperty('--live-color', opts.color);
+                const transform = `translate3d(${point.x}px, ${point.y}px, 0)`;
+                if (el.style.transform !== transform) el.style.transform = transform;
+                el.classList.add('is-visible');
             }
         };
 
@@ -1912,6 +2099,519 @@
             shell.classList.add('is-loaded');
             shell.classList.toggle('is-empty', !hasData);
         };
+
+        /* Chart.js keeps its tick limit from creation, so a card that starts
+           wide crowds its axis after a resize. Re-fit from the canvas width
+           on every resize — no window listener, no extra redraw loop. */
+        const fitChartTicks = (chart, compactLimit, fullLimit) => {
+            if (!chart || !chart.options || !chart.options.scales || !chart.options.scales.x) return;
+            const width = chart.width || (chart.canvas && chart.canvas.clientWidth) || 0;
+            const compact = width > 0 && width < 430;
+            const ticks = chart.options.scales.x.ticks;
+            ticks.autoSkip = true;
+            ticks.maxTicksLimit = compact ? compactLimit : fullLimit;
+            ticks.font.size = compact ? 10 : 12;
+        };
+
+        /* ── Alive motion helpers ────────────────────────────────────────────
+           Motion is decorative and runs beside the data, never in front of
+           it. Doughnuts/lines paint instantly; only bars grow for a short,
+           fixed 420ms. The CSS line reveal / bar shine are replayed on a
+           toggle but cleaned up on animationend — no timers, no blocked
+           clicks, and reduced motion switches everything off. */
+        const dashMotionOK = !prefersReducedMotion;
+        const chartAnim = false; // instant paints for doughnuts and line charts
+        const chartBarAnim = dashMotionOK ? { duration: 420, easing: 'easeOutQuart' } : false;
+
+        const playChartEntrance = (key, kind) => {
+            if (!dashMotionOK) return;
+            const shell = document.querySelector(`[data-dashboard-chart-shell="${key}"]`);
+            if (!shell) return;
+
+            // One delegated cleanup per shell, no 1500ms timer.
+            if (!shell.dataset.animListening) {
+                shell.dataset.animListening = '1';
+                shell.addEventListener('animationend', (ev) => {
+                    if (ev.animationName === 'ui-dash-line-draw' || ev.animationName === 'ui-dash-shine') {
+                        shell.classList.remove('is-line-draw', 'is-shining');
+                    }
+                });
+            }
+
+            shell.classList.remove('is-line-draw', 'is-shining');
+            window.requestAnimationFrame(() => {
+                if (kind === 'line' || kind === 'bar-line') shell.classList.add('is-line-draw');
+                if (kind === 'bar' || kind === 'bar-line') shell.classList.add('is-shining');
+            });
+        };
+
+        /* Bars keep their own colour but borrow a soft halo while they grow. */
+        const dashBarGlowPlugin = {
+            id: 'dashBarGlow',
+            beforeDatasetDraw(chart, args) {
+                const ds = chart.data.datasets[args.index];
+                if ((ds.type || chart.config.type) !== 'bar') return;
+                chart.ctx.save();
+                chart.$dashGlowSaved = true;
+                chart.ctx.shadowColor = getCssToken('--ui-dash-bar-glow') || 'rgba(37, 99, 235, 0.55)';
+                chart.ctx.shadowBlur = 14;
+            },
+            afterDatasetDraw(chart) {
+                if (!chart.$dashGlowSaved) return;
+                chart.ctx.restore();
+                chart.$dashGlowSaved = false;
+            }
+        };
+
+        /* ── Weekly Trend motion ───────────────────────────────────────────
+           One self-contained canvas plugin for this card only. Bars rise in
+           a tight stagger while the line uncovers left-to-right, both on a
+           quartic ease so the delivery settles softly. The loop paints at
+           display refresh rate and stops as soon as the reveal is done.
+           Peak pills drift only during the reveal; reduced motion opts out. */
+        const WEEKLY_MOTION = {
+            BAR_GROW_MS: 780,
+            BAR_STAGGER_MS: 40,
+            LINE_DRAW_MS: 1200,
+            FRAME_MS: 16
+        };
+        const weeklyClamp = (p) => Math.max(0, Math.min(1, p));
+        const weeklyEaseOut = (p) => 1 - Math.pow(1 - weeklyClamp(p), 4);
+        const weeklyEaseInOut = (p) => {
+            const t = weeklyClamp(p);
+            return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        };
+
+        const replayWeeklyMotion = (chart) => {
+            const st = chart && chart.$weeklyMotion;
+            if (!st || st.motionQuery.matches || document.hidden) return;
+            if (!chart.isDatasetVisible(0) || !chart.isDatasetVisible(1)) return;
+            if (st.frame) window.cancelAnimationFrame(st.frame);
+
+            st.startAt = performance.now();
+            st.lastPaint = 0;
+            st.running = true;
+            st.entered = false;
+            const count = chart.data.datasets[1]?.data.length || 1;
+            st.entranceMs = Math.max(
+                WEEKLY_MOTION.LINE_DRAW_MS,
+                (count - 1) * WEEKLY_MOTION.BAR_STAGGER_MS + WEEKLY_MOTION.BAR_GROW_MS
+            ) + 80;
+
+            const paint = (now) => {
+                if (st.destroyed || document.hidden) {
+                    st.frame = 0;
+                    return;
+                }
+                const rect = chart.canvas && chart.canvas.getBoundingClientRect();
+                const onScreen = !rect || (rect.bottom > 0 && rect.top < window.innerHeight);
+                const elapsed = now - st.startAt;
+                if (!st.entered && elapsed >= st.entranceMs) {
+                    st.entered = true;
+                    // The reveal is over; the canvas can now go idle.
+                    st.running = false;
+                    st.lastPaint = now;
+                    chart.draw();
+                    if (st.frame) window.cancelAnimationFrame(st.frame);
+                    st.frame = 0;
+                    return;
+                }
+                if (onScreen && now - st.lastPaint >= WEEKLY_MOTION.FRAME_MS) {
+                    st.lastPaint = now;
+                    chart.draw();
+                }
+                st.frame = window.requestAnimationFrame(paint);
+            };
+            st.tick = paint;
+            st.frame = window.requestAnimationFrame(paint);
+        };
+
+        const weeklyTrendMotionPlugin = {
+            id: 'weeklyTrendMotion',
+            afterInit(chart) {
+                const st = {
+                    running: false,
+                    startAt: 0,
+                    entranceMs: 0,
+                    entered: false,
+                    frame: 0,
+                    tick: null,
+                    lastPaint: 0,
+                    destroyed: false,
+                    motionQuery: window.matchMedia('(prefers-reduced-motion: reduce)'),
+                    replay: () => replayWeeklyMotion(chart)
+                };
+                chart.$weeklyMotion = st;
+
+                st.onMotion = () => {
+                    if (st.motionQuery.matches) {
+                        if (st.frame) window.cancelAnimationFrame(st.frame);
+                        st.frame = 0;
+                        st.running = false;
+                        chart.draw();
+                    } else {
+                        replayWeeklyMotion(chart);
+                    }
+                };
+                if (st.motionQuery.addEventListener) {
+                    st.motionQuery.addEventListener('change', st.onMotion);
+                }
+
+                st.onVisibility = () => {
+                    if (document.hidden) {
+                        if (st.frame) window.cancelAnimationFrame(st.frame);
+                        st.frame = 0;
+                    } else if (st.running && st.tick && !st.frame) {
+                        st.frame = window.requestAnimationFrame(st.tick);
+                    }
+                };
+                document.addEventListener('visibilitychange', st.onVisibility);
+            },
+            beforeDatasetDraw(chart, args) {
+                const st = chart.$weeklyMotion;
+                if (!st || !st.running || st.motionQuery.matches) return;
+                const ds = chart.data.datasets[args.index];
+                const meta = chart.getDatasetMeta(args.index);
+                if (!ds || !meta) return;
+
+                if ((ds.type || chart.config.type) === 'bar') {
+                    st.barY = [];
+                    const elapsed = performance.now() - st.startAt;
+                    meta.data.forEach((bar, i) => {
+                        if (!bar || bar.skip || bar.base == null || bar.y == null) return;
+                        st.barY[i] = bar.y;
+                        const p = weeklyEaseOut((elapsed - i * WEEKLY_MOTION.BAR_STAGGER_MS) / WEEKLY_MOTION.BAR_GROW_MS);
+                        bar.y = bar.base - (bar.base - bar.y) * p;
+                    });
+                } else if (args.index === 1 && chart.chartArea) {
+                    const area = chart.chartArea;
+                    const p = weeklyEaseInOut((performance.now() - st.startAt) / WEEKLY_MOTION.LINE_DRAW_MS);
+                    st.clipX = area.left + (area.right - area.left) * p;
+                    const ctx = chart.ctx;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(area.left, area.top - 40, st.clipX - area.left, area.bottom - area.top + 80);
+                    ctx.clip();
+                    st.clipped = true;
+
+                }
+            },
+            afterDatasetDraw(chart, args) {
+                const st = chart.$weeklyMotion;
+                if (!st || !st.running) return;
+                const ds = chart.data.datasets[args.index];
+                if (!ds) return;
+                if ((ds.type || chart.config.type) === 'bar' && st.barY) {
+                    const meta = chart.getDatasetMeta(args.index);
+                    if (meta) meta.data.forEach((bar, i) => {
+                        if (st.barY[i] != null) {
+                            bar.y = st.barY[i];
+                            st.barY[i] = null;
+                        }
+                    });
+                }
+                if (st.clipped) {
+                    chart.ctx.restore();
+                    st.clipped = false;
+                }
+            },
+            beforeDestroy(chart) {
+                const st = chart.$weeklyMotion;
+                if (!st) return;
+                st.destroyed = true;
+                if (st.frame) window.cancelAnimationFrame(st.frame);
+                st.frame = 0;
+                st.running = false;
+                if (st.onVisibility) document.removeEventListener('visibilitychange', st.onVisibility);
+                if (st.onMotion && st.motionQuery && st.motionQuery.removeEventListener) {
+                    st.motionQuery.removeEventListener('change', st.onMotion);
+                }
+                chart.$weeklyMotion = null;
+            }
+        };
+
+        /* ── Highlighted pattern dots for the green revenue line ─────────────
+           Chart.js positions one DOM dot per data point. Every dot is a plain
+           solid green circle — no pulse, no rings, no white rim and no canvas
+           redraw loop. */
+        const chartDotsPatternPlugin = {
+            id: 'chartDotsPattern',
+            afterDatasetsDraw(chart) {
+                const host = chart.canvas && chart.canvas.parentElement
+                    ? chart.canvas.parentElement.querySelector('[data-chart-dots-pattern]')
+                    : null;
+                if (! host) return;
+
+                const meta = chart.isDatasetVisible(1) ? chart.getDatasetMeta(1) : null;
+                const values = chart.data.datasets[1] && chart.data.datasets[1].data
+                    ? chart.data.datasets[1].data
+                    : [];
+                const hasData = meta && meta.data.length && values.some(v => Number(v) > 0);
+
+                if (! hasData) {
+                    while (host.firstChild) host.removeChild(host.firstChild);
+                    return;
+                }
+
+                while (host.children.length > meta.data.length) {
+                    host.removeChild(host.lastElementChild);
+                }
+                while (host.children.length < meta.data.length) {
+                    host.appendChild(document.createElement('span')).className = 'chart-dot-pattern';
+                }
+
+                meta.data.forEach((point, i) => {
+                    const dot = host.children[i];
+                    if (! point || ! Number.isFinite(point.x) || ! Number.isFinite(point.y)) {
+                        dot.style.display = 'none';
+                        return;
+                    }
+                    dot.style.display = '';
+                    dot.style.left = point.x + 'px';
+                    dot.style.top  = point.y + 'px';
+                });
+            },
+            beforeDestroy(chart) {
+                const host = chart.canvas && chart.canvas.parentElement
+                    ? chart.canvas.parentElement.querySelector('[data-chart-dots-pattern]')
+                    : null;
+                if (host) while (host.firstChild) host.removeChild(host.firstChild);
+            }
+        };
+
+        /* #rrggbb -> rgba(), used for the bar gradient stops. natureColorForIndex
+           already hands back six-digit hex, so the conversion is cheap. */
+        const natureRgba = (hex, alpha) => {
+            const n = parseInt(String(hex).replace('#', ''), 16);
+            return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+        };
+
+        /* A faint full-width "track" behind every bar turns the horizontal
+           chart into a set of progress bars: the grey rail is the scale maximum,
+           the coloured bar is the value. It makes small counts comparable at a
+           glance without adding another label. */
+        const natureBarTrackPlugin = {
+            id: 'natureBarTrack',
+            beforeDatasetsDraw(chart) {
+                const meta = chart.getDatasetMeta(0);
+                if (!meta || chart.config.type !== 'bar') return;
+                const ctx = chart.ctx;
+                const area = chart.chartArea;
+                if (!area) return;
+                ctx.save();
+                ctx.fillStyle = getCssToken('--dash-chart-grid') || 'rgba(148, 163, 184, 0.18)';
+                meta.data.forEach(bar => {
+                    if (bar.y == null) return;
+                    const h = Math.min(10, Math.max(4, bar.height || 8));
+                    const y = bar.y - h / 2;
+                    ctx.beginPath();
+                    if (ctx.roundRect) ctx.roundRect(area.left, y, area.right - area.left, h, h / 2);
+                    else ctx.rect(area.left, y, area.right - area.left, h);
+                    ctx.fill();
+                });
+                ctx.restore();
+            }
+        };
+
+        /* One reusable brush for the click pulse: it clips a soft white band
+           to a single horizontal bar. There is no ambient cascade. */
+        const NATURE_SHIMMER_PULSE_MS = 900;   // click feedback on one bar
+        const NATURE_SHIMMER_FRAME_MS = 33;    // ~30fps is plenty for a soft light
+
+        const paintBarShimmer = (ctx, bar, progress, band, peakAlpha) => {
+            if (!bar || bar.skip || bar.height == null) return;
+            const left = Math.min(bar.x, bar.base);
+            const right = Math.max(bar.x, bar.base);
+            const width = right - left;
+            const height = bar.height;
+            if (width < 2 || height <= 0) return;
+
+            const top = bar.y - height / 2;
+            const center = left - band + (width + band * 2) * progress;
+            const gradient = ctx.createLinearGradient(center - band, 0, center + band, 0);
+            gradient.addColorStop(0, 'rgba(255, 255, 255, 0)');
+            gradient.addColorStop(0.38, `rgba(255, 255, 255, ${peakAlpha * 0.24})`);
+            gradient.addColorStop(0.5, `rgba(255, 255, 255, ${peakAlpha})`);
+            gradient.addColorStop(0.62, `rgba(255, 255, 255, ${peakAlpha * 0.24})`);
+            gradient.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+            ctx.save();
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(left, top, width, height, Math.min(8, height / 2));
+            else ctx.rect(left, top, width, height);
+            ctx.clip();
+            ctx.fillStyle = gradient;
+            ctx.fillRect(left, top, width, height);
+            ctx.restore();
+        };
+
+        /* Clicking a bar plays a short band of light across just that bar.
+           Geometry is read from Chart.js on every frame, so the pulse follows
+           resizes, breakpoints and the Incidents/Revenue toggle without
+           hard-coded pixels. Nothing runs until the user clicks, and
+           reduced-motion users keep still bars. */
+        const natureBarShimmerPlugin = {
+            id: 'natureBarShimmer',
+            afterInit(chart) {
+                if (!dashMotionOK) return;
+
+                const state = {
+                    visible: true,
+                    destroyed: false,
+                    observer: null,
+                    motionQuery: null,
+                    pulses: new Map(),
+                    pulseFrame: 0,
+                    pulseLastPaint: 0
+                };
+                chart.$natureShimmer = state;
+
+                const pause = () => {
+                    if (state.pulseFrame) cancelAnimationFrame(state.pulseFrame);
+                    state.pulseFrame = 0;
+                    state.pulses.clear();
+                    // Repaint once so no half-finished streak is left frozen
+                    // on the bars while the card is off-screen or paused.
+                    if (!state.destroyed && chart.canvas) chart.draw();
+                };
+
+                /* A click pulses only the bar under the pointer. */
+                const pulsePaint = (now) => {
+                    if (state.destroyed || document.hidden || !state.visible) {
+                        state.pulseFrame = 0;
+                        return;
+                    }
+                    let active = false;
+                    state.pulses.forEach((start, index) => {
+                        if (now - start >= NATURE_SHIMMER_PULSE_MS) state.pulses.delete(index);
+                        else active = true;
+                    });
+                    if (now - state.pulseLastPaint >= NATURE_SHIMMER_FRAME_MS) {
+                        state.pulseLastPaint = now;
+                        chart.draw();
+                    }
+                    if (active) {
+                        state.pulseFrame = requestAnimationFrame(pulsePaint);
+                    } else {
+                        state.pulseFrame = 0;
+                        chart.draw(); // wipe the last sliver of light
+                    }
+                };
+
+                const pulse = (index) => {
+                    if (state.destroyed || document.hidden || !state.visible) return;
+                    if (state.motionQuery && state.motionQuery.matches) return;
+                    state.pulses.set(index, performance.now());
+                    if (!state.pulseFrame) {
+                        state.pulseLastPaint = 0;
+                        state.pulseFrame = requestAnimationFrame(pulsePaint);
+                    }
+                };
+                state.pulse = pulse;
+
+                if ('IntersectionObserver' in window) {
+                    state.observer = new IntersectionObserver((entries) => {
+                        state.visible = entries.some(entry => entry.isIntersecting);
+                        if (!state.visible) pause();
+                    }, { threshold: 0.05 });
+                    state.observer.observe(chart.canvas);
+                }
+
+                state.onVisibility = () => {
+                    if (document.hidden) pause();
+                };
+                document.addEventListener('visibilitychange', state.onVisibility);
+
+                // Print should capture settled bars, never a light caught
+                // halfway across them.
+                state.onBeforePrint = pause;
+                window.addEventListener('beforeprint', state.onBeforePrint);
+
+                state.motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+                state.onMotion = () => {
+                    if (state.motionQuery.matches) pause();
+                };
+                if (state.motionQuery.addEventListener) {
+                    state.motionQuery.addEventListener('change', state.onMotion);
+                }
+            },
+            afterDatasetsDraw(chart) {
+                const meta = chart.getDatasetMeta(0);
+                const area = chart.chartArea;
+                if (!meta || !area || chart.config.type !== 'bar') return;
+
+                const pulses = chart.$natureShimmer && chart.$natureShimmer.pulses;
+                if (!pulses || pulses.size === 0) return;
+
+                const ctx = chart.ctx;
+                const band = Math.max(26, Math.min(96, area.width * 0.16));
+                const now = performance.now();
+
+                meta.data.forEach((bar, index) => {
+                    const pulseStart = pulses.get(index);
+                    if (pulseStart != null) {
+                        const pulseProgress = Math.min(1, (now - pulseStart) / NATURE_SHIMMER_PULSE_MS);
+                        paintBarShimmer(ctx, bar, pulseProgress, band, 0.7);
+                    }
+                });
+            },
+            beforeDestroy(chart) {
+                const state = chart.$natureShimmer;
+                if (!state) return;
+                state.destroyed = true;
+                if (state.pulseFrame) cancelAnimationFrame(state.pulseFrame);
+                state.pulses.clear();
+                if (state.observer) state.observer.disconnect();
+                if (state.onVisibility) document.removeEventListener('visibilitychange', state.onVisibility);
+                if (state.onBeforePrint) window.removeEventListener('beforeprint', state.onBeforePrint);
+                if (state.motionQuery && state.onMotion && state.motionQuery.removeEventListener) {
+                    state.motionQuery.removeEventListener('change', state.onMotion);
+                }
+                chart.$natureShimmer = null;
+            }
+        };
+
+        /* Generated figures count up to the real value already in the markup. */
+        const animateNumberText = (el) => {
+            if (!dashMotionOK || !el || el.dataset.countAnimated === 'true') return;
+            const finalText = el.textContent;
+            const target = Number.parseFloat(el.dataset.uiCount);
+            const match = finalText.match(/^([^\d-]*)(-?[\d,]+(?:\.\d+)?)(.*)$/);
+            if (!Number.isFinite(target) || !match) return;
+            const prefix = match[1];
+            const suffix = match[3];
+            const decimals = (match[2].split('.')[1] || '').length;
+            const format = value => prefix + value.toLocaleString('en-PH', {
+                minimumFractionDigits: decimals,
+                maximumFractionDigits: decimals
+            }) + suffix;
+            el.dataset.countAnimated = 'true';
+            const startedAt = performance.now();
+            const duration = 220;
+            const tick = now => {
+                const progress = Math.min((now - startedAt) / duration, 1);
+                const eased = 1 - Math.pow(1 - progress, 3);
+                el.textContent = format(target * eased);
+                if (progress < 1) window.requestAnimationFrame(tick);
+                else el.textContent = finalText;
+            };
+            window.requestAnimationFrame(tick);
+        };
+
+        const animateNumbersIn = (root) => {
+            if (!dashMotionOK || !root) return;
+            root.querySelectorAll('[data-ui-count]').forEach(animateNumberText);
+        };
+
+        const flashLastUpdated = () => {
+            if (!dashMotionOK) return;
+            const el = document.getElementById('natureLastUpdated');
+            if (!el) return;
+            el.classList.remove('is-ticking');
+            window.requestAnimationFrame(() => el.classList.add('is-ticking'));
+            window.setTimeout(() => el.classList.remove('is-ticking'), 220);
+        };
+
         const dashboardHighlightBand = {
             id: 'dashboardHighlightBand',
             beforeDatasetsDraw(chart) {
@@ -1980,11 +2680,17 @@
                         type: 'line',
                         borderColor: getCssToken('--dash-green'),
                         backgroundColor: 'transparent',
-                        borderWidth: 2,
+                        borderWidth: 3.5,
                         tension: 0.4,
-                        pointRadius: 3,
-                        pointHoverRadius: 5,
+                        cubicInterpolationMode: 'monotone',
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
                         pointBackgroundColor: getCssToken('--dash-green'),
+                        pointBorderColor: getCssToken('--dash-green'),
+                        pointBorderWidth: 0,
+                        pointHoverBackgroundColor: getCssToken('--dash-green'),
+                        pointHoverBorderColor: getCssToken('--dash-green'),
+                        pointHoverBorderWidth: 0,
                         order: 1,
                         yAxisID: 'y1'
                     }
@@ -1993,14 +2699,25 @@
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                // Instant paint: no grow-in wait on reload or mode switch.
                 animation: false,
                 interaction: { mode: 'index', intersect: false },
                 plugins: {
                     legend: { position: 'top', onClick: Chart.defaults.plugins.legend.onClick, labels: { font: { size: 13 }, padding: 18 } },
                     dashPeakLabel: {
                         enabled: true,
-                        datasets: [0, 1],
+                        float: true,
+                        datasets: [
+                            { index: 0 },
+                            { index: 1 }
+                        ],
                         formatter: (v, i, di) => di === 1 ? '₱' + Number(v).toLocaleString() : Number(v).toLocaleString() + ' tickets'
+                    },
+                    chartLivePulse: {
+                        enabled: true,
+                        key: 'weekly',
+                        datasetIndex: 1,
+                        index: 'lastActive'
                     },
                     tooltip: {
                         callbacks: {
@@ -2030,7 +2747,7 @@
                         }
                     }
                 },
-                layout: { padding: { top: 26 } },
+                layout: { padding: { top: 40 } },
                 scales: {
                     x: {
                         grid: { display: false },
@@ -2040,12 +2757,14 @@
                     },
                     y: {
                         beginAtZero: true,
+                        grace: '20%',
                         grid: gridOptions,
                         ticks: { font: { size: 12, color: getCssToken('--dash-blue') } },
                         title: { display: true, text: 'Count', font: { size: 12, weight: '600', color: getCssToken('--dash-blue') } }
                     },
                     y1: {
                         beginAtZero: true,
+                        grace: '12%',
                         position: 'right',
                         grid: { drawOnChartArea: false },
                         ticks: {
@@ -2056,7 +2775,7 @@
                     }
                 }
             },
-            plugins: [dashboardHighlightBand, dashPeakLabelPlugin]
+            plugins: [weeklyTrendMotionPlugin, dashPeakLabelPlugin, chartDotsPatternPlugin]
         });
 
         // Daily view: one point per day, same shape as the weekly chart —
@@ -2080,11 +2799,17 @@
                         type: 'line',
                         borderColor: getCssToken('--dash-green'),
                         backgroundColor: 'transparent',
-                        borderWidth: 2,
+                        borderWidth: 3.5,
                         tension: 0.4,
-                        pointRadius: 3,
-                        pointHoverRadius: 5,
+                        cubicInterpolationMode: 'monotone',
+                        pointRadius: 4,
+                        pointHoverRadius: 6,
                         pointBackgroundColor: getCssToken('--dash-green'),
+                        pointBorderColor: getCssToken('--dash-green'),
+                        pointBorderWidth: 0,
+                        pointHoverBackgroundColor: getCssToken('--dash-green'),
+                        pointHoverBorderColor: getCssToken('--dash-green'),
+                        pointHoverBorderWidth: 0,
                         order: 1,
                         yAxisID: 'y1'
                     }
@@ -2093,15 +2818,26 @@
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                // Instant paint: no grow-in wait on reload or mode switch.
                 animation: false,
                 interaction: { mode: 'index', intersect: false },
-                layout: { padding: { top: 26 } },
+                layout: { padding: { top: 40 } },
                 plugins: {
                     legend: { position: 'top', onClick: Chart.defaults.plugins.legend.onClick, labels: { font: { size: 13 }, padding: 18 } },
                     dashPeakLabel: {
                         enabled: true,
-                        datasets: [0, 1],
+                        float: true,
+                        datasets: [
+                            { index: 0 },
+                            { index: 1 }
+                        ],
                         formatter: (v, i, di) => di === 1 ? '₱' + Number(v).toLocaleString() : Number(v).toLocaleString() + ' tickets'
+                    },
+                    chartLivePulse: {
+                        enabled: true,
+                        key: 'weekly',
+                        datasetIndex: 1,
+                        index: 'lastActive'
                     },
                     tooltip: {
                         callbacks: {
@@ -2131,12 +2867,14 @@
                     },
                     y: {
                         beginAtZero: true,
+                        grace: '12%',
                         grid: gridOptions,
                         ticks: { font: { size: 12, color: getCssToken('--dash-blue') }, precision: 0 },
                         title: { display: true, text: 'Count', font: { size: 12, weight: '600', color: getCssToken('--dash-blue') } }
                     },
                     y1: {
                         beginAtZero: true,
+                        grace: '12%',
                         position: 'right',
                         stacked: false,
                         grid: { drawOnChartArea: false },
@@ -2148,7 +2886,7 @@
                     }
                 }
             },
-            plugins: [dashboardHighlightBand, dashPeakLabelPlugin]
+            plugins: [weeklyTrendMotionPlugin, dashPeakLabelPlugin, chartDotsPatternPlugin]
         });
 
         const trendCanvas = document.getElementById('weeklyChart');
@@ -2159,16 +2897,46 @@
         let trendChart = null;
         let trendMode = 'weekly';
 
-        const renderTrendChart = (mode) => {
+        // One canvas, one chart. Toggles replay the staggered entrance; a
+        // month refresh simply glides the new values into place. Neither path
+        // destroys or recreates the chart, so the card never blinks.
+        const applyTrendChart = (isDaily, animate = true) => {
+            const labels = isDaily ? dailyLabels : weekLabels;
+            const counts = isDaily ? dailyCounts : weekCounts;
+            const collected = isDaily ? dailyCollected : weekRevenues;
+            // Fewer ticks on a narrow card; re-fit on every resize.
+            const compactLimit = isDaily ? 7 : 5;
+            const fullLimit = isDaily ? 14 : 8;
+            const fitTrendTicks = () => fitChartTicks(trendChart, compactLimit, fullLimit);
+
+            if (!trendChart) {
+                trendChart = new Chart(trendCanvas, isDaily ? dailyTrendConfig() : weeklyTrendConfig());
+                trendChart.options.onResize = fitTrendTicks;
+                fitTrendTicks();
+                return;
+            }
+
+            trendChart.data.labels = labels;
+            trendChart.data.datasets[0].data = counts;
+            trendChart.data.datasets[1].data = collected;
+            trendChart.options.onResize = fitTrendTicks;
+            fitTrendTicks();
+            trendChart.options.scales.y.grace = isDaily ? '12%' : '20%';
+            // An explicit entrance replay needs the final geometry at once;
+            // a data-only refresh eases the bars and line to their new values.
+            trendChart.options.animation = animate
+                ? false
+                : { duration: 520, easing: 'easeOutQuart' };
+            trendChart.update(animate ? 'none' : undefined);
+        };
+
+        const renderTrendChart = (mode, animate = true) => {
             const isDaily = mode === 'daily';
 
-            // One canvas, one chart: rebuild it for the chosen period so both
-            // views share the card (and its height) without stacking canvases.
-            if (trendChart) {
-                trendChart.destroy();
-                trendChart = null;
+            applyTrendChart(isDaily, animate);
+            if (animate && trendChart && trendChart.$weeklyMotion) {
+                trendChart.$weeklyMotion.replay();
             }
-            trendChart = new Chart(trendCanvas, isDaily ? dailyTrendConfig() : weeklyTrendConfig());
 
             trendMode = mode;
             trendTitle.textContent = isDaily ? 'Daily Trend' : 'Weekly Trend';
@@ -2225,7 +2993,8 @@
                 next.searchParams.set('year', year);
                 if (params.month) next.searchParams.set('month', params.month);
                 else next.searchParams.delete('month');
-                window.location.assign(next.toString());
+                if (window.AppNavigation) window.AppNavigation.navigate(next.toString(), { skipCache: true });
+                else window.location.assign(next.toString());
             };
 
             if (trendRequest) trendRequest.abort();
@@ -2234,7 +3003,12 @@
             trendRequest     = controller;
             if (trendShell) trendShell.classList.add('is-loading');
 
-            fetch(url.toString(), { signal: controller.signal, headers: { Accept: 'application/json' } })
+            fetch(url.toString(), {
+                signal: controller.signal,
+                // Prevent CI from treating this poll as a page load (which can
+                // rotate the session ID and drop the login of another tab).
+                headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+            })
                 .then(response => {
                     if (!response.ok) throw new Error('HTTP ' + response.status);
                     return response.json();
@@ -2293,7 +3067,7 @@
                         monthSummary.remove();
                     }
 
-                    renderTrendChart(trendMode);
+                    renderTrendChart(trendMode, false);
 
                     const next = new URL(window.location.href);
                     next.searchParams.set('year', payload.year);
@@ -2337,6 +3111,31 @@
         const monthlyPaid = monthlyData.map(m => Number(m.paid) || 0);
         const monthlyPending = monthlyData.map(m => Number(m.pending) || 0);
 
+        // The live marker follows the current month when this card is showing
+        // the current year and that month already has activity. Past/future
+        // slices fall back to the last month that actually moved.
+        const monthlyViewYear = <?= (int) $year ?>;
+        const monthlyCurrentIndex = new Date().getMonth();
+        const monthlyLiveIndex = (monthlyViewYear === new Date().getFullYear()
+            && Number(monthlyCounts[monthlyCurrentIndex]) > 0)
+            ? monthlyCurrentIndex
+            : 'lastActive';
+
+        // Soft indigo wash under the issued line, fading into the baseline.
+        // A scriptable background is re-evaluated on every update, so the
+        // gradient follows the light/dark tokens without extra wiring.
+        const monthlyIssuedFill = context => {
+            const { ctx, chartArea } = context.chart;
+            const indigo = getCssToken('--dash-indigo');
+            if (!chartArea) return natureRgba(indigo, 0.12);
+
+            const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+            gradient.addColorStop(0, natureRgba(indigo, 0.30));
+            gradient.addColorStop(0.45, natureRgba(indigo, 0.12));
+            gradient.addColorStop(1, natureRgba(indigo, 0.015));
+            return gradient;
+        };
+
         const monthlyChart = new Chart(document.getElementById('monthlyChart'), {
             type: 'line',
             data: {
@@ -2346,73 +3145,107 @@
                         label: 'Total Issued',
                         data: monthlyCounts,
                         borderColor: getCssToken('--dash-indigo'),
-                        backgroundColor: getCssToken('--dash-highlight'),
+                        backgroundColor: monthlyIssuedFill,
                         fill: true,
                         tension: 0.4,
-                        borderWidth: 3,
-                        pointRadius: 3,
-                        pointHoverRadius: 5,
-                        pointBackgroundColor: getCssToken('--dash-indigo')
+                        cubicInterpolationMode: 'monotone',
+                        borderWidth: 4,
+                        pointRadius: 5,
+                        pointHoverRadius: 7,
+                        pointHitRadius: 16,
+                        pointBackgroundColor: getCssToken('--dash-indigo'),
+                        pointBorderColor: getCssToken('--dash-surface'),
+                        pointBorderWidth: 2
                     },
                     {
                         label: 'Paid',
                         data: monthlyPaid,
                         borderColor: getCssToken('--dash-green'),
-                        borderDash: [5, 5],
+                        borderDash: [7, 5],
                         tension: 0.4,
-                        borderWidth: 2,
-                        pointRadius: 3,
-                        pointHoverRadius: 5,
-                        pointBackgroundColor: getCssToken('--dash-green')
+                        cubicInterpolationMode: 'monotone',
+                        borderWidth: 3,
+                        pointRadius: 4.5,
+                        pointHoverRadius: 6.5,
+                        pointHitRadius: 16,
+                        pointBackgroundColor: getCssToken('--dash-green'),
+                        pointBorderColor: getCssToken('--dash-surface'),
+                        pointBorderWidth: 2
                     },
                     {
                         label: 'Pending',
                         data: monthlyPending,
                         borderColor: getCssToken('--dash-chart-amber'),
-                        borderDash: [2, 4],
+                        borderDash: [1, 4],
+                        borderCapStyle: 'round',
                         tension: 0.4,
-                        borderWidth: 2,
-                        pointRadius: 3,
-                        pointHoverRadius: 5,
-                        pointBackgroundColor: getCssToken('--dash-chart-amber')
+                        cubicInterpolationMode: 'monotone',
+                        borderWidth: 3,
+                        pointRadius: 4.5,
+                        pointHoverRadius: 6.5,
+                        pointHitRadius: 16,
+                        pointBackgroundColor: getCssToken('--dash-chart-amber'),
+                        pointBorderColor: getCssToken('--dash-surface'),
+                        pointBorderWidth: 2
                     }
                 ]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                animation: false,
+                animation: chartAnim,
                 interaction: { mode: 'index', intersect: false },
-                layout: { padding: { top: 26 } },
+                layout: { padding: { top: 34 } },
                 onClick: (e, elements) => {
-                    if (elements && elements.length > 0) {
-                        const monthNum = elements[0].index + 1;
-                        const select   = document.getElementById('trendMonthSelect');
+                    // The hint promises the whole month band is clickable, so
+                    // resolve the nearest x value even when the pointer is
+                    // between points instead of only on a 3px dot.
+                    const points = monthlyChart.getElementsAtEventForMode(
+                        e, 'index', { intersect: false }, true
+                    );
+                    const index = points.length ? points[0].index
+                        : (elements && elements.length ? elements[0].index : -1);
 
-                        if (select) select.value = String(monthNum);
+                    if (index < 0) return;
 
-                        if (typeof window.loadDashboardTrend === 'function') {
-                            window.loadDashboardTrend({ month: monthNum });
-                            return;
-                        }
+                    const monthNum = index + 1;
+                    const select   = document.getElementById('trendMonthSelect');
 
-                        const url = new URL(window.location.href);
-                        url.searchParams.set('year', '<?= esc($year) ?>');
-                        url.searchParams.set('month', monthNum);
-                        window.location.href = url.toString();
+                    if (select) select.value = String(monthNum);
+
+                    if (typeof window.loadDashboardTrend === 'function') {
+                        window.loadDashboardTrend({ month: monthNum });
+                        return;
                     }
+
+                    const url = new URL(window.location.href);
+                    url.searchParams.set('year', '<?= esc($year) ?>');
+                    url.searchParams.set('month', monthNum);
+                    if (window.AppNavigation) window.AppNavigation.navigate(url.toString(), { skipCache: true });
+                    else window.location.href = url.toString();
                 },
                 onHover: (e, elements) => {
                     if (e.native && e.native.target) {
                         e.native.target.style.cursor = elements.length ? 'pointer' : 'default';
                     }
                 },
+                onResize: (chart) => fitChartTicks(chart, 6, 12),
                 plugins: {
-                    legend: { position: 'top', onClick: Chart.defaults.plugins.legend.onClick, labels: { font: { size: 13 }, padding: 18 } },
+                    // The card uses its own HTML legend so each series can
+                    // carry its outlined / dashed / dotted swatch.
+                    legend: { display: false },
                     dashPeakLabel: {
                         enabled: true,
                         datasets: [0],
+                        guide: true,
+                        pillBorder: true,
                         formatter: v => Number(v).toLocaleString() + ' tickets'
+                    },
+                    chartLivePulse: {
+                        enabled: true,
+                        key: 'monthly',
+                        datasetIndex: 0,
+                        index: monthlyLiveIndex
                     },
                     tooltip: {
                         callbacks: {
@@ -2430,13 +3263,55 @@
                     }
                 },
                 scales: {
-                    x: { grid: { display: false } },
-                    y: { beginAtZero: true, grid: gridOptions, ticks: { font: { size: 13 } }, title: { display: true, text: 'Count', font: { size: 13, weight: '600' } } }
+                    x: {
+                        grid: { display: false },
+                        border: { display: false },
+                        ticks: {
+                            autoSkip: true,
+                            maxTicksLimit: 12,
+                            maxRotation: 0,
+                            minRotation: 0,
+                            font: { size: 12 }
+                        }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        grid: gridOptions,
+                        border: { display: false },
+                        ticks: {
+                            precision: 0,
+                            padding: 6,
+                            font: { size: 12 }
+                        },
+                        title: {
+                            display: true,
+                            text: 'Count',
+                            font: { size: 12, weight: '600' }
+                        }
+                    }
                 }
             },
-            plugins: [dashboardHighlightBand, dashPeakLabelPlugin]
+            plugins: [dashboardHighlightBand, chartLivePulsePlugin, dashPeakLabelPlugin]
         });
+        fitChartTicks(monthlyChart, 6, 12);
         markChartShell('monthly', monthlyCounts.some(Number) || monthlyPaid.some(Number) || monthlyPending.some(Number));
+        playChartEntrance('monthly', 'line');
+
+        // The reference card's legend is plain HTML so each series can carry
+        // its own outlined / dashed / dotted swatch. Clicking a swatch toggles
+        // that dataset and mirrors the state on the button for assistive tech.
+        const monthlyLegend = document.getElementById('monthlyChartLegend');
+        monthlyLegend?.querySelectorAll('[data-monthly-series]').forEach(button => {
+            button.addEventListener('click', () => {
+                const index = Number(button.dataset.monthlySeries);
+                const dataset = monthlyChart.data.datasets[index];
+                if (!dataset) return;
+
+                dataset.hidden = !dataset.hidden;
+                button.setAttribute('aria-pressed', String(!dataset.hidden));
+                monthlyChart.update();
+            });
+        });
 
         // ── Monthly Breakdown — live refresh ───────────────────────────
         // A citation issued or paid on another tab must move this month's
@@ -2492,6 +3367,7 @@
                 // A real change gets the normal transition; an unchanged poll
                 // redraws silently so the card does not twitch every 30s.
                 monthlyChart.update(changed ? undefined : 'none');
+                if (changed) playChartEntrance('monthly', 'line');
 
                 markChartShell('monthly', counts.some(Number) || paid.some(Number) || pending.some(Number));
             } catch (e) {
@@ -2521,14 +3397,15 @@
 
         // Background tabs do not need to poll; returning to the tab fetches
         // once immediately and then resumes the 30-second cadence.
-        document.addEventListener('visibilitychange', function () {
+        const onMonthlyVisibility = function () {
             if (document.hidden) {
                 stopMonthlyRefresh();
             } else {
-                refreshMonthlyBreakdown();
+                refreshOnFocus(refreshMonthlyBreakdown);
                 startMonthlyRefresh();
             }
-        });
+        };
+        document.addEventListener('visibilitychange', onMonthlyVisibility);
 
         document.querySelectorAll('.dashboard-collection-progress').forEach(bar => {
             const width = Math.max(0, Math.min(Number(bar.dataset.targetWidth) || 0, 100));
@@ -2565,10 +3442,11 @@
             }).join('');
         };
 
-        // Chart.js accepts an array of strings as a multi-line tick label,
-        // so the bar chart can show full violation names instead of "...".
-        const wrapLabel = (label, perLine = 20) => {
-            const words = String(label || '').split(/\s+/);
+        // Chart.js accepts an array of strings as a multi-line tick label.
+        // 24 chars per line and slash-as-boundary fits names like "Invalid or
+        // Suspended/Revoked/Expired CR" in two lines with no "…" cut-off.
+        const wrapLabel = (label, perLine = 24) => {
+            const words = String(label || '').split(/[\s/]+/).filter(Boolean);
             const lines = [];
             let current = '';
             words.forEach(word => {
@@ -2627,22 +3505,22 @@
             strip.innerHTML = `
                 <div class="nature-kpi-chip" title="Total distinct violation types">
                     <i class="bi bi-list-ul text-primary"></i>
-                    <span class="fw-bold">${typeCount}</span>
+                    <span class="fw-bold" data-ui-count="${typeCount}">${typeCount}</span>
                     <span class="text-muted">Types</span>
                 </div>
                 <div class="nature-kpi-chip" title="Total recorded violations">
                     <i class="bi bi-exclamation-circle text-warning"></i>
-                    <span class="fw-bold">${totalInc.toLocaleString('en-PH')}</span>
+                    <span class="fw-bold" data-ui-count="${totalInc}">${totalInc.toLocaleString('en-PH')}</span>
                     <span class="text-muted">Incidents</span>
                 </div>
                 <div class="nature-kpi-chip" title="Collected revenue from Paid violations (matches Total Revenue KPI)">
                     <i class="bi bi-cash-stack text-success"></i>
-                    <span class="fw-bold">₱${Number(totalPaid).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+                    <span class="fw-bold" data-ui-count="${Number(totalPaid)}">₱${Number(totalPaid).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
                     <span class="text-muted">Revenue (Paid)</span>
                 </div>
                 <div class="nature-kpi-chip" title="Outstanding fines from Pending violations">
                     <i class="bi bi-hourglass-split text-warning"></i>
-                    <span class="fw-bold nature-pending-value">₱${Number(totalPend).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+                    <span class="fw-bold nature-pending-value" data-ui-count="${Number(totalPend)}">₱${Number(totalPend).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
                     <span class="text-muted">Pending</span>
                 </div>
                 ${topType ? `
@@ -2698,7 +3576,7 @@
         }
 
         // ── Main Render ────────────────────────────────────────────────
-        function renderNatureCharts(data, prevData) {
+        function renderNatureCharts(data, prevData, animateNumbers = false) {
             if (!data || data.length === 0) {
                 markChartShell('nature-bar', false);
                 markChartShell('nature-doughnut', false);
@@ -2725,10 +3603,12 @@
             if (countEl) countEl.textContent = data.length;
 
             renderNatureKpi(data);
+            if (animateNumbers) animateNumbersIn(document.getElementById('natureKpiStrip'));
 
             // ── 1. Horizontal Bar Chart (top 8) ───────────────────────
-            // Eight rows leave room for two-line labels; the full list stays
-            // in the scrollable legend below the doughnut.
+            // Eight rows leave room for two-line labels. The legend below the
+            // doughnut mirrors the same eight rows; the complete catalogue
+            // lives in the violation-type dropdown/report, not in this card.
             const topRows = sortedData.slice(0, NATURE_TOP_N);
             const barLabels = topRows.map(d => d.violation_type);
             const barValues = topRows.map(d => natureVal(d, natureMode));
@@ -2738,17 +3618,29 @@
             const barCtx = document.getElementById('natureBarChart').getContext('2d');
             natureBarInstance = new Chart(barCtx, {
                 type: 'bar',
-                plugins: [dashBarValuesPlugin],
+                plugins: [natureBarTrackPlugin, natureBarShimmerPlugin, dashBarValuesPlugin, dashBarGlowPlugin],
                 data: {
                     labels: barLabels,
                     datasets: [{
                         label: natureMode === 'revenue' ? 'Collected Revenue (₱)' : 'Total Incidents',
                         data: barValues,
-                        backgroundColor: barColors.map(c => c + 'cc'),
+                        // Colour deepens along the value: a light tail at the
+                        // axis, the full palette hue at the end of the bar.
+                        backgroundColor: (c) => {
+                            const base = barColors[c.dataIndex] || '#6366f1';
+                            const area = c.chart.chartArea;
+                            if (!area) return natureRgba(base, 0.78);
+                            const grad = c.chart.ctx.createLinearGradient(area.left, 0, area.right, 0);
+                            grad.addColorStop(0, natureRgba(base, 0.55));
+                            grad.addColorStop(1, base);
+                            return grad;
+                        },
+                        hoverBackgroundColor: barColors.map(c => natureRgba(c, 0.95)),
                         borderColor: barColors,
                         borderWidth: 1.5,
-                        borderRadius: 5,
-                        borderSkipped: false
+                        borderRadius: 8,
+                        borderSkipped: false,
+                        barPercentage: 0.82
                     }]
                 },
                 options: {
@@ -2757,6 +3649,16 @@
                     maintainAspectRatio: false,
                     animation: false,
                     layout: { padding: { right: 48 } },
+                    onClick: (event, elements, chart) => {
+                        if (!elements || !elements.length) return;
+                        const shimmer = chart.$natureShimmer;
+                        if (shimmer && shimmer.pulse) shimmer.pulse(elements[0].index);
+                    },
+                    onHover: (event, elements, chart) => {
+                        const interactive = chart.$natureShimmer && elements && elements.length;
+                        const next = interactive ? 'pointer' : 'default';
+                        if (chart.canvas.style.cursor !== next) chart.canvas.style.cursor = next;
+                    },
                     plugins: {
                         legend: {
                             display: true,
@@ -2806,7 +3708,7 @@
                                 font: { size: 11 },
                                 // Category ticks receive the index as the
                                 // first argument — look up the real label.
-                                callback: (value, index) => wrapLabel(barLabels[index] || '', 20)
+                                callback: (value, index) => wrapLabel(barLabels[index] || '', 24)
                             }
                         }
                     }
@@ -2814,8 +3716,8 @@
             });
 
             // ── 2. Doughnut (top 8 + "Others") ────────────────────────────
-            // Eight tiny slices were unreadable; the remainder is now one
-            // neutral segment and the complete breakdown lives in the legend.
+            // Eight tiny slices were unreadable; the remainder is one neutral
+            // segment. The complete breakdown lives in the dropdown/report.
             const doughnutLabels = topRows.map(d => d.violation_type);
             const doughnutValues = topRows.map(d => natureVal(d, natureMode));
             const otherRows = sortedData.slice(NATURE_TOP_N);
@@ -2838,16 +3740,19 @@
                     datasets: [{
                         data: doughnutValues,
                         backgroundColor: doughnutColors,
-                        borderWidth: 2.5,
+                        borderWidth: 2,
                         borderColor: '#ffffff',
-                        hoverOffset: 8
+                        borderRadius: 6,
+                        spacing: 1.5,
+                        hoverBorderColor: '#ffffff',
+                        hoverOffset: 9
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
                     cutout: '62%',
-                    animation: false,
+                    animation: chartAnim,
                     plugins: {
                         legend: { display: false },
                         dashCenterLabel: {
@@ -2869,12 +3774,13 @@
             });
             markChartShell('nature-bar', hasNatureValues);
             markChartShell('nature-doughnut', hasNatureValues);
+            // The bars stay still; only a click plays the brief pulse.
 
-            // ── 3. Scrollable Legend (every type, full names) ──────────
+            // ── 3. Scrollable Legend (top eight, full names) ────────────
             const legendBox = document.getElementById('natureLegendContainer');
             if (legendBox) {
                 let html = '';
-                sortedData.forEach((row, idx) => {
+                topRows.forEach((row, idx) => {
                     const lbl    = row.violation_type;
                     const val    = natureVal(row, natureMode);
                     const pct    = totalSum > 0 ? Math.round((val / totalSum) * 100) : 0;
@@ -2886,7 +3792,7 @@
                         ? `<span class="text-muted" style="font-size:0.64rem;">Paid: ${row.paid_count||0} &bull; Pend: ${row.pending_count||0}</span>`
                         : `<span class="text-muted" style="font-size:0.64rem;">Pend: ₱${Number(row.pending_amount||0).toLocaleString('en-PH')}</span>`;
                     html += `
-                    <div class="nature-legend-row ${idx === 0 ? 'nature-legend-top' : ''}" title="${escapeHtml(lbl)}">
+                    <div class="nature-legend-row ${idx === 0 ? 'nature-legend-top' : ''}" title="${escapeHtml(lbl)}" style="--share:${pct}%;--row-color:${col}">
                         <div class="d-flex align-items-center gap-1" style="max-width:210px;">
                             <span class="nature-legend-dot" style="background:${col}"></span>
                             <span class="${isTop} text-dark" style="font-size:0.78rem; line-height:1.2;">${escapeHtml(lbl)}</span>
@@ -2900,7 +3806,7 @@
                     </div>`;
                 });
                 const caption = html
-                    ? `<div class="nature-legend-caption">Top ${topRows.length} shown in the charts &middot; full list below</div>`
+                    ? `<div class="nature-legend-caption">Top ${topRows.length} ${topRows.length === 1 ? 'violation type' : 'violation types'}</div>`
                     : '';
                 legendBox.innerHTML = caption + (html || '<p class="text-muted small text-center py-3">No violations match your search.</p>');
             }
@@ -2937,11 +3843,14 @@
                     naturePrevData = natureLiveData;
                     natureLiveData = json.data;
 
-                    renderNatureCharts(natureLiveData, naturePrevData);
+                    renderNatureCharts(natureLiveData, naturePrevData, true);
                     showSpikeAlert(spike);
 
                     const el = document.getElementById('natureLastUpdated');
-                    if (el) el.textContent = new Date().toLocaleTimeString('en-PH');
+                    if (el) {
+                        el.textContent = new Date().toLocaleTimeString('en-PH');
+                        flashLastUpdated();
+                    }
                 }
             } catch(e) {
                 console.warn('Nature summary fetch error:', e);
@@ -2952,21 +3861,34 @@
         }
 
         // Initial render with server-side data
-        renderNatureCharts(natureLiveData, null);
+        renderNatureCharts(natureLiveData, null, true);
         const initialUpdated = document.getElementById('natureLastUpdated');
-        if (initialUpdated) initialUpdated.textContent = new Date().toLocaleTimeString('en-PH');
+        if (initialUpdated) {
+            initialUpdated.textContent = new Date().toLocaleTimeString('en-PH');
+            flashLastUpdated();
+        }
 
         // Start auto-refresh
         natureRefreshTimer = setInterval(natureFetch, NATURE_REFRESH_MS);
 
         // Returning to the tab fetches once immediately; hidden tabs stay quiet.
-        document.addEventListener('visibilitychange', function () {
-            if (!document.hidden) natureFetch();
-        });
+        const onNatureVisibility = function () {
+            if (!document.hidden) refreshOnFocus(natureFetch);
+        };
+        document.addEventListener('visibilitychange', onNatureVisibility);
 
         // Manual refresh button
         const btnRefresh = document.getElementById('btnNatureRefresh');
-        if (btnRefresh) btnRefresh.addEventListener('click', natureFetch);
+        if (btnRefresh) btnRefresh.addEventListener('click', function () {
+            // Spin even when the fetch is skipped (hidden tab or cached poll).
+            const icon = document.getElementById('natureRefreshIcon');
+            if (icon && dashMotionOK) {
+                icon.classList.remove('nature-spinning');
+                window.requestAnimationFrame(() => icon.classList.add('nature-spinning'));
+                window.setTimeout(() => icon.classList.remove('nature-spinning'), 320);
+            }
+            natureFetch();
+        });
 
         // Search filter
         const searchInput = document.getElementById('natureSearchInput');
@@ -2986,14 +3908,14 @@
                 natureMode = 'count';
                 btnCount.classList.add('active');
                 btnRevenue.classList.remove('active');
-                renderNatureCharts(natureLiveData, naturePrevData);
+                renderNatureCharts(natureLiveData, naturePrevData, true);
             });
             btnRevenue.addEventListener('click', function() {
                 if (natureMode === 'revenue') return;
                 natureMode = 'revenue';
                 btnRevenue.classList.add('active');
                 btnCount.classList.remove('active');
-                renderNatureCharts(natureLiveData, naturePrevData);
+                renderNatureCharts(natureLiveData, naturePrevData, true);
             });
         }
 
@@ -3008,6 +3930,53 @@
         const roleLabels = roleData.map(r => r.role);
         const roleCounts = roleData.map(r => r.count);
 
+        /* Draw the ring as one linear sweep from 12 o'clock. Each arc gets a
+           slice of the 1400ms budget proportional to its value and starts at
+           the exact moment the previous arc finishes, so the leading edge
+           never jumps. The data, order and colours are untouched. */
+        const donutSweepAnimation = (values, finalSpacing, finalRadius) => {
+            if (prefersReducedMotion) return false;
+
+            const weights = values.map(v => Math.max(0, Number(v) || 0));
+            const total = weights.reduce((sum, value) => sum + value, 0);
+            if (!total) return false;
+
+            let elapsed = 0;
+            const timings = weights.map(value => {
+                const duration = (value / total) * 1400;
+                const timing = { duration, delay: elapsed };
+                elapsed += duration;
+                return timing;
+            });
+
+            const timingFor = (ctx) => (ctx && timings[ctx.dataIndex]) || null;
+            return {
+                duration: (ctx) => {
+                    const timing = timingFor(ctx);
+                    return timing ? timing.duration : 0;
+                },
+                delay: (ctx) => {
+                    const timing = timingFor(ctx);
+                    return timing ? timing.delay : 0;
+                },
+                easing: 'linear',
+                animateRotate: true,
+                animateScale: false,
+                // The ring draws with zero spacing/radius so the hand-off is
+                // seamless, then the card's normal slice styling snaps back
+                // on the final frame. Reduced motion never enters this path.
+                onComplete: (animation) => {
+                    if (!animation.initial) return;
+                    const dataset = animation.chart.data.datasets[0];
+                    if (dataset.__sweepRestored) return;
+                    dataset.__sweepRestored = true;
+                    dataset.spacing = finalSpacing;
+                    dataset.borderRadius = finalRadius;
+                    animation.chart.update('none');
+                }
+            };
+        };
+
         let secondaryChart;
         const secondaryCtx = document.getElementById('secondaryAnalyticsChart').getContext('2d');
         const rightChartTitle = document.getElementById('rightChartTitle');
@@ -3015,8 +3984,24 @@
         /* The doughnut's hole is a natural place for the headline number, and
            the space below it now carries a compact, readable breakdown. This
            replaces Chart.js' bottom legend, which was drawn inside the canvas
-           and often sat below the fold. */
-        const renderSecondaryBreakdown = (items, total, emptyText, showPercent = true) => {
+           and often sat below the fold. A small identity glyph per row — a
+           shield for the admin, a badge for the enforcer — gives the role view
+           its own visual language while the colour still carries the meaning. */
+        const iconForStatus = (label) => {
+            const key = String(label || '').toLowerCase();
+            if (key === 'paid')      return 'bi-check-circle-fill';
+            if (key === 'pending')   return 'bi-hourglass-split';
+            if (key === 'cancelled') return 'bi-x-circle-fill';
+            return 'bi-circle-half';
+        };
+        const iconForRole = (role) => {
+            const key = String(role || '').toLowerCase();
+            if (key === 'admin')    return 'bi-shield-check';
+            if (key === 'enforcer') return 'bi-person-badge';
+            return 'bi-person';
+        };
+
+        const renderSecondaryBreakdown = (items, total, emptyText, showPercent = true, animateNumbers = false) => {
             const box = document.getElementById('secondaryBreakdown');
             if (!box) return;
             box.classList.toggle('no-percent', !showPercent);
@@ -3026,14 +4011,20 @@
                 return;
             }
             box.innerHTML = rows.map(item => {
-                const pct = Math.round((Number(item.value) / total) * 100);
-                return `<div class="secondary-breakdown-row">
-                    <span class="secondary-breakdown-dot" style="background:${item.color}"></span>
+                const pct   = Math.round((Number(item.value) / total) * 100);
+                const share = Math.min(100, (Number(item.value) / total) * 100);
+                const badge = item.icon
+                    ? `<span class="secondary-breakdown-ico" style="background:${item.color}1c;color:${item.color}"><i class="bi ${item.icon}" aria-hidden="true"></i></span>`
+                    : `<span class="secondary-breakdown-dot" style="background:${item.color}"></span>`;
+                return `<div class="secondary-breakdown-row ${item.icon ? 'has-ico' : ''}">
+                    ${badge}
                     <span class="secondary-breakdown-label">${escapeHtml(item.label)}</span>
-                    <span class="secondary-breakdown-value">${Number(item.value).toLocaleString()}</span>
-                    ${showPercent ? `<span class="secondary-breakdown-pct">${pct}%</span>` : ''}
+                    <span class="secondary-breakdown-value" data-ui-count="${Number(item.value)}">${Number(item.value).toLocaleString()}</span>
+                    ${showPercent ? `<span class="secondary-breakdown-pct" data-ui-count="${pct}">${pct}%</span>` : ''}
+                    <span class="secondary-breakdown-share" aria-hidden="true"><span style="width:${share}%;background:${item.color}"></span></span>
                 </div>`;
             }).join('');
+            if (animateNumbers) animateNumbersIn(box);
         };
 
         const statusColorFor = (label) => {
@@ -3042,12 +4033,13 @@
             return getCssToken('--dash-status-neutral');
         };
 
-        function showStatusChart() {
+        function showStatusChart(animateNumbers = false) {
             if (secondaryChart) secondaryChart.destroy();
 
-            rightChartTitle.innerHTML = '<i class="bi bi-pie-chart me-2 text-success"></i>Violator Status (<?= (int) $year ?>)';
+            rightChartTitle.innerHTML = '<i class="bi bi-pie-chart me-2 text-success section-icon"></i>Violator Status (<?= (int) $year ?>)';
             document.getElementById('btnStatus').classList.add('active');
             document.getElementById('btnRole').classList.remove('active');
+            document.getElementById('violatorStatusCard')?.classList.remove('is-roles-mode');
 
             const total = statusValues.reduce((a, b) => a + Number(b), 0);
             secondaryChart = new Chart(secondaryCtx, {
@@ -3059,12 +4051,21 @@
                         data: statusValues,
                         backgroundColor: statusLabels.map(statusColorFor),
                         borderWidth: 2,
-                        borderColor: '#ffffff'
+                        borderColor: '#ffffff',
+                        // Sweep as one unbroken ring; onComplete restores the
+                        // normal 6px radius / 1.5px spacing on the last frame.
+                        borderRadius: prefersReducedMotion ? 6 : 0,
+                        spacing: prefersReducedMotion ? 1.5 : 0,
+                        hoverBorderColor: '#ffffff',
+                        hoverOffset: 9
                     }]
                 },
                 options: {
                     responsive: true,
-                    animation: false,
+                    animation: donutSweepAnimation(statusValues, 1.5, 6),
+                    // Pin each arc's start angle so it grows from the point
+                    // where the previous arc finished, not from 12 o'clock.
+                    animations: { startAngle: { duration: 0 } },
                     cutout: '62%',
                     plugins: {
                         legend: { display: false },
@@ -3073,9 +4074,11 @@
                 }
             });
             renderSecondaryBreakdown(
-                statusLabels.map((label, i) => ({ label, value: statusValues[i], color: statusColorFor(label) })),
+                statusLabels.map((label, i) => ({ label, value: statusValues[i], color: statusColorFor(label), icon: iconForStatus(label) })),
                 total,
-                'No violator status data yet'
+                'No violator status data yet',
+                true,
+                animateNumbers
             );
             markChartShell('secondary', statusValues.some(Number));
         }
@@ -3088,12 +4091,13 @@
             return getCssToken('--dash-role-driver');
         };
 
-        function showRoleChart() {
+        function showRoleChart(animateNumbers = false) {
             if (secondaryChart) secondaryChart.destroy();
 
-            rightChartTitle.innerHTML = '<i class="bi bi-people me-2 text-secondary"></i>Users by Role';
+            rightChartTitle.innerHTML = '<i class="bi bi-people me-2 text-secondary section-icon"></i>Users by Role';
             document.getElementById('btnRole').classList.add('active');
             document.getElementById('btnStatus').classList.remove('active');
+            document.getElementById('violatorStatusCard')?.classList.add('is-roles-mode');
 
             const total = roleCounts.reduce((a, b) => a + Number(b), 0);
             secondaryChart = new Chart(secondaryCtx, {
@@ -3105,12 +4109,21 @@
                         data: roleCounts,
                         backgroundColor: roleLabels.map(roleColorFor),
                         borderWidth: 2,
-                        borderColor: '#ffffff'
+                        borderColor: '#ffffff',
+                        // Sweep as one unbroken ring; onComplete restores the
+                        // normal 6px radius / 1.5px spacing on the last frame.
+                        borderRadius: prefersReducedMotion ? 6 : 0,
+                        spacing: prefersReducedMotion ? 1.5 : 0,
+                        hoverBorderColor: '#ffffff',
+                        hoverOffset: 9
                     }]
                 },
                 options: {
                     responsive: true,
-                    animation: false,
+                    animation: donutSweepAnimation(roleCounts, 1.5, 6),
+                    // Pin each arc's start angle so it grows from the point
+                    // where the previous arc finished, not from 12 o'clock.
+                    animations: { startAngle: { duration: 0 } },
                     cutout: '62%',
                     plugins: {
                         legend: { display: false },
@@ -3119,20 +4132,21 @@
                 }
             });
             renderSecondaryBreakdown(
-                roleLabels.map((label, i) => ({ label, value: roleCounts[i], color: roleColorFor(label) })),
+                roleLabels.map((label, i) => ({ label, value: roleCounts[i], color: roleColorFor(label), icon: iconForRole(label) })),
                 total,
                 'No user role data yet',
-                false // role counts are small — percentages add noise, not insight
+                false, // role counts are small — percentages add noise, not insight
+                animateNumbers
             );
             markChartShell('secondary', roleCounts.some(Number));
         }
 
         // Initialize Secondary Chart
-        showStatusChart();
+        showStatusChart(true);
 
         // Event Listeners for Secondary Chart
-        document.getElementById('btnStatus').addEventListener('click', showStatusChart);
-        document.getElementById('btnRole').addEventListener('click', showRoleChart);
+        document.getElementById('btnStatus').addEventListener('click', () => showStatusChart(true));
+        document.getElementById('btnRole').addEventListener('click', () => showRoleChart(true));
 
         window.addEventListener('themechange', () => {
             Chart.defaults.color = getCssToken('--dash-muted');
@@ -3141,22 +4155,65 @@
                 // Both views draw violations bars + a collected-revenue line.
                 const trendSets = trendChart.data.datasets;
                 trendSets[0].backgroundColor = getCssToken('--dash-blue');
-                trendSets[1].borderColor = getCssToken('--dash-green');
-                trendSets[1].pointBackgroundColor = getCssToken('--dash-green');
+                const trendGreen = getCssToken('--dash-green');
+                trendSets[1].borderColor = trendGreen;
+                trendSets[1].pointBackgroundColor = trendGreen;
+                trendSets[1].pointBorderColor = trendGreen;
+                trendSets[1].pointHoverBackgroundColor = trendGreen;
+                trendSets[1].pointHoverBorderColor = trendGreen;
                 trendChart.update('none');
             }
-            monthlyChart.data.datasets[0].backgroundColor = getCssToken('--dash-highlight');
+            // Keep the scriptable gradient (not a flat colour) so the fill
+            // picks up the new theme's indigo on the same update.
+            monthlyChart.data.datasets[0].backgroundColor = monthlyIssuedFill;
             monthlyChart.data.datasets[0].borderColor = getCssToken('--dash-indigo');
             monthlyChart.data.datasets[0].pointBackgroundColor = getCssToken('--dash-indigo');
+            monthlyChart.data.datasets[0].pointBorderColor = getCssToken('--dash-surface');
             monthlyChart.data.datasets[1].borderColor = getCssToken('--dash-green');
             monthlyChart.data.datasets[1].pointBackgroundColor = getCssToken('--dash-green');
+            monthlyChart.data.datasets[1].pointBorderColor = getCssToken('--dash-surface');
             monthlyChart.data.datasets[2].borderColor = getCssToken('--dash-chart-amber');
             monthlyChart.data.datasets[2].pointBackgroundColor = getCssToken('--dash-chart-amber');
+            monthlyChart.data.datasets[2].pointBorderColor = getCssToken('--dash-surface');
             monthlyChart.update('none');
             renderNatureCharts(natureLiveData, naturePrevData);
             if (document.getElementById('btnRole').classList.contains('active')) showRoleChart();
             else showStatusChart();
         });
+
+        // ── Manual light/dark toggle ────────────────────────────────────
+        // The shell already defaults to the device setting and owns the saved
+        // preference. This button only flips that same preference by hand, so
+        // the sidebar select, the no-flash first paint and chart colours all
+        // stay in sync without a reload.
+        const themeBtn  = document.getElementById('dashboardThemeToggle');
+        const themeIcon = document.getElementById('dashboardThemeIcon');
+        const THEME_STORAGE_KEY = 'trafficThemePreference';
+        const syncThemeButton = function () {
+            if (!themeBtn || !themeIcon) return;
+            const dark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+            themeIcon.textContent = dark ? '☀' : '☾';
+            const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
+            themeBtn.setAttribute('aria-label', label);
+            themeBtn.setAttribute('title', label);
+        };
+        syncThemeButton();
+        if (themeBtn) {
+            themeBtn.addEventListener('click', function () {
+                const root = document.documentElement;
+                const next = root.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+                root.setAttribute('data-theme', next);
+                root.setAttribute('data-bs-theme', next);
+                try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch (e) {}
+                ['themeSelectDesktop', 'themeSelectMobile'].forEach(function (id) {
+                    const select = document.getElementById(id);
+                    if (select) select.value = next;
+                });
+                syncThemeButton();
+                window.dispatchEvent(new CustomEvent('themechange', { detail: { mode: next } }));
+            });
+        }
+        window.addEventListener('themechange', syncThemeButton);
 
         // ── Instant navigation ──────────────────────────────────────────
         // `spark serve` handles one request at a time. A dashboard poll that
@@ -3164,7 +4221,7 @@
         // the next page's HTML and read as a slow reload. Stop every timer and
         // abort every in-flight request the moment this page is left; nothing
         // here delays the click itself.
-        window.addEventListener('pagehide', function () {
+        const onDashboardPageHide = function () {
             clearInterval(clockTimer);
             stopMonthlyRefresh();
             if (natureRefreshTimer !== null) {
@@ -3174,7 +4231,16 @@
             if (trendRequest)   { trendRequest.abort();   trendRequest   = null; }
             if (monthlyRequest) { monthlyRequest.abort(); monthlyRequest = null; }
             if (natureRequest)  { natureRequest.abort();  natureRequest  = null; }
-        });
+
+            // The scripts are re-evaluated on every in-place return to the
+            // dashboard. Drop the listeners owned by this page generation so
+            // revisits cannot stack duplicate polls (a stale listener keeps
+            // firing on tab switches and queues extra requests on the server).
+            document.removeEventListener('visibilitychange', onMonthlyVisibility);
+            document.removeEventListener('visibilitychange', onNatureVisibility);
+            window.removeEventListener('pagehide', onDashboardPageHide);
+        };
+        window.addEventListener('pagehide', onDashboardPageHide);
     });
 </script>
 
@@ -3236,18 +4302,15 @@
 .btn-admin-analytics-toggle.is-hidden { background: #f0fdf4; border-color: #86efac; color: #059669; }
 .btn-admin-analytics-toggle.is-hidden:hover { background: #dcfce7; border-color: #4ade80; color: #047857; }
 
-/* ── ZERO-LAG CSS GRID COLLAPSE & EXPAND ANIMATION ────── */
+/* ── ZERO-LAG CSS GRID COLLAPSE & EXPAND ──────────────── */
 .admin-analytics-section-wrap {
     display: grid;
     grid-template-rows: 1fr;
-    transition: grid-template-rows 0.36s cubic-bezier(0.16, 1, 0.3, 1),
-                opacity 0.26s cubic-bezier(0.16, 1, 0.3, 1),
-                transform 0.36s cubic-bezier(0.16, 1, 0.3, 1);
-    opacity: 1; transform: translateY(0); transform-origin: top center;
-    will-change: grid-template-rows, opacity, transform;
+    transition: grid-template-rows 0.08s linear, opacity 0.08s linear;
+    opacity: 1; transform: none;
 }
 .admin-analytics-section-wrap.analytics-collapsed {
-    grid-template-rows: 0fr; opacity: 0; transform: translateY(-6px); pointer-events: none;
+    grid-template-rows: 0fr; opacity: 0; pointer-events: none;
 }
 .admin-analytics-inner { overflow: hidden; min-height: 0; }
 
@@ -3385,14 +4448,28 @@
 
 /* Legend Rows */
 .nature-legend-row {
+    position: relative;
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 6px;
-    padding: 0.3rem 0.4rem;
+    padding: 0.3rem 0.4rem 0.5rem;
     border-radius: 6px;
     transition: background 0.15s;
     cursor: default;
+}
+/* A 2px rail mirrors the chart's share bar: the coloured part is this
+   type's portion, the grey remainder is everyone else. */
+.nature-legend-row::after {
+    content: "";
+    position: absolute;
+    left: 0.4rem; right: 0.4rem; bottom: 2px;
+    height: 2px;
+    border-radius: 2px;
+    background: linear-gradient(to right,
+        var(--row-color, #6366f1) var(--share, 0%),
+        rgba(148, 163, 184, 0.18) var(--share, 0%));
+    opacity: 0.85;
 }
 .nature-legend-row:hover { background: #f8fafc; }
 .nature-legend-top { background: #fafaf5; }
@@ -3453,6 +4530,32 @@
     color: var(--text-muted, var(--dash-muted));
     font-size: 0.8rem;
 }
+/* Role / status rows carry a small icon tile instead of a bare dot, plus a
+   hairline share bar that encodes each slice's portion of the whole. */
+.secondary-breakdown-row.has-ico { grid-template-columns: 22px 1fr auto auto; }
+.secondary-breakdown.no-percent .secondary-breakdown-row.has-ico { grid-template-columns: 22px 1fr auto; }
+.secondary-breakdown-ico {
+    width: 22px; height: 22px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 7px;
+    font-size: 0.72rem;
+    line-height: 1;
+}
+.secondary-breakdown-share {
+    grid-column: 1 / -1;
+    height: 3px;
+    border-radius: 99px;
+    background: rgba(148, 163, 184, 0.16);
+    overflow: hidden;
+}
+.secondary-breakdown-share > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    opacity: 0.9;
+}
+[data-bs-theme="dark"] .secondary-breakdown-share { background: rgba(148, 163, 184, 0.24); }
+[data-bs-theme="dark"] .secondary-breakdown-ico { filter: brightness(1.15); }
 
 /* ════════════════════════════════════════════════════════════
    INTERACTIVE LAYER — the controls that were still static.
@@ -3621,6 +4724,495 @@
 @media print {
     .admin-dashboard .dashboard-live-card::after { display: none !important; }
 }
+
+/* ════════════════════════════════════════════════════════════════════
+   ALIVE — POINTER LIGHT ON ANALYTICS CARDS
+
+   Hover-only, so nothing paints on load. The glow borrows the card's own
+   --card-accent token, keeping light and dark themes in sync. Motion is
+   suppressed for reduced-motion users and never printed.
+   ════════════════════════════════════════════════════════════════════ */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .admin-dashboard .dashboard-live-card {
+        --mouse-x: 50%;
+        --mouse-y: 50%;
+        background-image: radial-gradient(
+            circle 240px at var(--mouse-x) var(--mouse-y),
+            rgba(var(--card-accent), .10),
+            transparent 70%
+        );
+    }
+}
+@media (prefers-reduced-motion: reduce), print {
+    .admin-dashboard .dashboard-live-card { background-image: none !important; }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   CALM SURFACES
+
+   The dashboard keeps its coloured accents, but decorative idle motion
+   is reserved for interaction. The old travelling edge light and floating
+   summary chips made a full page of cards feel busy while the user was
+   trying to read the figures.
+   ════════════════════════════════════════════════════════════════════ */
+@media (prefers-reduced-motion: reduce), print {
+    .admin-dashboard .dashboard-live-card::before {
+        background-position: 0 0 !important;
+    }
+    .admin-dashboard .nature-kpi-chip { translate: none !important; }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   NATURE OF VIOLATION — ONE MOTION, NOT MANY
+
+   The card opts out of the ambient loops above: the top edge settles
+   into a static accent, the chips stop floating, and the live/legend
+   dots hold still. The single remaining motion is the brief light
+   that runs along a bar after it is clicked (drawn from live Chart.js
+   geometry, so it follows every resize and breakpoint). Hover feedback
+   is untouched.
+   ════════════════════════════════════════════════════════════════════ */
+.admin-dashboard #natureViolationCard::before {
+    animation: none !important;
+    background: linear-gradient(90deg, rgba(99, 102, 241, .9), rgba(99, 102, 241, 0) 85%);
+    background-position: 0 0 !important;
+}
+.admin-dashboard #natureViolationCard .nature-kpi-chip {
+    animation: none !important;
+    translate: none !important;
+}
+.admin-dashboard #natureViolationCard .nature-live-dot,
+.admin-dashboard #natureViolationCard .nature-legend-dot {
+    animation: none !important;
+}
+.admin-dashboard #natureViolationCard .nature-live-dot {
+    box-shadow: 0 0 0 3px rgba(22, 163, 74, .16);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   ALIVE — CHART LIVE PULSE
+
+   A DOM marker rides the latest point on the monthly and trend charts. The
+   Chart.js plugin only positions it, so the beat itself is pure CSS and
+   keeps running while the canvas is idle. The ring is clipped by the chart
+   shell, so it stays inside the card at every breakpoint.
+   ════════════════════════════════════════════════════════════════════════ */
+
+.admin-dashboard .chart-live-pulse {
+    --live-color: var(--dash-indigo);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 0;
+    height: 0;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate3d(-999px, -999px, 0);
+    transition: opacity 220ms var(--dash-ease);
+    will-change: transform;
+}
+
+.admin-dashboard .chart-live-pulse.is-visible { opacity: 1; }
+
+/* Each card owns its live hue; the token resolves on theme change without
+   the canvas plugin having to read computed styles on every frame. */
+.admin-dashboard .chart-live-pulse[data-chart-live-pulse="monthly"] {
+    --live-color: var(--dash-indigo);
+}
+
+.admin-dashboard .chart-live-pulse[data-chart-live-pulse="weekly"] {
+    /* The clean Weekly Trend concept has no live dot — nothing to pulse. */
+    display: none;
+    --live-color: var(--dash-green);
+}
+
+.admin-dashboard .chart-live-pulse-core,
+.admin-dashboard .chart-live-pulse::before,
+.admin-dashboard .chart-live-pulse::after {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+}
+
+.admin-dashboard .chart-live-pulse-core {
+    width: 11px;
+    height: 11px;
+    box-sizing: border-box;
+    background: var(--live-color);
+    border: 2px solid var(--dash-surface);
+    box-shadow:
+        0 0 0 4px color-mix(in srgb, var(--live-color) 16%, transparent),
+        0 0 16px color-mix(in srgb, var(--live-color) 65%, transparent);
+    z-index: 2;
+}
+
+.admin-dashboard .chart-live-pulse::before,
+.admin-dashboard .chart-live-pulse::after {
+    content: "";
+    width: 15px;
+    height: 15px;
+    border: 2px solid var(--live-color);
+    opacity: 0;
+}
+
+@keyframes chart-live-beat {
+    0% {
+        transform: translate(-50%, -50%) scale(0.45);
+        opacity: 0;
+    }
+    16% { opacity: 0.55; }
+    100% {
+        transform: translate(-50%, -50%) scale(2);
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .admin-dashboard .chart-live-pulse::before {
+        animation: chart-live-beat 2.1s cubic-bezier(.22, .61, .36, 1) infinite;
+    }
+    .admin-dashboard .chart-live-pulse::after {
+        animation: chart-live-beat 2.1s cubic-bezier(.22, .61, .36, 1) 1.05s infinite;
+    }
+}
+
+/* Loading and empty states own the shell; the marker waits for data. */
+.admin-dashboard .dashboard-chart-shell:not(.is-loaded) .chart-live-pulse,
+.admin-dashboard .dashboard-chart-shell.is-empty .chart-live-pulse {
+    opacity: 0 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .admin-dashboard .chart-live-pulse {
+        transition: none;
+    }
+    .admin-dashboard .chart-live-pulse::before,
+    .admin-dashboard .chart-live-pulse::after {
+        animation: none !important;
+        opacity: 0 !important;
+    }
+    .admin-dashboard .chart-live-pulse-core {
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--live-color) 14%, transparent);
+    }
+}
+
+@media print {
+    .admin-dashboard .chart-live-pulse { display: none !important; }
+}
+
+/* ── Weekly trend: highlighted pattern dots ─────────────────────────────
+   One DOM dot sits on every green revenue point; Chart.js only positions
+   them. Each dot is a plain solid green circle — no pulse, no rings and no
+   white rim, so the marker stays quiet over the line and bars. */
+.admin-dashboard .chart-dots-pattern {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.admin-dashboard .chart-dot-pattern {
+    --dot-color: var(--dash-green);
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    margin: -4px 0 0 -4px;
+    border-radius: 50%;
+    background: var(--dot-color);
+    opacity: 0;
+    transition: opacity 220ms var(--dash-ease);
+}
+
+.admin-dashboard .dashboard-chart-shell.is-loaded .chart-dot-pattern { opacity: 1; }
+
+@media print {
+    .admin-dashboard .chart-dots-pattern { display: none !important; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   MONTHLY BREAKDOWN — REFERENCE CARD TREATMENT
+
+   Scoped to #monthlyBreakdownCard so the weekly card and the rest of the
+   dashboard keep their current look. Every colour is a theme token, so the
+   gradient wash, legend swatches and peak callout follow light/dark mode.
+   ════════════════════════════════════════════════════════════════════════ */
+
+.admin-dashboard #monthlyBreakdownCard {
+    --card-accent: 99, 102, 241;
+    overflow: hidden;
+}
+
+.admin-dashboard #monthlyBreakdownCard .card-header {
+    padding: 1rem 1.15rem 0.55rem !important;
+    border-bottom: 0 !important;
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-chart-heading {
+    min-width: 0;
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-chart-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    flex: 0 0 auto;
+    border-radius: 11px;
+    background: linear-gradient(145deg, rgba(99, 102, 241, 0.17), rgba(99, 102, 241, 0.07));
+    color: var(--dash-indigo);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 6px 14px -10px rgba(99, 102, 241, 0.65);
+    font-size: 1rem;
+    transition: transform 240ms var(--dash-ease), box-shadow 240ms var(--dash-ease);
+}
+
+.admin-dashboard #monthlyBreakdownCard .dashboard-chart-title {
+    font-size: 1.06rem;
+    letter-spacing: -0.01em;
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-live-badge {
+    gap: 6px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: var(--dash-text);
+    font-size: 0.68rem;
+    letter-spacing: 0.09em;
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-live-badge .nature-live-dot {
+    width: 8px;
+    height: 8px;
+    background: var(--dash-chart-red);
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+}
+
+.admin-dashboard #monthlyBreakdownCard .chart-month-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.28rem 0.3rem 0.28rem 0.7rem;
+    border: 1px solid rgba(148, 163, 184, 0.34);
+    border-radius: 999px;
+    background: var(--dash-surface);
+    color: var(--dash-text);
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    line-height: 1;
+    text-transform: uppercase;
+    box-shadow: 0 5px 14px -10px rgba(15, 23, 42, 0.55);
+    user-select: none;
+}
+
+.admin-dashboard #monthlyBreakdownCard .chart-month-hint > .bi-cursor {
+    color: var(--dash-muted);
+    font-size: 0.72rem;
+}
+
+.admin-dashboard #monthlyBreakdownCard .chart-hint-dismiss {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--dash-panel);
+    color: var(--dash-muted);
+    font-size: 0.56rem;
+    line-height: 1;
+    transition: background 180ms var(--dash-ease), color 180ms var(--dash-ease),
+                transform 180ms var(--dash-ease);
+}
+
+.admin-dashboard #monthlyBreakdownCard .chart-hint-dismiss:hover {
+    background: rgba(239, 68, 68, 0.12);
+    color: var(--dash-chart-red);
+    transform: rotate(90deg);
+}
+
+.admin-dashboard #monthlyBreakdownCard .chart-hint-dismiss:focus-visible {
+    outline: 2px solid var(--dash-indigo);
+    outline-offset: 2px;
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-chart-body {
+    padding: 0.1rem 1rem 0.85rem !important;
+    background:
+        radial-gradient(130% 74% at 50% 0%, rgba(99, 102, 241, 0.075), transparent 64%);
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-chart-legend {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: clamp(0.75rem, 3vw, 1.9rem);
+    padding: 0.1rem 0.25rem 0.45rem;
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.35rem;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--dash-text);
+    font-size: 0.78rem;
+    font-weight: 600;
+    line-height: 1.2;
+    transition: opacity 200ms var(--dash-ease), background 200ms var(--dash-ease),
+                transform 200ms var(--dash-ease);
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-legend-item:hover {
+    background: rgba(99, 102, 241, 0.07);
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-legend-item[aria-pressed="false"] {
+    opacity: 0.38;
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-legend-item:focus-visible {
+    outline: 2px solid var(--dash-indigo);
+    outline-offset: 2px;
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-legend-swatch {
+    width: 26px;
+    height: 14px;
+    flex: 0 0 auto;
+    border-radius: 4px;
+    background: var(--dash-surface);
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-legend-swatch.is-issued {
+    border: 2px solid var(--dash-indigo);
+    background: rgba(99, 102, 241, 0.10);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-legend-swatch.is-paid {
+    border: 2px dashed var(--dash-green);
+}
+
+.admin-dashboard #monthlyBreakdownCard .monthly-legend-swatch.is-pending {
+    border: 2px dotted var(--dash-chart-amber);
+}
+
+.admin-dashboard #monthlyBreakdownCard [data-dashboard-chart-shell="monthly"] {
+    border-radius: 14px;
+    background:
+        linear-gradient(180deg,
+            rgba(99, 102, 241, 0.095) 0%,
+            rgba(99, 102, 241, 0.035) 26%,
+            rgba(99, 102, 241, 0) 58%);
+}
+
+/* Dark theme keeps the same hierarchy without the light-only white glints. */
+html[data-bs-theme="dark"] .admin-dashboard #monthlyBreakdownCard .monthly-chart-icon,
+html[data-theme="dark"] .admin-dashboard #monthlyBreakdownCard .monthly-chart-icon {
+    background: linear-gradient(145deg, rgba(129, 140, 248, 0.22), rgba(129, 140, 248, 0.08));
+    color: #c7d2fe;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 18px -12px rgba(0, 0, 0, 0.8);
+}
+
+html[data-bs-theme="dark"] .admin-dashboard #monthlyBreakdownCard .monthly-chart-body,
+html[data-theme="dark"] .admin-dashboard #monthlyBreakdownCard .monthly-chart-body {
+    background:
+        radial-gradient(130% 74% at 50% 0%, rgba(129, 140, 248, 0.11), transparent 64%);
+}
+
+html[data-bs-theme="dark"] .admin-dashboard #monthlyBreakdownCard [data-dashboard-chart-shell="monthly"],
+html[data-theme="dark"] .admin-dashboard #monthlyBreakdownCard [data-dashboard-chart-shell="monthly"] {
+    background:
+        linear-gradient(180deg,
+            rgba(129, 140, 248, 0.13) 0%,
+            rgba(129, 140, 248, 0.045) 26%,
+            rgba(129, 140, 248, 0) 58%);
+}
+
+html[data-bs-theme="dark"] .admin-dashboard #monthlyBreakdownCard .monthly-legend-swatch.is-issued,
+html[data-theme="dark"] .admin-dashboard #monthlyBreakdownCard .monthly-legend-swatch.is-issued {
+    background: rgba(165, 180, 252, 0.14);
+    box-shadow: none;
+}
+
+html[data-bs-theme="dark"] .admin-dashboard #monthlyBreakdownCard .chart-month-hint,
+html[data-theme="dark"] .admin-dashboard #monthlyBreakdownCard .chart-month-hint {
+    border-color: var(--dash-chart-grid);
+    background: var(--dash-panel);
+    box-shadow: 0 6px 16px -12px rgba(0, 0, 0, 0.9);
+}
+
+html[data-bs-theme="dark"] .admin-dashboard #monthlyBreakdownCard .chart-hint-dismiss,
+html[data-theme="dark"] .admin-dashboard #monthlyBreakdownCard .chart-hint-dismiss {
+    background: rgba(148, 163, 184, 0.14);
+    color: var(--dash-muted);
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .admin-dashboard #monthlyBreakdownCard:hover .monthly-chart-icon {
+        transform: translateY(-1px) scale(1.06) rotate(-4deg);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 10px 20px -10px rgba(99, 102, 241, 0.75);
+    }
+
+    .admin-dashboard #monthlyBreakdownCard .monthly-legend-item:hover {
+        transform: translateY(-1px);
+    }
+
+    .admin-dashboard #monthlyBreakdownCard .monthly-live-badge:hover {
+        transform: none;
+        box-shadow: none;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .admin-dashboard #monthlyBreakdownCard .card-header {
+        padding: 0.85rem 0.9rem 0.5rem !important;
+    }
+
+    .admin-dashboard #monthlyBreakdownCard .dashboard-chart-title {
+        font-size: 1rem;
+    }
+
+    .admin-dashboard #monthlyBreakdownCard .monthly-chart-body {
+        padding: 0.05rem 0.55rem 0.75rem !important;
+    }
+
+    .admin-dashboard #monthlyBreakdownCard .monthly-chart-legend {
+        gap: 0.55rem;
+        padding-bottom: 0.3rem;
+    }
+
+    .admin-dashboard #monthlyBreakdownCard .monthly-legend-item {
+        gap: 0.35rem;
+        font-size: 0.72rem;
+    }
+
+    .admin-dashboard #monthlyBreakdownCard .monthly-legend-swatch {
+        width: 22px;
+        height: 12px;
+    }
+}
+
+@media print {
+    .admin-dashboard #monthlyBreakdownCard .monthly-chart-body,
+    .admin-dashboard #monthlyBreakdownCard [data-dashboard-chart-shell="monthly"] {
+        background: transparent;
+    }
+}
 </style>
 
 <script>
@@ -3662,13 +5254,10 @@
             btn.classList.remove('is-hidden');
             try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
 
-            // Smoothly redraw & scale charts to ensure exact crisp bounds
-            setTimeout(function () {
+            // One resize on the next frame is enough for crisp chart bounds.
+            window.requestAnimationFrame(function () {
                 window.dispatchEvent(new Event('resize'));
-            }, 80);
-            setTimeout(function () {
-                window.dispatchEvent(new Event('resize'));
-            }, 360);
+            });
         }
     }
 
@@ -3681,31 +5270,43 @@
         setHidden(!isCollapsed, true);
     });
 
-    // ═══ KPI SHINE OBSERVER ═══
-    if ('IntersectionObserver' in window) {
-        const shineObserver = new IntersectionObserver((entries) => {
-            entries.forEach(entry => {
-                if (entry.isIntersecting) {
-                    entry.target.classList.add('shining');
-                    // Remove after animation finishes to allow re-trigger
-                    setTimeout(() => entry.target.classList.remove('shining'), 1500);
-                }
-            });
-        }, { threshold: 0.5 });
+    // ═══ POINTER LIGHT: ONE DELEGATED, rAF-THROTTLED HANDLER ═══
+    // Replaces per-card mousemove listeners: at most one style write per
+    // frame, no matter how many cards are visible. Skipped for reduced motion.
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        const root = document.querySelector('.admin-dashboard');
+        const glowTargets = '.dashboard-kpi, .dashboard-live-card';
+        let pendingCard = null;
+        let pendingPoint = null;
+        let glowFrame = 0;
 
-        document.querySelectorAll('.dashboard-kpi').forEach(kpi => {
-            shineObserver.observe(kpi);
+        const paintPointerLight = function () {
+            glowFrame = 0;
+            if (!pendingCard || !pendingPoint) return;
+            const rect = pendingCard.getBoundingClientRect();
+            pendingCard.style.setProperty('--mouse-x', (pendingPoint.x - rect.left) + 'px');
+            pendingCard.style.setProperty('--mouse-y', (pendingPoint.y - rect.top) + 'px');
+            pendingCard = null;
+            pendingPoint = null;
+        };
 
-            // ═══ DYNAMIC MOUSE-FOLLOWING SHINE ═══
-            kpi.addEventListener('mousemove', e => {
-                const rect = kpi.getBoundingClientRect();
-                const x = e.clientX - rect.left;
-                const y = e.clientY - rect.top;
-                kpi.style.setProperty('--mouse-x', `${x}px`);
-                kpi.style.setProperty('--mouse-y', `${y}px`);
-            });
-        });
+        if (root) {
+            root.addEventListener('pointermove', function (e) {
+                if (e.pointerType === 'touch' || !e.target.closest) return;
+                const card = e.target.closest(glowTargets);
+                if (!card) return;
+                pendingCard = card;
+                pendingPoint = { x: e.clientX, y: e.clientY };
+                if (!glowFrame) glowFrame = requestAnimationFrame(paintPointerLight);
+            }, { passive: true });
+        }
     }
+
+    // ═══ KPI SHINE ═══
+    // The shine replayed on every in-place return to the dashboard and held a
+    // 1500ms cleanup timer. It is purely decorative, so KPI cards now render
+    // in their final state immediately and hover feedback remains the only
+    // motion on them.
 })();
 </script>
 <?= $this->endSection() ?>

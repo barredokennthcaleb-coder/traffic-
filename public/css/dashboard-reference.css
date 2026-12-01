@@ -1,0 +1,572 @@
+/* ============================================================================
+   ADMIN DASHBOARD — visual system & "alive" motion
+   ----------------------------------------------------------------------------
+   Scoped to .admin-dashboard so the shared shell (sidebar, top bar, routes)
+   and every other screen are untouched. All colours/shadows are tokens, so the
+   same rules render correctly in light and dark. No data, label or section is
+   changed here — this file only paints and animates.
+   ============================================================================ */
+
+:root {
+    --ui-dash-bg: #f5f7fb;
+    --ui-dash-surface: #ffffff;
+    --ui-dash-surface-2: #f8fafc;
+    --ui-dash-text: #0f172a;
+    --ui-dash-muted: #64748b;
+    --ui-dash-border: #e2e8f0;
+    --ui-dash-primary: #2563eb;
+    --ui-dash-success: #059669;
+    --ui-dash-amber: #d97706;
+    --ui-dash-indigo: #6366f1;
+    --ui-dash-bar-glow: rgba(37, 99, 235, 0.55);
+    --ui-dash-line-glow: rgba(5, 150, 105, 0.45);
+    --ui-dash-ring-1: rgba(99, 102, 241, 0.85);
+    --ui-dash-ring-2: rgba(16, 185, 129, 0.75);
+    --ui-dash-shadow-card: 0 18px 40px -26px rgba(15, 23, 42, 0.45);
+    --ui-dash-shadow-lift: 0 26px 48px -24px rgba(37, 99, 235, 0.42);
+    --ui-dash-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+    --ui-dash-ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+    --ui-dash-radius: 18px;
+
+    /* Nature / Status-Roles section surfaces */
+    --ui-dash-chip-bg: #f8fafc;
+    --ui-dash-chip-border: #e2e8f0;
+    --ui-dash-chip-icon: rgba(37, 99, 235, 0.10);
+    --ui-dash-legend-hover: #f1f5f9;
+    --ui-dash-legend-top: #fffbeb;
+    --ui-dash-segment-bg: #eef2f7;
+    --ui-dash-segment-border: #dbe3ee;
+    --ui-dash-panel-2: #f8fafc;
+    --ui-dash-outline: rgba(37, 99, 235, 0.45);
+    --ui-dash-warn: #b45309;
+    --ui-dash-warn-bg: #fff7ed;
+    --ui-dash-role: #4f46e5;
+}
+
+html[data-bs-theme="dark"],
+html[data-theme="dark"] {
+    --ui-dash-bg: #0b0f19;
+    --ui-dash-surface: #111b2f;
+    --ui-dash-surface-2: #162238;
+    --ui-dash-text: #f8fafc;
+    --ui-dash-muted: #cbd5e1;
+    --ui-dash-border: #263653;
+    --ui-dash-primary: #60a5fa;
+    --ui-dash-success: #34d399;
+    --ui-dash-amber: #fbbf24;
+    --ui-dash-indigo: #a5b4fc;
+    --ui-dash-bar-glow: rgba(96, 165, 250, 0.6);
+    --ui-dash-line-glow: rgba(52, 211, 153, 0.5);
+    --ui-dash-ring-1: rgba(129, 140, 248, 0.9);
+    --ui-dash-ring-2: rgba(52, 211, 153, 0.8);
+    --ui-dash-shadow-card: 0 18px 44px -24px rgba(0, 0, 0, 0.75);
+    --ui-dash-shadow-lift: 0 26px 52px -24px rgba(96, 165, 250, 0.32);
+    --ui-dash-shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+    /* Nature / Status-Roles section surfaces */
+    --ui-dash-chip-bg: #162238;
+    --ui-dash-chip-border: #263653;
+    --ui-dash-chip-icon: rgba(96, 165, 250, 0.16);
+    --ui-dash-legend-hover: #1c2b45;
+    --ui-dash-legend-top: rgba(245, 158, 11, 0.10);
+    --ui-dash-segment-bg: #0f1b2d;
+    --ui-dash-segment-border: #263653;
+    --ui-dash-panel-2: #162238;
+    --ui-dash-outline: rgba(96, 165, 250, 0.65);
+    --ui-dash-warn: #fbbf24;
+    --ui-dash-warn-bg: rgba(251, 191, 36, 0.10);
+    --ui-dash-role: #a5b4fc;
+}
+
+/* ── Surfaces ─────────────────────────────────────────────────────────────── */
+
+.admin-dashboard {
+    background: var(--ui-dash-bg);
+    color: var(--ui-dash-text);
+}
+
+.admin-dashboard .dashboard-live-card {
+    background: var(--ui-dash-surface);
+    border: 1px solid var(--ui-dash-border) !important;
+    border-radius: var(--ui-dash-radius);
+    box-shadow: var(--ui-dash-shadow-card), var(--ui-dash-shadow-inset);
+}
+
+.admin-dashboard .dashboard-live-card .card-header {
+    background: var(--ui-dash-surface) !important;
+    border-color: var(--ui-dash-border);
+    color: var(--ui-dash-text);
+}
+
+/* Bootstrap utilities in the markup are light-only. Keep the same controls
+   readable in dark without touching their labels or behaviour. */
+html[data-bs-theme="dark"] .admin-dashboard .card-header.bg-white,
+html[data-bs-theme="dark"] .admin-dashboard .dashboard-actions form.bg-white {
+    background: var(--ui-dash-surface) !important;
+    color: var(--ui-dash-text);
+}
+
+html[data-bs-theme="dark"] .admin-dashboard .form-select.bg-light,
+html[data-bs-theme="dark"] .admin-dashboard .form-control.bg-light,
+html[data-bs-theme="dark"] .admin-dashboard #natureSearchInput {
+    background-color: var(--ui-dash-surface-2) !important;
+    color: var(--ui-dash-text);
+    border-color: var(--ui-dash-border);
+}
+
+html[data-bs-theme="dark"] .admin-dashboard .text-muted,
+html[data-bs-theme="dark"] .admin-dashboard .nature-legend-row .text-muted {
+    color: var(--ui-dash-muted) !important;
+}
+
+/* ── Manual light/dark toggle (device setting is the default) ────────────── */
+
+.admin-dashboard .dashboard-theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid var(--ui-dash-border);
+    border-radius: 50%;
+    background: var(--ui-dash-surface);
+    color: var(--ui-dash-text);
+    font-size: 1.1rem;
+    line-height: 1;
+    box-shadow: var(--ui-dash-shadow-card);
+    transition: transform 200ms var(--ui-dash-ease), box-shadow 200ms var(--ui-dash-ease),
+                background 200ms var(--ui-dash-ease);
+}
+
+.admin-dashboard .dashboard-theme-toggle:hover {
+    transform: translateY(-2px) rotate(-8deg);
+    box-shadow: var(--ui-dash-shadow-lift);
+    background: var(--ui-dash-surface-2);
+}
+
+.admin-dashboard .dashboard-theme-toggle:active { transform: scale(0.94); }
+
+.admin-dashboard .dashboard-theme-toggle:focus-visible {
+    outline: 2px solid var(--ui-dash-primary);
+    outline-offset: 2px;
+}
+
+/* ── Keyframes ────────────────────────────────────────────────────────────── */
+
+@keyframes ui-dash-live-pulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50%      { transform: scale(0.72); opacity: 0.5; }
+}
+
+@keyframes ui-dash-dot-pulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+    50%      { transform: scale(1.18); box-shadow: 0 0 0 3px var(--ui-dash-bar-glow); }
+}
+
+@keyframes ui-dash-line-draw {
+    from { clip-path: inset(0 100% 0 0); }
+    to   { clip-path: inset(0 0 0 0); }
+}
+
+@keyframes ui-dash-shine {
+    from { transform: translateX(-115%); }
+    to   { transform: translateX(115%); }
+}
+
+@keyframes ui-dash-ring-in {
+    from { opacity: 0; scale: 0.86; }
+    to   { opacity: 0.7; scale: 1; }
+}
+
+@keyframes ui-dash-tick-flash {
+    0%   { transform: scale(1); color: var(--ui-dash-success); }
+    35%  { transform: scale(1.06); color: var(--ui-dash-primary); }
+    100% { transform: scale(1); color: inherit; }
+}
+
+@keyframes ui-dash-count-pop {
+    0%   { transform: translateY(2px); opacity: 0.55; }
+    100% { transform: translateY(0); opacity: 1; }
+}
+
+/* ── Chart entrances (replayed by the dashboard script) ──────────────────── */
+
+.admin-dashboard .dashboard-chart-shell.is-line-draw > canvas {
+    animation: ui-dash-line-draw 620ms var(--ui-dash-ease) both;
+}
+
+.admin-dashboard .dashboard-chart-shell.is-shining::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    background: linear-gradient(105deg,
+        transparent 34%,
+        rgba(255, 255, 255, 0.16) 48%,
+        rgba(255, 255, 255, 0.28) 50%,
+        rgba(255, 255, 255, 0.16) 52%,
+        transparent 66%);
+    animation: ui-dash-shine 700ms var(--ui-dash-ease) both;
+}
+
+/* ── Doughnut shell stacking ─────────────────────────────────────────────── */
+
+.admin-dashboard .dashboard-chart-shell[data-dashboard-chart-shell="nature-doughnut"],
+.admin-dashboard .dashboard-chart-shell[data-dashboard-chart-shell="secondary"] {
+    overflow: visible;
+    isolation: isolate;
+}
+
+.admin-dashboard .dashboard-chart-shell[data-dashboard-chart-shell="nature-doughnut"] > canvas,
+.admin-dashboard .dashboard-chart-shell[data-dashboard-chart-shell="secondary"] > canvas {
+    position: relative;
+    z-index: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .admin-dashboard .nature-live-dot {
+        animation: ui-dash-live-pulse 1.6s var(--ui-dash-ease) infinite;
+    }
+
+    .admin-dashboard .nature-legend-dot,
+    .admin-dashboard .secondary-breakdown-dot {
+        animation: ui-dash-dot-pulse 2.8s var(--ui-dash-ease) infinite;
+    }
+
+    .admin-dashboard .nature-legend-dot:nth-child(even),
+    .admin-dashboard .secondary-breakdown-row:nth-child(even) .secondary-breakdown-dot {
+        animation-delay: 0.45s;
+    }
+
+    .admin-dashboard #natureLastUpdated.is-ticking {
+        animation: ui-dash-tick-flash 600ms ease-out both;
+    }
+
+    .admin-dashboard [data-ui-count] { animation: ui-dash-count-pop 260ms var(--ui-dash-ease) both; }
+}
+
+/* ── Responsive ───────────────────────────────────────────────────────────── */
+
+@media (max-width: 1199.98px) {
+    .admin-dashboard .dashboard-chart-title { white-space: normal; }
+    .admin-dashboard .dashboard-live-card .card-header { gap: 0.5rem; }
+}
+
+@media (max-width: 767.98px) {
+    .admin-dashboard [data-dashboard-chart-shell="weekly"],
+    .admin-dashboard [data-dashboard-chart-shell="monthly"] { height: 280px; }
+
+    .admin-dashboard [data-dashboard-chart-shell="nature-bar"] { height: 300px !important; }
+
+    .admin-dashboard [data-dashboard-chart-shell="nature-doughnut"] {
+        width: 170px !important;
+        height: 170px !important;
+    }
+
+    .admin-dashboard [data-dashboard-chart-shell="secondary"] {
+        max-width: 210px !important;
+        height: 210px !important;
+    }
+
+    .admin-dashboard .nature-legend-scroll { max-height: 190px; }
+    .admin-dashboard .dashboard-theme-toggle { width: 34px; height: 34px; font-size: 1rem; }
+}
+
+@media (max-width: 419.98px) {
+    .admin-dashboard .dashboard-kpi-grid > .col-md-3 {
+        flex: 0 0 100%;
+        max-width: 100%;
+    }
+    .admin-dashboard .nature-kpi-chip { font-size: 0.72rem; }
+    .admin-dashboard .dashboard-theme-toggle { margin-left: auto; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════════
+   NATURE OF VIOLATION + VIOLATOR STATUS / ROLES
+   A small, token-driven design layer for the two analytics cards. It paints
+   only: labels, counts and interactions are owned by the dashboard script.
+   Every colour has a light and a dark token, and focus rings are explicit so
+   keyboard users can follow the mode switches.
+   ════════════════════════════════════════════════════════════════════════════ */
+
+/* ── Shared card header ───────────────────────────────────────────────────── */
+
+.admin-dashboard #natureViolationCard .card-header,
+.admin-dashboard #violatorStatusCard .card-header {
+    border-bottom: 1px solid var(--ui-dash-border) !important;
+    padding-bottom: 0.85rem;
+}
+
+.admin-dashboard .section-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 10px;
+    background: var(--ui-dash-chip-icon);
+    color: inherit;
+    font-size: 1rem !important;
+    box-shadow: var(--ui-dash-shadow-inset);
+}
+
+/* ── Segmented mode switches (Incidents / Revenue, Status / Roles) ───────── */
+
+.admin-dashboard #natureViolationCard .btn-group,
+.admin-dashboard #violatorStatusCard .btn-group {
+    --bs-btn-padding-x: 0.7rem;
+    padding: 3px;
+    gap: 2px;
+    border: 1px solid var(--ui-dash-segment-border);
+    border-radius: 10px;
+    background: var(--ui-dash-segment-bg);
+    box-shadow: none;
+}
+
+.admin-dashboard #natureViolationCard .btn-group .btn,
+.admin-dashboard #violatorStatusCard .btn-group .btn {
+    border-radius: 7px !important;
+    border-color: transparent !important;
+    background: transparent;
+    color: var(--ui-dash-muted);
+    font-size: 0.76rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    box-shadow: none !important;
+    transition: background 140ms var(--ui-dash-ease), color 140ms var(--ui-dash-ease);
+}
+
+.admin-dashboard #natureViolationCard .btn-group .btn.active,
+.admin-dashboard #violatorStatusCard .btn-group .btn.active {
+    color: var(--ui-dash-surface);
+    background: var(--ui-dash-primary);
+    border-color: transparent !important;
+    box-shadow: 0 4px 12px -6px var(--ui-dash-bar-glow) !important;
+}
+
+.admin-dashboard #violatorStatusCard.is-roles-mode .btn-group .btn.active {
+    background: var(--ui-dash-role);
+    box-shadow: 0 4px 12px -6px var(--ui-dash-role) !important;
+}
+
+.admin-dashboard #violatorStatusCard.is-roles-mode .section-icon {
+    background: color-mix(in srgb, var(--ui-dash-role) 14%, transparent);
+}
+
+.admin-dashboard #natureViolationCard .btn-group .btn:focus-visible,
+.admin-dashboard #violatorStatusCard .btn-group .btn:focus-visible,
+.admin-dashboard #btnNatureRefresh:focus-visible {
+    outline: 2px solid var(--ui-dash-outline);
+    outline-offset: 2px;
+}
+
+/* ── Live badge + manual refresh ─────────────────────────────────────────── */
+
+.admin-dashboard .nature-live-badge {
+    border-color: color-mix(in srgb, var(--ui-dash-success) 35%, transparent);
+    background: color-mix(in srgb, var(--ui-dash-success) 12%, var(--ui-dash-surface));
+    color: var(--ui-dash-success);
+    letter-spacing: 0.1em;
+}
+
+.admin-dashboard .nature-live-dot {
+    background: var(--ui-dash-success);
+}
+
+.admin-dashboard #btnNatureRefresh {
+    color: var(--ui-dash-muted);
+    background: var(--ui-dash-chip-bg);
+    border-color: var(--ui-dash-chip-border);
+}
+
+.admin-dashboard #btnNatureRefresh:hover {
+    color: var(--ui-dash-primary);
+    border-color: var(--ui-dash-outline);
+}
+
+/* ── KPI summary strip ───────────────────────────────────────────────────── */
+
+.admin-dashboard #natureKpiStrip {
+    gap: 0.45rem;
+}
+
+.admin-dashboard .nature-kpi-chip {
+    background: var(--ui-dash-chip-bg);
+    border-color: var(--ui-dash-chip-border);
+    border-radius: 12px;
+    padding: 0.35rem 0.7rem;
+    color: var(--ui-dash-text);
+    box-shadow: var(--ui-dash-shadow-inset);
+}
+
+.admin-dashboard .nature-kpi-chip i {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    background: var(--ui-dash-chip-icon);
+}
+
+.admin-dashboard .nature-kpi-chip .fw-bold {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+}
+
+.admin-dashboard .nature-kpi-chip .text-muted {
+    color: var(--ui-dash-muted) !important;
+    font-size: 0.72rem;
+}
+
+.admin-dashboard .nature-kpi-chip.nature-kpi-top {
+    background: var(--ui-dash-warn-bg);
+    border-color: color-mix(in srgb, var(--ui-dash-warn) 30%, transparent);
+    color: var(--ui-dash-warn);
+}
+
+.admin-dashboard .nature-pending-value {
+    color: var(--ui-dash-warn) !important;
+}
+
+/* ── Search + last-updated meta ──────────────────────────────────────────── */
+
+.admin-dashboard #natureSearchInput {
+    border: 1px solid var(--ui-dash-chip-border) !important;
+    background: var(--ui-dash-chip-bg) !important;
+    color: var(--ui-dash-text) !important;
+    font-size: 0.82rem;
+}
+
+.admin-dashboard #natureSearchInput::placeholder {
+    color: var(--ui-dash-muted);
+}
+
+.admin-dashboard #natureSearchInput:focus {
+    border-color: var(--ui-dash-outline) !important;
+    box-shadow: 0 0 0 3px var(--ui-dash-chip-icon) !important;
+}
+
+.admin-dashboard #natureLastUpdated {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ── Chart surfaces ──────────────────────────────────────────────────────── */
+
+.admin-dashboard [data-dashboard-chart-shell="nature-bar"],
+.admin-dashboard [data-dashboard-chart-shell="nature-doughnut"],
+.admin-dashboard [data-dashboard-chart-shell="secondary"] {
+    border-radius: 14px;
+}
+
+.admin-dashboard [data-dashboard-chart-shell="nature-doughnut"] > canvas,
+.admin-dashboard [data-dashboard-chart-shell="secondary"] > canvas {
+    filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.06));
+}
+
+html[data-bs-theme="dark"] .admin-dashboard [data-dashboard-chart-shell="nature-doughnut"] > canvas,
+html[data-bs-theme="dark"] .admin-dashboard [data-dashboard-chart-shell="secondary"] > canvas {
+    filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.35));
+}
+
+/* ── Legend (top eight below the charts) ─────────────────────────────────── */
+
+.admin-dashboard .nature-legend-caption {
+    color: var(--ui-dash-muted);
+    border-bottom: 1px solid var(--ui-dash-border);
+    padding-bottom: 0.4rem;
+}
+
+.admin-dashboard .nature-legend-scroll {
+    scrollbar-color: var(--ui-dash-border) transparent;
+}
+
+.admin-dashboard .nature-legend-row {
+    border-left: 3px solid transparent;
+    padding: 0.38rem 0.5rem;
+    color: var(--ui-dash-text);
+}
+
+.admin-dashboard .nature-legend-row .text-dark {
+    color: var(--ui-dash-text) !important;
+}
+
+.admin-dashboard .nature-legend-row:hover {
+    background: var(--ui-dash-legend-hover);
+}
+
+.admin-dashboard .nature-legend-row.nature-legend-top {
+    background: var(--ui-dash-legend-top);
+    border-left-color: var(--ui-dash-amber);
+}
+
+.admin-dashboard .nature-legend-dot {
+    border-radius: 3px;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-dash-surface) 70%, transparent);
+}
+
+.admin-dashboard .nature-legend-row .badge {
+    font-variant-numeric: tabular-nums;
+    border: 1px solid currentColor;
+}
+
+/* ── Status / Roles compact breakdown ────────────────────────────────────── */
+
+.admin-dashboard .secondary-breakdown {
+    max-width: 300px;
+}
+
+.admin-dashboard .secondary-breakdown-row {
+    background: var(--ui-dash-panel-2);
+    border-color: var(--ui-dash-border);
+    border-radius: 11px;
+    box-shadow: var(--ui-dash-shadow-inset);
+    color: var(--ui-dash-text);
+}
+
+.admin-dashboard .secondary-breakdown-label,
+.admin-dashboard .secondary-breakdown-value {
+    color: var(--ui-dash-text);
+}
+
+.admin-dashboard .secondary-breakdown-pct {
+    color: var(--ui-dash-muted);
+}
+
+.admin-dashboard #violatorStatusCard .section-icon {
+    color: var(--ui-dash-success) !important;
+}
+
+.admin-dashboard #violatorStatusCard.is-roles-mode .section-icon {
+    color: var(--ui-dash-role) !important;
+}
+
+.admin-dashboard #rightChartTitle {
+    color: var(--ui-dash-text);
+}
+
+@media (max-width: 767.98px) {
+    .admin-dashboard #natureKpiStrip { gap: 0.35rem; }
+    .admin-dashboard .nature-kpi-chip { font-size: 0.72rem; }
+    .admin-dashboard .secondary-breakdown { max-width: 100%; }
+}
+
+/* ── Reduced motion / print: everything settles into its final state ─────── */
+
+@media (prefers-reduced-motion: reduce), print {
+    .admin-dashboard *,
+    .admin-dashboard *::before,
+    .admin-dashboard *::after {
+        animation: none !important;
+        transition-duration: 0.001ms !important;
+    }
+
+    .admin-dashboard .dashboard-chart-shell.is-line-draw > canvas { clip-path: none !important; }
+    .admin-dashboard .dashboard-chart-shell.is-shining::after { display: none !important; }
+    .admin-dashboard .nature-live-dot,
+    .admin-dashboard .nature-legend-dot,
+    .admin-dashboard .secondary-breakdown-dot { transform: none !important; opacity: 1 !important; }
+}

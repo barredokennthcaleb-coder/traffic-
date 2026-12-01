@@ -11,6 +11,14 @@ if [ -f /etc/secrets/.env ]; then
     chmod 640 /var/www/html/.env
 fi
 
+# Apply pending database migrations when explicitly enabled. Render's free
+# plan has no shell or pre-deploy command, so set RUN_MIGRATIONS=true for the
+# deploy that includes schema changes, then remove it again. Leaving it unset
+# keeps normal restarts fast.
+if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
+    php spark migrate
+fi
+
 # Hand off to the official PHP image entrypoint (keeps its php/apache
 # command handling intact).
 exec docker-php-entrypoint "$@"

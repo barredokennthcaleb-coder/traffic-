@@ -35,21 +35,6 @@
             }
         }
 
-        // Station coverage areas this officer has not logged citations in yet
-        $coverageAreas = [];
-        foreach (kabankalan_areas() as $barangay) {
-            $alreadyLogged = false;
-            foreach ($loggedAreas as $loggedArea) {
-                if (stripos($loggedArea['label'], $barangay) !== false) {
-                    $alreadyLogged = true;
-                    break;
-                }
-            }
-            if (! $alreadyLogged) {
-                $coverageAreas[] = $barangay . ', Kabankalan City';
-            }
-        }
-
         // Area the officer confirmed as their assigned jurisdiction; falls back
         // to their most frequent citation area.
         $confirmedArea = trim((string) ($assignedArea ?? ''));
@@ -60,6 +45,19 @@
             $mapQuery = $station !== '' ? $station : 'Kabankalan City, Negros Occidental';
         }
         $selectedArea = $confirmedArea !== '' ? $confirmedArea : $mapQuery;
+
+        // The assigned-area picker is a single dropdown of the officer's own
+        // logged areas (the places they actually work). Keep the current
+        // selection as an option even when it has no citation on record, so
+        // opening the modal never silently drops the confirmed value.
+        $areaOptions = [];
+        foreach ($loggedAreas as $loggedArea) {
+            $areaOptions[$loggedArea['label']] = (int) $loggedArea['count'];
+        }
+        if ($selectedArea !== '' && ! isset($areaOptions[$selectedArea])) {
+            $areaOptions[$selectedArea] = 0;
+        }
+
         $mapSearch = $mapQuery . ', Philippines';
         $mapEmbed  = 'https://www.google.com/maps?q=' . rawurlencode($mapSearch) . '&hl=en&output=embed';
     ?>
@@ -157,6 +155,12 @@
 
             <!-- Officer Identity -->
             <div class="profile-hero-info">
+                <div class="hero-eyebrow">
+                    <span class="hero-eyebrow-rule" aria-hidden="true"></span>
+                    <span>Official Officer Profile</span>
+                    <span class="hero-eyebrow-dot" aria-hidden="true">&middot;</span>
+                    <span>Field Enforcement Unit</span>
+                </div>
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
                     <h2 class="hero-name mb-0"><?= esc($displayName) ?></h2>
                     <span class="badge hero-badge-number fw-bold px-2.5 py-1 rounded-pill shadow-sm" style="font-size:0.75rem;">
@@ -341,33 +345,25 @@
                             </span>
                         <?php endif; ?>
                     </div>
-                    <div class="jurisdiction-area-search mb-2">
-                        <label for="jurisdictionAreaSearch" class="visually-hidden">Search assigned station areas</label>
-                        <div class="input-group input-group-sm">
-                            <span class="input-group-text bg-light border-light-subtle">
-                                <i class="bi bi-search" aria-hidden="true"></i>
-                            </span>
-                            <input type="search" class="form-control" id="jurisdictionAreaSearch"
-                                   placeholder="Search station areas" autocomplete="off">
-                        </div>
-                        <small class="text-muted d-block mt-2 d-none" id="jurisdictionAreaSearchEmpty" role="status">
-                            No matching station areas.
+                    <div class="jurisdiction-area-select mb-3">
+                        <label for="jurisdictionAreaSelect" class="form-label small text-muted text-uppercase fw-semibold mb-1" style="font-size:0.64rem; letter-spacing:0.05em;">
+                            <i class="bi bi-geo-alt-fill me-1 text-danger" aria-hidden="true"></i>Your assigned area
+                        </label>
+                        <select id="jurisdictionAreaSelect" class="form-select" aria-label="Choose your assigned area">
+                            <?php if ($areaOptions === []): ?>
+                                <option value="" selected disabled>No assigned areas on record yet</option>
+                            <?php else: ?>
+                                <option value="">Choose an assigned area</option>
+                                <?php foreach ($areaOptions as $areaLabel => $areaCount): ?>
+                                    <option value="<?= esc($areaLabel) ?>" <?= $areaLabel === $selectedArea ? 'selected' : '' ?>>
+                                        <?= esc($areaLabel) ?><?= $areaCount > 0 ? ' &mdash; ' . $areaCount . ' citation' . ($areaCount === 1 ? '' : 's') : '' ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </select>
+                        <small class="text-muted d-block mt-2" style="font-size:0.68rem;">
+                            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Based on the areas where you have logged citations.
                         </small>
-                    </div>
-                    <div class="jurisdiction-area-list d-flex flex-column gap-1.5 mb-3" role="list">
-                        <?php foreach ($loggedAreas as $areaItem): ?>
-                            <button type="button" class="jurisdiction-area-item<?= $areaItem['label'] === $selectedArea ? ' is-active' : '' ?>" role="listitem"
-                                    data-area="<?= esc($areaItem['label']) ?>">
-                                <span class="text-truncate"><i class="bi bi-geo-alt-fill me-1 text-danger"></i><?= esc($areaItem['label']) ?></span>
-                                <span class="area-count"><?= $areaItem['count'] ?> citation<?= $areaItem['count'] === 1 ? '' : 's' ?></span>
-                            </button>
-                        <?php endforeach; ?>
-                        <?php foreach ($coverageAreas as $areaItem): ?>
-                            <button type="button" class="jurisdiction-area-item" role="listitem" data-area="<?= esc($areaItem) ?>">
-                                <span class="text-truncate"><i class="bi bi-pin-map-fill me-1 text-secondary"></i><?= esc($areaItem) ?></span>
-                                <span class="area-count">coverage</span>
-                            </button>
-                        <?php endforeach; ?>
                     </div>
 
                     <!-- The map grows here instead of handing the area off to a
@@ -529,45 +525,62 @@
                         </button>
                     </div>
                 </div>
-                <div class="card-body p-4">
-                    <div class="row g-3">
-                        <div class="col-sm-6">
-                            <small class="text-muted text-uppercase d-block fw-semibold" style="font-size: 0.7rem;">Full Legal Name</small>
-                            <span class="fw-bold text-dark fs-6"><?= esc($displayName) ?></span>
+                <div class="card-body p-4 cred-card-body">
+                    <!-- Identity band: the credential's centrepiece. Reads like
+                         an official ID and keeps the name / badge together. -->
+                    <div class="cred-identity-band">
+                        <div class="cred-seal-wrap">
+                            <img src="<?= base_url('img/pic-1.png') ?>" alt="City Seal">
                         </div>
-                        <div class="col-sm-6">
-                            <small class="text-muted text-uppercase d-block fw-semibold" style="font-size: 0.7rem;">Enforcer Badge Number</small>
-                            <span class="fw-bold text-primary"><?= esc($badgeNumber) ?></span>
+                        <div class="cred-identity-text min-w-0">
+                            <span class="cred-identity-name"><?= esc($displayName) ?></span>
+                            <span class="cred-identity-role">Traffic Law Enforcement Officer II</span>
                         </div>
-                        <div class="col-sm-6">
-                            <small class="text-muted text-uppercase d-block fw-semibold" style="font-size: 0.7rem;">Designation / Title</small>
-                            <span class="fw-semibold text-dark">Traffic Law Enforcement Officer II</span>
+                        <div class="cred-badge-chip">
+                            <span class="cred-badge-chip-label">Badge No.</span>
+                            <span class="cred-badge-chip-value"><?= esc($badgeNumber) ?></span>
                         </div>
-                        <div class="col-sm-6">
-                            <small class="text-muted text-uppercase d-block fw-semibold" style="font-size: 0.7rem;">Deputation Order</small>
-                            <span class="text-dark">Kabankalan Ordinance 2023-006</span>
+                    </div>
+
+                    <div class="cred-section">
+                        <div class="cred-section-label"><i class="bi bi-person-lines-fill" aria-hidden="true"></i>Personal Information</div>
+                        <div class="row g-3">
+                            <div class="col-sm-6 cred-field">
+                                <span class="cred-field-label"><i class="bi bi-at" aria-hidden="true"></i>System Username</span>
+                                <span class="cred-field-value">@<?= esc($officer['username'] ?? '-') ?></span>
+                            </div>
+                            <div class="col-sm-6 cred-field">
+                                <span class="cred-field-label"><i class="bi bi-envelope" aria-hidden="true"></i>Official Email</span>
+                                <span class="cred-field-value cred-field-value-sm"><?= esc($officer['email'] ?? '-') ?></span>
+                            </div>
+                            <div class="col-sm-6 cred-field">
+                                <span class="cred-field-label"><i class="bi bi-calendar3" aria-hidden="true"></i>Age</span>
+                                <span class="cred-field-value"><?= !empty($officer['age']) ? esc($officer['age']) : '-' ?></span>
+                            </div>
+                            <div class="col-sm-6 cred-field">
+                                <span class="cred-field-label"><i class="bi bi-geo-alt" aria-hidden="true"></i>Address</span>
+                                <span class="cred-field-value"><?= esc($officer['address'] ?? '-') ?></span>
+                            </div>
                         </div>
-                        <div class="col-sm-6">
-                            <small class="text-muted text-uppercase d-block fw-semibold" style="font-size: 0.7rem;">System Username</small>
-                            <span class="fw-semibold text-secondary">@<?= esc($officer['username'] ?? '-') ?></span>
-                        </div>
-                        <div class="col-sm-6">
-                            <small class="text-muted text-uppercase d-block fw-semibold" style="font-size: 0.7rem;">Official Email</small>
-                            <span class="text-dark"><?= esc($officer['email'] ?? '-') ?></span>
-                        </div>
-                        <div class="col-sm-6">
-                            <small class="text-muted text-uppercase d-block fw-semibold" style="font-size: 0.7rem;">Age</small>
-                            <span class="text-dark"><?= !empty($officer['age']) ? esc($officer['age']) : '-' ?></span>
-                        </div>
-                        <div class="col-sm-6">
-                            <small class="text-muted text-uppercase d-block fw-semibold" style="font-size: 0.7rem;">Address</small>
-                            <span class="text-dark"><?= esc($officer['address'] ?? '-') ?></span>
-                        </div>
-                        <div class="col-sm-6">
-                            <small class="text-muted text-uppercase d-block fw-semibold" style="font-size: 0.7rem;">Authority Status</small>
-                            <span class="badge <?= ($officer['status'] ?? '') === 'active' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary' ?> rounded-pill px-2.5 py-1">
-                                <i class="bi bi-shield-fill-check me-1"></i>Active &amp; Deputized
-                            </span>
+                    </div>
+
+                    <div class="cred-section">
+                        <div class="cred-section-label"><i class="bi bi-shield-check" aria-hidden="true"></i>Deputation &amp; Authority</div>
+                        <div class="row g-3">
+                            <div class="col-sm-6 cred-field">
+                                <span class="cred-field-label"><i class="bi bi-patch-check" aria-hidden="true"></i>Enforcer Badge Number</span>
+                                <span class="cred-field-value cred-field-value-accent"><?= esc($badgeNumber) ?></span>
+                            </div>
+                            <div class="col-sm-6 cred-field">
+                                <span class="cred-field-label"><i class="bi bi-file-earmark-text" aria-hidden="true"></i>Deputation Order</span>
+                                <span class="cred-field-value cred-field-value-sm">Kabankalan Ordinance 2023-006</span>
+                            </div>
+                            <div class="col-12 cred-field">
+                                <span class="cred-field-label"><i class="bi bi-shield-fill-check" aria-hidden="true"></i>Authority Status</span>
+                                <span class="badge <?= ($officer['status'] ?? '') === 'active' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary' ?> rounded-pill px-2.5 py-1">
+                                    <i class="bi bi-shield-fill-check me-1" aria-hidden="true"></i>Active &amp; Deputized
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -728,7 +741,7 @@
                     </div>
 
                     <!-- Bottom Fines & Action Link -->
-                    <div class="pt-3 border-top border-light-subtle d-flex justify-content-between align-items-center">
+                    <div class="cfr-total-row pt-3 border-top border-light-subtle d-flex justify-content-between align-items-center">
                         <div>
                             <small class="text-muted d-block text-uppercase fw-semibold" style="font-size: 0.68rem;">Total Fines</small>
                             <span class="fs-5 fw-bold text-primary cfr-kpi-number" id="cfrTotalAmount" data-target="<?= (float) $totalAmount ?>" data-count="0">₱<?= number_format((float) $totalAmount, 2) ?></span>
@@ -776,8 +789,9 @@
                             <input type="text" name="middle_initial" class="form-control form-control-lg rounded-3 fs-6" value="<?= esc($officer['middle_initial'] ?? '') ?>" maxlength="10">
                         </div>
                         <div class="col-md-8">
-                            <label class="form-label fw-semibold text-dark small">Official Email</label>
-                            <input type="email" name="email" class="form-control form-control-lg rounded-3 fs-6" value="<?= esc($officer['email'] ?? '') ?>" required>
+                            <label class="form-label fw-semibold text-dark small">Gmail Address</label>
+                            <input type="email" name="email" class="form-control form-control-lg rounded-3 fs-6" value="<?= esc($officer['email'] ?? '') ?>" placeholder="name@gmail.com" required>
+                            <div class="form-text small">Only @gmail.com addresses can access the system.</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label fw-semibold text-dark small">Age</label>
@@ -918,7 +932,36 @@
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    background: linear-gradient(112deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 38%);
+    /* A faint dot matrix fades out across the banner. It adds texture and
+       depth without competing with the identity block; the mask keeps the
+       right-hand HUD on a calm, uninterrupted surface. */
+    background:
+        radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.14) 1px, transparent 0) 0 0 / 22px 22px,
+        linear-gradient(112deg, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0) 38%);
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, rgba(0, 0, 0, 0.35) 62%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, rgba(0, 0, 0, 0.35) 62%, transparent 100%);
+}
+.hero-eyebrow {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    margin-bottom: 0.55rem;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+}
+.hero-eyebrow-rule {
+    width: 22px;
+    height: 2px;
+    border-radius: 2px;
+    background: #93c5fd;
+    box-shadow: 0 0 8px rgba(147, 197, 253, 0.7);
+}
+.hero-eyebrow-dot {
+    color: rgba(255, 255, 255, 0.45);
 }
 .profile-hero-content {
     position: relative;
@@ -1037,10 +1080,12 @@
     outline-offset: 3px;
 }
 .hero-name {
-    font-size: 1.7rem;
+    font-size: 1.6rem;
     font-weight: 800;
     color: #fff;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.035em;
+    line-height: 1.15;
+    text-shadow: 0 2px 14px rgba(8, 30, 80, 0.35);
 }
 .hero-badge-number {
     /* Brand-tinted chip: the enforcer colour identity stays visible on the
@@ -1065,10 +1110,20 @@
 .hero-meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 1.1rem;
-    color: rgba(255,255,255,0.8);
-    font-size: 0.86rem;
-    margin-top: 0.35rem;
+    gap: 0.5rem;
+    margin-top: 0.55rem;
+}
+.hero-meta > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.28rem 0.65rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 0.8rem;
+    line-height: 1.2;
 }
 .btn-hero-upload {
     display: inline-flex;
@@ -1302,16 +1357,34 @@
 
 /* ── OPERATIONAL FIELD HUD ───────────────────────────────── */
 .hero-duty-hud {
+    position: relative;
+    overflow: hidden;
     background: rgba(15, 23, 42, 0.45);
     backdrop-filter: blur(12px);
     border: 1px solid rgba(255, 255, 255, 0.18);
     border-radius: 16px;
-    padding: 0.75rem 1.25rem;
+    padding: 0.8rem 1.3rem;
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
+    gap: 0.4rem;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
     transition: all 0.25s ease;
+}
+.hero-duty-hud::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, #4ade80, rgba(74, 222, 128, 0));
+    pointer-events: none;
+}
+.hero-duty-hud:has(.hud-badge-break)::before {
+    background: linear-gradient(90deg, #eab308, rgba(234, 179, 8, 0));
+}
+.hero-duty-hud:has(.hud-badge-off)::before {
+    background: linear-gradient(90deg, #94a3b8, rgba(148, 163, 184, 0));
 }
 .hud-status-badge {
     display: inline-flex;
@@ -1366,10 +1439,11 @@
     }
 }
 .hud-time-wrap {
-    font-size: 0.88rem;
+    font-size: 0.95rem;
     color: #ffffff;
     display: flex;
     align-items: center;
+    letter-spacing: 0.02em;
 }
 .hud-sector-text {
     font-size: 0.72rem;
@@ -1423,13 +1497,33 @@
     box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06) !important;
 }
 .op-icon-box {
-    width: 48px;
-    height: 48px;
-    border-radius: 14px;
+    width: 50px;
+    height: 50px;
+    border-radius: 15px;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 4px 12px rgba(15, 23, 42, 0.07);
+}
+/* Each card's icon tile carries a soft glow in its own semantic colour, so
+   the three metrics read as distinct at a glance without new badges. */
+#dutyStatusCard:not(.duty-on-break):not(.duty-off-duty) .op-icon-box {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 6px 16px rgba(16, 185, 129, 0.22);
+}
+#dutyStatusCard.duty-on-break .op-icon-box {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 6px 16px rgba(202, 138, 4, 0.24);
+}
+.jurisdiction-card .op-icon-box {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 6px 16px rgba(220, 38, 38, 0.2);
+}
+#offenseBreakdownCard .op-icon-box {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.6), 0 6px 16px rgba(202, 138, 4, 0.24);
+}
+.op-status-card small.text-uppercase {
+    letter-spacing: 0.08em !important;
+    font-size: 0.7rem !important;
+    color: var(--text-muted) !important;
 }
 .live-pulse-indicator {
     width: 9px;
@@ -1448,7 +1542,7 @@
     cursor: pointer;
 }
 .jurisdiction-card:focus-visible {
-    outline: 2px solid #7c3aed;
+    outline: 2px solid #0066ff;
     outline-offset: 2px;
 }
 .jurisdiction-caret {
@@ -1464,7 +1558,7 @@
     cursor: pointer;
 }
 .op-status-card.is-clickable:focus-visible {
-    outline: 2px solid #7c3aed;
+    outline: 2px solid #0066ff;
     outline-offset: 2px;
 }
 .op-card-caret {
@@ -1511,17 +1605,17 @@ button.duty-option {
     background: #ffffff;
 }
 .duty-option:hover {
-    border-color: #ddd6fe;
+    border-color: #bfdbfe;
     background: #f8fafc;
     transform: translateY(-1px);
 }
 .duty-option.is-selected {
-    border-color: #7c3aed;
-    background: #f5f3ff;
-    box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+    border-color: #0066ff;
+    background: #eff6ff;
+    box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.12);
 }
 .duty-option.is-selected .fw-bold {
-    color: #6d28d9 !important;
+    color: #0052cc !important;
 }
 .duty-option-dot {
     width: 12px;
@@ -1540,7 +1634,7 @@ button.duty-option {
     box-shadow: 0 0 0 4px rgba(148, 163, 184, 0.18);
 }
 .duty-option-check {
-    color: #7c3aed;
+    color: #0066ff;
     opacity: 0;
     transform: scale(0.7);
     transition: opacity 0.18s ease, transform 0.18s ease;
@@ -1589,7 +1683,7 @@ button.duty-option {
 .offense-share-fill {
     height: 100%;
     border-radius: 99px;
-    background: linear-gradient(90deg, #8b5cf6, #7c3aed);
+    background: linear-gradient(90deg, #3b82f6, #0066ff);
     transition: width 0.4s ease;
 }
 .offense-breakdown-item.is-top .offense-share-fill {
@@ -1618,7 +1712,7 @@ button.duty-option {
     background: rgba(255, 255, 255, 0.04);
 }
 :root[data-theme="dark"] .duty-option.is-selected {
-    background: rgba(124, 58, 237, 0.16);
+    background: rgba(0, 102, 255, 0.16);
 }
 .jurisdiction-dialog {
     max-width: 600px;
@@ -1659,7 +1753,7 @@ button.duty-option {
     font-weight: 800;
 }
 .duty-status-title-main i {
-    color: #7c3aed;
+    color: #0066ff;
     margin-right: 0.2rem;
 }
 .swal2-popup.duty-status-swal .duty-status-swal-html {
@@ -1677,7 +1771,7 @@ button.duty-option {
     border-radius: 12px;
 }
 .swal2-popup.duty-status-swal .duty-option:focus-visible {
-    outline: 3px solid rgba(124, 58, 237, 0.25);
+    outline: 3px solid rgba(0, 102, 255, 0.25);
     outline-offset: 2px;
 }
 .duty-status-swal-note {
@@ -1697,11 +1791,11 @@ button.duty-option {
     border-top: 1px solid #e2e8f0;
 }
 .swal2-popup.duty-status-swal .duty-status-swal-confirm {
-    background: linear-gradient(135deg, #7c3aed 0%, #6d28d9 100%) !important;
-    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.28) !important;
+    background: linear-gradient(135deg, #0066ff 0%, #0052cc 100%) !important;
+    box-shadow: 0 4px 12px rgba(0, 102, 255, 0.28) !important;
 }
 .swal2-popup.duty-status-swal .duty-status-swal-confirm:hover {
-    box-shadow: 0 6px 16px rgba(124, 58, 237, 0.38) !important;
+    box-shadow: 0 6px 16px rgba(0, 102, 255, 0.38) !important;
 }
 .swal2-popup.duty-status-swal .duty-status-swal-cancel {
     background: #f1f5f9 !important;
@@ -1722,7 +1816,7 @@ button.duty-option {
     color: #f8fafc !important;
 }
 :root[data-theme="dark"] .swal2-popup.duty-status-swal .duty-option.is-selected {
-    background: rgba(124, 58, 237, 0.18);
+    background: rgba(0, 102, 255, 0.18);
 }
 :root[data-theme="dark"] .duty-status-swal-note {
     color: #94a3b8;
@@ -1736,49 +1830,27 @@ button.duty-option {
     border-color: #475569 !important;
     color: #e2e8f0 !important;
 }
-.jurisdiction-area-list {
-    max-height: 200px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-}
-.jurisdiction-area-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    width: 100%;
-    padding: 0.45rem 0.6rem;
-    border: 1px solid #eef2f7;
+.jurisdiction-area-select .form-select {
+    min-height: 44px;
     border-radius: 10px;
-    background: #fff;
+    border-color: #dbe3ee;
     color: #1e293b;
-    font-size: 0.76rem;
-    text-align: left;
-    transition: background 0.15s ease, border-color 0.15s ease;
-}
-.jurisdiction-area-item:hover {
-    background: #f8fafc;
-    border-color: #cbd5e1;
-}
-.jurisdiction-area-item.is-active {
-    background: #f5f3ff;
-    border-color: #7c3aed;
-    color: #6d28d9;
+    font-size: 0.82rem;
     font-weight: 600;
+    text-overflow: ellipsis;
 }
-.jurisdiction-area-item .area-count {
-    flex-shrink: 0;
-    font-size: 0.63rem;
-    font-weight: 700;
-    color: #64748b;
-    background: #f1f5f9;
-    border-radius: 999px;
-    padding: 0.1rem 0.45rem;
-    white-space: nowrap;
+.jurisdiction-area-select .form-select:focus {
+    border-color: #0066ff;
+    box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.16);
 }
-.jurisdiction-area-item.is-active .area-count {
-    color: #6d28d9;
-    background: #ede9fe;
+:root[data-theme="dark"] .jurisdiction-area-select .form-select {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+:root[data-theme="dark"] .jurisdiction-area-select .form-select option {
+    background-color: #1e293b;
+    color: #e2e8f0;
 }
 .jurisdiction-map-frame {
     position: relative;
@@ -1816,17 +1888,16 @@ button.duty-option {
 /* Expanded: the map takes the modal's room and the area list steps aside,
    keeping the officer on this page with a standard-size map. */
 .jurisdiction-panel.is-map-expanded .jurisdiction-area-head,
-.jurisdiction-panel.is-map-expanded .jurisdiction-area-search,
-.jurisdiction-panel.is-map-expanded .jurisdiction-area-list {
+.jurisdiction-panel.is-map-expanded .jurisdiction-area-select {
     display: none !important;
 }
 .jurisdiction-panel.is-map-expanded .jurisdiction-map-frame {
     height: min(62vh, 460px) !important;
 }
 .jurisdiction-panel.is-map-expanded #jurisdictionMapToggle {
-    background: #f5f3ff;
-    border-color: #ddd6fe;
-    color: #6d28d9;
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #0052cc;
 }
 :root[data-theme="dark"] .jurisdiction-map-expand {
     background: rgba(30, 41, 59, 0.96);
@@ -1837,6 +1908,163 @@ button.duty-option {
 /* ── ENFORCER CREDENTIAL CARD ────────────────────────────── */
 .enforcer-cred-card {
     border-top: 3px solid var(--brand-primary) !important;
+}
+.cred-card-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1.35rem;
+}
+/* ID-style identity band */
+.cred-identity-band {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    padding: 0.9rem 1rem;
+    border-radius: 14px;
+    border: 1px solid var(--brand-tint-100);
+    background:
+        radial-gradient(140px 90px at 100% 0%, rgba(var(--brand-rgb), 0.12), transparent 70%),
+        linear-gradient(120deg, var(--brand-tint-50), #ffffff 75%);
+    overflow: hidden;
+}
+.cred-identity-band::after {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 3px;
+    background: linear-gradient(180deg, var(--brand-primary), var(--brand-highlight));
+}
+.cred-seal-wrap {
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    background: #ffffff;
+    border: 1px solid var(--border-soft);
+    box-shadow: var(--shadow-sm);
+}
+.cred-seal-wrap img {
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+}
+.cred-identity-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    flex: 1 1 auto;
+}
+.cred-identity-name {
+    font-size: 1rem;
+    font-weight: 800;
+    color: var(--text-strong);
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+}
+.cred-identity-role {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+.cred-badge-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.15rem;
+    flex-shrink: 0;
+    padding: 0.45rem 0.7rem;
+    border-radius: 10px;
+    background: var(--brand-primary);
+    box-shadow: 0 5px 14px rgba(var(--brand-rgb), 0.32);
+}
+.cred-badge-chip-label {
+    font-size: 0.6rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.8);
+}
+.cred-badge-chip-value {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+}
+/* Grouped field sections */
+.cred-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+}
+.cred-section-label {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--text-muted);
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+.cred-section-label i {
+    color: var(--brand-primary);
+    font-size: 0.8rem;
+}
+.cred-section + .cred-section {
+    padding-top: 1.15rem;
+    border-top: 1px dashed var(--border-soft);
+}
+.cred-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+}
+.cred-field-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+}
+.cred-field-label i {
+    color: var(--text-subtle);
+    font-size: 0.75rem;
+}
+.cred-field-value {
+    color: var(--text-strong);
+    font-size: 0.88rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+.cred-field-value-sm {
+    font-size: 0.82rem;
+    font-weight: 500;
+}
+.cred-field-value-accent {
+    color: var(--brand-primary);
+    font-weight: 800;
+}
+.cred-field > .badge {
+    align-self: flex-start;
+}
+:root[data-theme="dark"] .cred-identity-band {
+    border-color: #1e3a5f;
+    background:
+        radial-gradient(140px 90px at 100% 0%, rgba(var(--brand-rgb), 0.18), transparent 70%),
+        linear-gradient(120deg, var(--surface-muted), var(--surface-card) 75%);
+}
+:root[data-theme="dark"] .cred-seal-wrap {
+    background: var(--surface-card);
+    border-color: var(--border-soft);
 }
 .tct-red-no {
     color: #dc2626 !important;
@@ -1955,6 +2183,18 @@ button.duty-option {
     .btn-break-resume {
         width: 100%;
         justify-content: center;
+    }
+    /* Keep the ID band readable on the narrowest screens: the badge chip
+       drops below the identity instead of crowding the name. */
+    .cred-identity-band {
+        flex-wrap: wrap;
+        gap: 0.7rem;
+    }
+    .cred-badge-chip {
+        flex-direction: row;
+        align-items: baseline;
+        gap: 0.45rem;
+        margin-left: 62px;
     }
 }
 
@@ -2204,6 +2444,25 @@ button.duty-option {
 .cfr-kpi-tile {
     position: relative;
     overflow: hidden;
+    border-left: 3px solid var(--brand-primary) !important;
+}
+.cfr-settled-tile { border-left-color: #10b981 !important; }
+.cfr-pending-tile { border-left-color: #ca8a04 !important; }
+/* Fines summary reads as a settled ledger total, not another form row. */
+.cfr-total-row {
+    margin-top: 0.25rem;
+    padding: 0.9rem 1rem !important;
+    border: 1px solid var(--brand-tint-100) !important;
+    border-radius: 12px !important;
+    background: linear-gradient(100deg, var(--brand-tint-50), transparent 80%);
+}
+.cfr-total-row > div > small {
+    letter-spacing: 0.08em;
+    font-size: 0.7rem !important;
+}
+:root[data-theme="dark"] .cfr-total-row {
+    border-color: #1e3a5f !important;
+    background: linear-gradient(100deg, rgba(var(--brand-rgb), 0.12), transparent 80%);
 }
 .cfr-tile-top {
     display: flex;
@@ -2247,6 +2506,7 @@ button.duty-option {
     display: block;
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
+    letter-spacing: -0.03em;
 }
 /* A single light sweep on hover — not a continuous repaint. */
 .cfr-kpi-tile::before {
@@ -2429,39 +2689,14 @@ document.addEventListener('DOMContentLoaded', function () {
         return path + encodeURIComponent(query + ', Philippines');
     }
 
-    const jurisdictionAreaSearch = document.getElementById('jurisdictionAreaSearch');
-    const jurisdictionAreaSearchEmpty = document.getElementById('jurisdictionAreaSearchEmpty');
-    const jurisdictionAreaItems = Array.from(document.querySelectorAll('.jurisdiction-area-item'));
+    const jurisdictionAreaSelect = document.getElementById('jurisdictionAreaSelect');
 
-    function filterJurisdictionAreas() {
-        const query = (jurisdictionAreaSearch.value || '').trim().toLowerCase();
-        let matches = 0;
-
-        jurisdictionAreaItems.forEach(function (item) {
-            const area = (item.getAttribute('data-area') || '').toLowerCase();
-            const isMatch = area.includes(query);
-            item.classList.toggle('d-none', !isMatch);
-            if (isMatch) matches++;
-        });
-
-        if (jurisdictionAreaSearchEmpty) {
-            jurisdictionAreaSearchEmpty.classList.toggle('d-none', query === '' || matches > 0);
-        }
-    }
-
-    if (jurisdictionAreaSearch) {
-        jurisdictionAreaSearch.addEventListener('input', filterJurisdictionAreas);
-    }
-
-    jurisdictionAreaItems.forEach(function (item) {
-        item.addEventListener('click', function () {
-            const area = (item.getAttribute('data-area') || '').trim();
+    // Choosing an area moves the embedded map and its caption. The card and
+    // the footer label are kept in step by the shared handler further down.
+    if (jurisdictionAreaSelect) {
+        jurisdictionAreaSelect.addEventListener('change', function () {
+            const area = (jurisdictionAreaSelect.value || '').trim();
             if (!area) return;
-
-            document.querySelectorAll('.jurisdiction-area-item.is-active').forEach(function (active) {
-                active.classList.remove('is-active');
-            });
-            item.classList.add('is-active');
 
             if (jurMap) {
                 jurMap.src = googleMapsUrl('https://www.google.com/maps?q=', area) + '&hl=en&output=embed';
@@ -2472,7 +2707,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 jurMapLabel.title = area + ', Philippines';
             }
         });
-    });
+    }
 
     // Reflect the open modal on the card's chevron
     const jurisdictionModal = document.getElementById('jurisdictionModal');
@@ -2893,7 +3128,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                 }
             } catch (err) {
-                window.location.reload();
+                // Recover in place: no document reload, so the shell stays put.
+                if (window.AppNavigation) window.AppNavigation.refresh('duty-resume-error');
             } finally {
                 btnResumeActiveDuty.disabled = false;
                 btnResumeActiveDuty.innerHTML = origHtml;
@@ -2911,8 +3147,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const jurisdictionCardPending = document.getElementById('jurisdictionCardPending');
 
     function selectedJurisdictionArea() {
-        const active = document.querySelector('#jurisdictionModal .jurisdiction-area-item.is-active');
-        return active ? (active.getAttribute('data-area') || '').trim() : '';
+        const select = document.getElementById('jurisdictionAreaSelect');
+        return select ? (select.value || '').trim() : '';
     }
 
     function escapeJurisdictionText(value) {
@@ -2923,9 +3159,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // Picking an area immediately reflects it in the Assigned Jurisdiction card;
     // Confirm is what makes it permanent.
-    document.querySelectorAll('.jurisdiction-area-item').forEach(function (item) {
-        item.addEventListener('click', function () {
-            const area = (item.getAttribute('data-area') || '').trim();
+    if (jurisdictionAreaSelect) {
+        jurisdictionAreaSelect.addEventListener('change', function () {
+            const area = (jurisdictionAreaSelect.value || '').trim();
             if (!area) return;
 
             if (selectedAreaLabel) {
@@ -2941,7 +3177,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 jurisdictionCardPending.classList.toggle('d-none', area === initialJurisdictionValue);
             }
         });
-    });
+    }
 
     if (confirmAreaBtn) {
         confirmAreaBtn.addEventListener('click', function () {
@@ -2952,11 +3188,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     Swal.fire({
                         icon: 'warning',
                         title: 'No area selected',
-                        text: 'Pick an area from the list first.',
-                        confirmButtonColor: '#7c3aed'
+                        text: 'Choose an assigned area from the dropdown first.',
+                        confirmButtonColor: '#0066ff'
                     });
                 } else {
-                    window.alert('Please select an area from the list first.');
+                    window.alert('Please choose an assigned area from the dropdown first.');
                 }
                 return;
             }
@@ -2981,7 +3217,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 showCancelButton: true,
                 confirmButtonText: 'Yes, confirm area',
                 cancelButtonText: 'Cancel',
-                confirmButtonColor: '#7c3aed'
+                confirmButtonColor: '#0066ff'
             }).then(function (result) {
                 if (result.isConfirmed) {
                     submitChoice();

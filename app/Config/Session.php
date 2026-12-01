@@ -82,9 +82,17 @@ class Session extends BaseConfig
      * Session Time to Update
      * --------------------------------------------------------------------------
      *
-     * How many seconds between CI regenerating the session ID.
+     * Kept at 0 (disabled) on purpose. CI regenerates the session ID on any
+     * non-AJAX request once this timer passes, while every page on this app
+     * fires background fetch() polls that echo the session cookie back in
+     * their own responses. When a poll overlaps a regeneration, the browser
+     * can be left holding the old, destroyed session ID and gets bounced to
+     * the login page for no apparent reason.
+     *
+     * The ID is still rotated once at login, in AuthController::loginPost(),
+     * which is enough to protect against session fixation.
      */
-    public int $timeToUpdate = 300;
+    public int $timeToUpdate = 0;
 
     /**
      * --------------------------------------------------------------------------

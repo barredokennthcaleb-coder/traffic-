@@ -115,8 +115,8 @@
                         <div class="text-muted small font-monospace mb-2">@<?= esc($user['username']) ?></div>
                         
                         <div class="d-flex flex-wrap justify-content-center gap-1.5 mt-2">
-                            <!-- Enforcer identity badge: violet, matching the enforcer badge on ticket cards. -->
-                            <span class="badge px-2.5 py-1 rounded-pill text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em; background: #f5f3ff; color: #6d28d9; border: 1px solid #c4b5fd;">
+                            <!-- Enforcer identity badge: electric blue, matching the enforcer badge on ticket cards. -->
+                            <span class="badge px-2.5 py-1 rounded-pill text-uppercase" style="font-size: 0.72rem; letter-spacing: 0.04em; background: #eff6ff; color: #0052cc; border: 1px solid #93c5fd;">
                                 Traffic Enforcer
                             </span>
                             <span class="badge <?= $dutyBadgeClass ?> px-2.5 py-1 rounded-pill" style="font-size: 0.72rem; letter-spacing: 0.04em;">
@@ -792,7 +792,7 @@
     /* Keyboard focus on the clickable KPI cards and a reduced-motion path
        for the infinite status/progress animations. */
     .kpi-card:focus-visible {
-        outline: 3px solid rgba(124, 58, 237, 0.55);
+        outline: 3px solid rgba(0, 102, 255, 0.55);
         outline-offset: 2px;
     }
     @media (prefers-reduced-motion: reduce) {

@@ -16,6 +16,7 @@ final class CitationReportGrouper
 
             if (! isset($groups[$key])) {
                 $groups[$key] = $record;
+                $groups[$key]['ticket_id'] = $ticketId !== '' ? tct_display_ticket_id($ticketId) : '';
                 $groups[$key]['violations'] = [];
                 $groups[$key]['status_counts'] = [];
                 $groups[$key]['receipt_numbers'] = [];
@@ -93,7 +94,7 @@ final class CitationReportGrouper
 
             if (! isset($groups[$key]['tickets'][$ticketKey])) {
                 $groups[$key]['tickets'][$ticketKey] = [
-                    'ticket_id'      => $ticketId,
+                    'ticket_id'      => $ticketId !== '' ? tct_display_ticket_id($ticketId) : '',
                     'receipt_number' => '',
                     'officer_name'   => '',
                     'violation_date' => (string) ($record['violation_date'] ?? ''),

@@ -276,7 +276,7 @@
                                 <tr>
                                     <td class="ps-4">
                                         <span class="badge bg-dark-subtle text-dark border border-dark-subtle px-2.5 py-1 font-monospace">
-                                            <?= esc($violation['ticket_id'] ?? 'N/A') ?>
+                                            <?= esc(tct_display_ticket_id($violation['ticket_id'] ?? null)) ?>
                                         </span>
                                     </td>
                                     <td>

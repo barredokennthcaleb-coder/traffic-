@@ -163,9 +163,9 @@
         letter-spacing: -0.01em;
     }
     .ticket-id-pill {
-        background: #f5f3ff;
-        border: 1px solid #ddd6fe;
-        color: #6d28d9;
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        color: #0052cc;
         padding: 0.25rem 0.65rem;
         border-radius: 8px;
         font-size: 0.82rem;
@@ -178,11 +178,11 @@
         user-select: none;
     }
     .ticket-id-pill:hover {
-        background: #ede9fe;
-        border-color: #c4b5fd;
-        color: #5b21b6;
+        background: #dbeafe;
+        border-color: #93c5fd;
+        color: #0047b3;
         transform: translateY(-1px);
-        box-shadow: 0 3px 8px rgba(124, 58, 237, 0.15);
+        box-shadow: 0 3px 8px rgba(0, 102, 255, 0.15);
     }
     .ticket-id-pill.copied {
         background: #dcfce7 !important;
@@ -205,7 +205,7 @@
     }
     .plate-pill i,
     .plate-pill .tricycle-icon {
-        color: #7c3aed !important;
+        color: #0066ff !important;
     }
     .violation-chip {
         font-size: 0.81rem;
@@ -288,7 +288,7 @@
     }
 
     #searchInput {
-        border-color: #e9d5ff;
+        border-color: #bfdbfe;
     }
 
     /* Mobile Responsive Card Transformation */

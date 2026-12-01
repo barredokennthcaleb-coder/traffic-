@@ -4,6 +4,17 @@
 
 <?= $this->section('content') ?>
 
+<?php
+// Keep links origin-relative so the app works on whatever host/port is
+// serving it (e.g. localhost:8080) rather than the configured baseURL host.
+$routePath = static function (string $route): string {
+    $path = parse_url(base_url($route), PHP_URL_PATH);
+
+    return is_string($path) && $path !== '' ? $path : '/' . ltrim($route, '/');
+};
+$usersPath = $routePath('users');
+?>
+
 <style>
     /* Smooth Entrance & Keyframes */
     @keyframes fadeSlideIn {
@@ -445,7 +456,7 @@
     <div class="form-wrapper">
         <!-- Top Navigation -->
         <div class="d-flex align-items-center justify-content-between mb-3 px-1">
-            <a href="<?= base_url('users') ?>" class="btn btn-sm btn-light border text-secondary px-3 py-1.5 btn-back-electric" style="border-radius: 8px;">
+            <a href="<?= esc($usersPath) ?>" class="btn btn-sm btn-light border text-secondary px-3 py-1.5 btn-back-electric" style="border-radius: 8px;">
                 <i class="bi bi-arrow-left me-1"></i> Back to Users
             </a>
             <span class="text-muted small fw-medium">New System Account</span>
@@ -481,7 +492,7 @@
                 </div>
             <?php endif; ?>
 
-            <form action="<?= base_url('users/store') ?>" method="POST" id="userForm" autocomplete="off">
+            <form action="<?= esc($usersPath . '/store') ?>" method="POST" id="userForm" autocomplete="off">
                 <?= csrf_field() ?>
 
                 <?php
@@ -600,6 +611,17 @@
                     </div>
                 </div>
 
+                <!-- Contact Number (optional) -->
+                <div class="mb-3">
+                    <label for="contact_number" class="form-label">Contact Number <span class="text-muted fw-normal small">(Optional)</span></label>
+                    <div class="field-group">
+                        <i class="bi bi-telephone field-icon"></i>
+                        <input type="tel" name="contact_number" id="contact_number" class="form-control"
+                               placeholder="e.g. 0917 123 4567" maxlength="20" inputmode="tel" autocomplete="off"
+                               value="<?= esc(old('contact_number', $defaults['contact_number'] ?? '')) ?>">
+                    </div>
+                </div>
+
                 <!-- Driver's License (optional) -->
                 <div class="mb-3">
                     <label for="license_number" class="form-label">Driver's License No. <span class="text-muted fw-normal small">(Optional)</span></label>
@@ -642,13 +664,14 @@
                     </div>
 
                     <div class="col-12 col-md-6">
-                        <label for="email" class="form-label">Email Address <span class="text-danger">*</span></label>
+                        <label for="email" class="form-label">Gmail Address <span class="text-danger">*</span></label>
                         <div class="field-group">
                             <i class="bi bi-envelope field-icon"></i>
                             <input type="email" name="email" id="email" class="form-control" 
-                                   required autocomplete="off"
+                                   required autocomplete="off" placeholder="name@gmail.com"
                                    value="<?= esc(old('email')) ?>">
                         </div>
+                        <div class="form-text">Only @gmail.com addresses can access the system.</div>
                     </div>
                 </div>
 
@@ -739,7 +762,7 @@
                 <!-- Footer Actions -->
                 <div class="d-flex align-items-center justify-content-between pt-3 border-top mt-4 footer-action-bar">
                     <div class="footer-left-buttons d-flex align-items-center gap-2">
-                        <a href="<?= base_url('users') ?>" class="btn-action-cancel">
+                        <a href="<?= esc($usersPath) ?>" class="btn-action-cancel">
                             <i class="bi bi-x-circle"></i> Cancel
                         </a>
                         <button type="button" class="btn-action-clear" id="clearFormBtn" title="Clear all input blanks">

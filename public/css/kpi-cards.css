@@ -1,0 +1,587 @@
+/* ============================================================================
+   Admin dashboard — KPI deck
+   ----------------------------------------------------------------------------
+   The four headline cards only. Loaded after dashboard-reference.css and
+   deliberately independent of the legacy .premium-kpi / .dashboard-kpi rules.
+
+   Visual spec: 18px corners, 20/22 padding, 44px glass medallion, 34px figure,
+   8px meter. Three additions make it usable rather than just decorative:
+
+   1. A top scrim. White text on the light end of a 135deg gradient fails
+      contrast. The scrim darkens the text zone only; the hue stays.
+   2. Container queries. The figure scales against the card, not the viewport,
+      so a peso total never collides with the edge of a narrow card.
+   3. Motion. The icon medallion rides one slow 12s gravity float while the
+      card shine stays pointer-only: it appears on hover/drag and follows the
+      mouse with an eased delay. The float animates translate, so the hover
+      scale on transform still composes; both stop under reduced motion.
+   ========================================================================== */
+
+/* Registered so the pointer shine's coordinates can be transitioned rather
+   than jumping from one rAF frame to the next. Inherits onto the shine layer. */
+@property --kpi-pointer-x {
+    syntax: '<length-percentage>';
+    inherits: true;
+    initial-value: 50%;
+}
+
+@property --kpi-pointer-y {
+    syntax: '<length-percentage>';
+    inherits: true;
+    initial-value: 50%;
+}
+
+.admin-dashboard .kpi-deck {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    /* 12px of top air: the hover lift is 6px and the focus ring is 6px.
+       The analytics wrapper clips overflow, so without this the top edge
+       of a lifted or focused card would be shaved off. */
+    padding: 12px clamp(8px, 1.5vw, 12px) 0;
+    margin-bottom: 1.5rem;
+}
+
+@media (min-width: 1200px) {
+    .admin-dashboard .kpi-deck {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    .admin-dashboard .kpi-deck {
+        gap: 10px;
+    }
+}
+
+@media (max-width: 479.98px) {
+    .admin-dashboard .kpi-deck {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.admin-dashboard .kpi-card {
+    --kpi-ease: var(--dash-ease, cubic-bezier(.22, .61, .36, 1));
+    --kpi-scrim: rgba(0, 0, 0, .30);
+    --kpi-pointer-x: 50%;
+    --kpi-pointer-y: 50%;
+
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 18px;
+    color: #fff;
+    text-decoration: none;
+    background:
+        radial-gradient(120% 120% at 100% 0%, rgba(255, 255, 255, .25), transparent 55%),
+        linear-gradient(180deg, var(--kpi-scrim) 0%, rgba(0, 0, 0, .10) 48%, transparent 72%),
+        radial-gradient(100% 90% at 0% 100%, rgba(0, 0, 0, .19), transparent 60%),
+        linear-gradient(135deg, var(--kpi-from, #5b4ee6), var(--kpi-to, #4335c4));
+    box-shadow:
+        0 10px 24px -12px rgba(var(--kpi-shadow, 91, 78, 230), .55),
+        inset 0 1px 0 rgba(255, 255, 255, .30);
+    container-name: kpi-card;
+    container-type: inline-size;
+    transition: transform 240ms var(--kpi-ease), box-shadow 240ms var(--kpi-ease);
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Palette matched to the dashboard reference image. These are static custom
+   properties only — no extra layers, filters or JS are added per card, so the
+   colour costs one paint and never delays the numbers or hover states. The
+   amber card keeps its stronger scrim so the 11.5px label stays over 4.5:1. */
+.admin-dashboard .kpi-card--indigo {
+    --kpi-from: #5b4ee6;
+    --kpi-to: #4335c4;
+    --kpi-shadow: 91, 78, 230;
+}
+
+.admin-dashboard .kpi-card--emerald {
+    --kpi-from: #0fa572;
+    --kpi-to: #0a7d5b;
+    --kpi-shadow: 15, 165, 114;
+}
+
+.admin-dashboard .kpi-card--cyan {
+    --kpi-from: #0a9bb8;
+    --kpi-to: #0a7b9c;
+    --kpi-shadow: 10, 155, 184;
+}
+
+.admin-dashboard .kpi-card--amber {
+    --kpi-from: #e28a0b;
+    --kpi-to: #cf6f08;
+    --kpi-shadow: 226, 138, 11;
+    --kpi-scrim: rgba(0, 0, 0, .38);
+}
+
+/* Content sits above the sheen; the sheen itself is z-index 1. */
+.admin-dashboard .kpi-card__body {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 190px;
+    padding: 20px 22px;
+}
+
+.admin-dashboard .kpi-card__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.admin-dashboard .kpi-card__label {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    color: rgba(255, 255, 255, .90);
+    font-size: 11.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: .09em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+    overflow-wrap: break-word;
+}
+
+.admin-dashboard .kpi-card__icon {
+    --kpi-gravity-y: -8px;
+    flex: 0 0 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid rgba(255, 255, 255, .27);
+    border-radius: 50%;
+    /* Flat translucent fill instead of a backdrop blur: the medallion keeps
+       its glass look without asking the compositor to blur four live layers. */
+    background: rgba(255, 255, 255, .22);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, .28),
+        0 4px 10px rgba(0, 0, 0, .12);
+    color: #fff;
+    font-size: 19px;
+    line-height: 1;
+    transition: transform 240ms var(--kpi-ease);
+}
+
+/* All four KPI glyphs are emoji, so they share one optical size and one emoji
+   font stack. Emoji fonts carry their own padding; 1.1em keeps them at the
+   visual weight of the vector glyphs they replaced. The emoji itself does not
+   animate: it rides inside the floating medallion. */
+.admin-dashboard .kpi-card__emoji {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+    font-size: 1.1em;
+    line-height: 1;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .28));
+}
+
+/* The warning sign is yellow on an amber card, so it gets a deeper shadow and
+   a hairline light rim to hold its edge. */
+.admin-dashboard .kpi-card__emoji--warning {
+    filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .5)) drop-shadow(0 0 1px rgba(255, 255, 255, .4));
+}
+
+/* One synchronized 12s gravity cycle for all four medallions, matching the
+   dashboard's earlier float. Animating translate instead of transform leaves
+   the hover scale free to compose with the lift. */
+@media (prefers-reduced-motion: no-preference) {
+    .admin-dashboard .kpi-card__icon {
+        animation: kpi-card-icon-gravity 12s ease-in-out infinite;
+    }
+}
+
+@keyframes kpi-card-icon-gravity {
+    0% {
+        translate: 0 0;
+        animation-timing-function: cubic-bezier(.2, .7, .4, 1);
+    }
+    12% {
+        translate: 0 var(--kpi-gravity-y, -8px);
+        animation-timing-function: cubic-bezier(.6, 0, .8, .4);
+    }
+    26% {
+        translate: 0 0;
+        animation-timing-function: cubic-bezier(.2, .7, .4, 1);
+    }
+    40% {
+        translate: 0 calc(var(--kpi-gravity-y, -8px) * .55);
+        animation-timing-function: cubic-bezier(.6, 0, .8, .4);
+    }
+    54% {
+        translate: 0 0;
+        animation-timing-function: cubic-bezier(.2, .7, .4, 1);
+    }
+    66% {
+        translate: 0 calc(var(--kpi-gravity-y, -8px) * .22);
+        animation-timing-function: cubic-bezier(.6, 0, .8, .4);
+    }
+    78%, 100% {
+        translate: 0 0;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .admin-dashboard .kpi-card__icon {
+        --kpi-gravity-y: -5px;
+    }
+}
+
+/* The figure owns the full content width: the icon is above it, not beside
+   it. That is what lets a long peso total stay large on a narrow card. */
+.admin-dashboard .kpi-card__value {
+    margin: 0;
+    max-width: 100%;
+    overflow: hidden;
+    color: #fff;
+    font-size: 28px; /* fallback for browsers without container units */
+    font-size: clamp(22px, 10.5cqi, 34px);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -.02em;
+    text-overflow: ellipsis;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, .20);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-dashboard .kpi-card__value--text {
+    display: -webkit-box;
+    max-height: 2.24em;
+    overflow: hidden;
+    font-size: 22px; /* fallback */
+    font-size: clamp(20px, 9cqi, 24px);
+    line-height: 1.12;
+    letter-spacing: -.015em;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.admin-dashboard .kpi-card__bottom {
+    margin-top: auto;
+    padding-top: 16px;
+}
+
+.admin-dashboard .kpi-card__footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(255, 255, 255, .24);
+}
+
+.admin-dashboard .kpi-card__footer-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    color: rgba(255, 255, 255, .92);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-dashboard .kpi-card__footer-text b {
+    color: #fff;
+    font-weight: 700;
+}
+
+.admin-dashboard .kpi-card__arrow {
+    flex: 0 0 22px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: 1.5px solid rgba(255, 255, 255, .55);
+    border-radius: 50%;
+    color: #fff;
+    font-size: 10px;
+    line-height: 1;
+    transition:
+        transform 240ms var(--kpi-ease),
+        border-color 240ms var(--kpi-ease),
+        background-color 240ms var(--kpi-ease);
+}
+
+.admin-dashboard .kpi-card__dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 6px;
+    border-radius: 50%;
+    background: #fbbf24;
+    box-shadow: 0 0 0 3px rgba(251, 191, 36, .18);
+    vertical-align: middle;
+}
+
+/* ── Collection meter ───────────────────────────────────────────────────── */
+.admin-dashboard .kpi-card__meter {
+    margin-bottom: 12px;
+}
+
+.admin-dashboard .kpi-card__meter-label {
+    margin-bottom: 8px;
+    color: rgba(255, 255, 255, .90);
+    font-size: 11.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+    overflow-wrap: break-word;
+    font-variant-numeric: tabular-nums;
+}
+
+.admin-dashboard .kpi-progress {
+    position: relative;
+    height: 8px;
+    overflow: hidden;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .20);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
+}
+
+.admin-dashboard .kpi-progress__fill {
+    position: relative;
+    height: 100%;
+    width: var(--kpi-progress, 0%);
+    overflow: hidden;
+    border-radius: inherit;
+    background: #fff;
+    transform-origin: left center;
+}
+
+.admin-dashboard .kpi-progress__fill::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: linear-gradient(100deg, transparent 20%, rgba(10, 155, 184, .55) 50%, transparent 80%);
+    transform: translateX(-120%);
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .admin-dashboard .kpi-progress__fill {
+        animation: kpi-meter-fill 900ms var(--kpi-ease) 120ms both;
+    }
+}
+
+@keyframes kpi-meter-fill {
+    from { transform: scaleX(0); }
+    to   { transform: scaleX(1); }
+}
+
+/* ── Pointer shine ──────────────────────────────────────────────────────── */
+/* A separate layer so the pointer highlight never repaints the card content.
+   JS writes the cursor position onto the card; the registered custom
+   properties ease the highlight toward it instead of snapping from one frame
+   to the next. */
+.admin-dashboard .kpi-card__pointer-shine {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    border-radius: inherit;
+    opacity: 0;
+    background: radial-gradient(220px circle at var(--kpi-pointer-x) var(--kpi-pointer-y),
+        rgba(255, 255, 255, .26),
+        rgba(255, 255, 255, .10) 42%,
+        transparent 72%);
+    pointer-events: none;
+    transition:
+        opacity 320ms var(--kpi-ease),
+        --kpi-pointer-x 260ms cubic-bezier(.22, .61, .36, 1),
+        --kpi-pointer-y 260ms cubic-bezier(.22, .61, .36, 1);
+}
+
+/* ── Hover: lift, tinted shadow, icon scale, one meter glint ────────────── */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    .admin-dashboard .kpi-card:hover {
+        transform: translateY(-6px);
+        box-shadow:
+            0 20px 34px -12px rgba(var(--kpi-shadow, 91, 78, 230), .55),
+            inset 0 1px 0 rgba(255, 255, 255, .30);
+    }
+
+    .admin-dashboard .kpi-card:hover .kpi-card__pointer-shine {
+        opacity: .92;
+    }
+
+    .admin-dashboard .kpi-card:active .kpi-card__pointer-shine {
+        opacity: 1;
+    }
+
+    .admin-dashboard .kpi-card:hover .kpi-card__icon {
+        transform: scale(1.06);
+    }
+
+    .admin-dashboard .kpi-card:hover .kpi-card__arrow {
+        transform: translateX(2px);
+        border-color: rgba(255, 255, 255, .90);
+        background: rgba(255, 255, 255, .12);
+    }
+
+    .admin-dashboard .kpi-card:hover .kpi-progress__fill::after {
+        animation: kpi-progress-shimmer 900ms var(--kpi-ease) 100ms 1 both;
+    }
+}
+
+@keyframes kpi-progress-shimmer {
+    from { transform: translateX(-120%); }
+    to   { transform: translateX(120%); }
+}
+
+.admin-dashboard .kpi-card:active {
+    transform: translateY(-2px) scale(.995);
+}
+
+/* ── Focus ──────────────────────────────────────────────────────────────── */
+.admin-dashboard .kpi-card:focus {
+    outline: none;
+}
+
+.admin-dashboard .kpi-card:focus-visible {
+    box-shadow:
+        0 0 0 3px var(--dash-surface, #fff),
+        0 0 0 6px #2563eb;
+}
+
+:root[data-bs-theme="dark"] .admin-dashboard .kpi-card:focus-visible {
+    box-shadow:
+        0 0 0 3px var(--dash-surface, #0f172a),
+        0 0 0 6px #93c5fd;
+}
+
+/* ── Responsive internals ──────────────────────────────────────────────────
+   The deck breakpoints decide the column count; these queries decide how
+   much air the card gets. They are intentionally keyed to the card width,
+   so the 4-up strip at 1200px gets the same readable scale as a 2-up card
+   on a tablet. */
+@container kpi-card (max-width: 280px) {
+    .kpi-card .kpi-card__body {
+        min-height: 180px;
+    }
+}
+
+@container kpi-card (max-width: 240px) {
+    .kpi-card .kpi-card__body {
+        min-height: 170px;
+        padding: 16px 17px;
+    }
+
+    .kpi-card .kpi-card__icon {
+        flex-basis: 40px;
+        width: 40px;
+        height: 40px;
+        font-size: 17px;
+    }
+
+    .kpi-card .kpi-card__label {
+        font-size: 10.5px;
+        letter-spacing: .075em;
+    }
+
+    .kpi-card .kpi-card__footer-text,
+    .kpi-card .kpi-card__meter-label {
+        font-size: 10.5px;
+    }
+}
+
+@container kpi-card (max-width: 205px) {
+    .kpi-card .kpi-card__body {
+        min-height: 160px;
+        padding: 14px 15px;
+    }
+
+    .kpi-card .kpi-card__icon {
+        flex-basis: 36px;
+        width: 36px;
+        height: 36px;
+        font-size: 16px;
+    }
+
+    .kpi-card .kpi-card__label {
+        font-size: 10px;
+        letter-spacing: .06em;
+    }
+
+    .kpi-card .kpi-card__footer-text,
+    .kpi-card .kpi-card__meter-label {
+        font-size: 10px;
+    }
+
+    .kpi-card .kpi-card__arrow {
+        flex-basis: 20px;
+        width: 20px;
+        height: 20px;
+        font-size: 9px;
+    }
+}
+
+/* ── Reduced motion / print ─────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+    .admin-dashboard .kpi-card,
+    .admin-dashboard .kpi-card__icon,
+    .admin-dashboard .kpi-card__arrow,
+    .admin-dashboard .kpi-progress__fill {
+        animation: none !important;
+        transition: none !important;
+    }
+
+    .admin-dashboard .kpi-card__icon {
+        translate: none !important;
+    }
+
+    .admin-dashboard .kpi-card__pointer-shine,
+    .admin-dashboard .kpi-progress__fill::after {
+        display: none !important;
+    }
+
+    .admin-dashboard .kpi-card:hover,
+    .admin-dashboard .kpi-card:active {
+        transform: none !important;
+    }
+}
+
+@media print {
+    .admin-dashboard .kpi-deck {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+
+    .admin-dashboard .kpi-card {
+        break-inside: avoid;
+        box-shadow: none;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .admin-dashboard .kpi-card__pointer-shine {
+        display: none !important;
+    }
+
+    .admin-dashboard .kpi-card__icon {
+        animation: none !important;
+        translate: none !important;
+    }
+
+    .admin-dashboard .kpi-progress__fill {
+        animation: none !important;
+        transform: none !important;
+    }
+}

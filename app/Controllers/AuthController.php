@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\RememberMe;
 use App\Models\UserModel;
 
 class AuthController extends BaseController
@@ -19,7 +20,7 @@ class AuthController extends BaseController
         $session = session();
         $model = new UserModel();
 
-        $email = trim($this->request->getVar('email'));
+        $email = strtolower(trim((string) $this->request->getVar('email')));
         $password = $this->request->getVar('password');
 
         if (empty($email) || empty($password)) {
@@ -69,10 +70,41 @@ class AuthController extends BaseController
             ]);
         }
 
-        // The credentials checked out: clear the attempt counter and start a
-        // fresh session ID, so a cookie planted before sign-in (session
-        // fixation) cannot carry over into the authenticated session.
+        // The password was correct. The system only allows Gmail accounts;
+        // this is a safety net in case an older non-Gmail account still
+        // exists in the database. Checking after password_verify() keeps the
+        // public form from revealing which addresses are registered.
         $throttler->remove($throttleKey);
+
+        $accountEmail = strtolower(trim((string) ($user['email'] ?? '')));
+        if (! str_ends_with($accountEmail, '@gmail.com')) {
+            $session->setFlashdata(
+                'error',
+                'Only Gmail accounts can access this system. Please contact the administrator.'
+            );
+
+            return redirect()->back()->withInput();
+        }
+
+        $status = strtolower(trim((string) ($user['status'] ?? 'active')));
+        if ($status === '') {
+            $status = 'active';
+        }
+
+        if ($status !== 'active') {
+            $session->setFlashdata('error', 'Your account is not active. Please contact the administrator.');
+
+            log_message('info', 'Sign-in blocked for user {id}: account status is {status}.', [
+                'id'     => $user['id'],
+                'status' => $status,
+            ]);
+
+            return redirect()->back()->withInput();
+        }
+
+        // The credentials checked out: start a fresh session ID, so a cookie
+        // planted before sign-in (session fixation) cannot carry over into
+        // the authenticated session.
         $session->regenerate();
 
         if ($user['role'] === 'enforcer') {
@@ -82,29 +114,15 @@ class AuthController extends BaseController
             ]);
         }
 
-        // The driver pages match tickets through the violator registry, which
-        // keys off the license number and the first+last name.
-        $nameParts = array_filter([
-            (string) ($user['firstname'] ?? ''),
-            (string) ($user['middle_initial'] ?? ''),
-            (string) ($user['lastname'] ?? ''),
-        ], static fn ($part) => trim($part) !== '');
-        $fullName = trim(preg_replace('/\s+/', ' ', implode(' ', $nameParts)));
+        // Populate the session through the same helper used when a lost
+        // session has to be rebuilt from the remember token.
+        RememberMe::hydrateSession($user);
 
-        $sessionData = [
-            'id'              => $user['id'],
-            'username'        => $user['username'],
-            'email'           => $user['email'],
-            'role'            => $user['role'],
-            'profile_image'   => $user['profile_image'] ?? null,
-            'firstname'       => (string) ($user['firstname'] ?? ''),
-            'middle_initial'  => (string) ($user['middle_initial'] ?? ''),
-            'lastname'        => (string) ($user['lastname'] ?? ''),
-            'full_name'       => $fullName,
-            'license_number'  => (string) ($user['license_number'] ?? ''),
-            'isLoggedIn'      => true,
-        ];
-        $session->set($sessionData);
+        // Keep the sign-in durable. A background refresh can blank the PHP
+        // session file while the browser keeps its cookie; the token lets the
+        // RestoreSession filter silently rebuild it. Only logout revokes it.
+        RememberMe::issue((int) $user['id'], (bool) $this->request->getPost('remember'));
+
         $session->setFlashdata('success', 'Welcome back!');
 
         // One-time "welcome" flag for the admin dashboard's KPI count-up.
@@ -120,62 +138,6 @@ class AuthController extends BaseController
         return $this->redirectByRole((string) $user['role']);
     }
 
-    public function register()
-    {
-        if (session()->get('isLoggedIn')) {
-            return redirect()->to(base_url('dashboard'));
-        }
-        return view('auth/register');
-    }
-
-    public function registerPost()
-    {
-        $session = session();
-        $model = new UserModel();
-
-        $rules = [
-            'username' => 'required|alpha_numeric_space|min_length[3]|is_unique[users.username]',
-            'email'    => 'required|valid_email|is_unique[users.email]',
-            'firstname'=> 'required|min_length[2]|max_length[100]',
-            'lastname' => 'required|min_length[2]|max_length[100]',
-            'middle_initial' => 'permit_empty|max_length[10]',
-            'age'      => 'required|integer|greater_than_equal_to[1]|less_than_equal_to[120]',
-            'birthdate'=> 'required|valid_date',
-            'address'  => 'required|max_length[255]',
-            'license_number' => 'permit_empty|max_length[50]',
-            'password' => 'required|min_length[8]',
-            'confirm_password' => 'required|matches[password]',
-        ];
-
-        if (!$this->validate($rules)) {
-            $session->setFlashdata('errors', $this->validator->getErrors());
-            return redirect()->back()->withInput();
-        }
-
-        $data = [
-            'username'  => trim((string) $this->request->getVar('username')),
-            'email'     => trim((string) $this->request->getVar('email')),
-            'firstname' => trim((string) $this->request->getVar('firstname')),
-            'lastname'  => trim((string) $this->request->getVar('lastname')),
-            'middle_initial' => trim((string) $this->request->getVar('middle_initial')),
-            'age'       => (int) $this->request->getVar('age'),
-            'birthdate' => $this->request->getVar('birthdate'),
-            'address'   => trim((string) $this->request->getVar('address')),
-            'license_number' => trim((string) $this->request->getVar('license_number')),
-            'password'  => (string) $this->request->getVar('password'),
-            'role'      => 'driver',
-            'status'    => 'active'
-        ];
-
-        if ($model->save($data)) {
-            $session->setFlashdata('success', 'Account created successfully! Please log in with your credentials.');
-            return redirect()->to(base_url('login'));
-        } else {
-            $session->setFlashdata('errors', $model->errors());
-            return redirect()->back()->withInput();
-        }
-    }
-
     public function logout()
     {
         $userId = session()->get('id');
@@ -187,6 +149,9 @@ class AuthController extends BaseController
                 'break_started_at' => null,
             ]);
         }
+
+        // Explicit sign-out is the only thing that ends a durable session.
+        RememberMe::revoke($userId ? (int) $userId : null);
 
         session()->destroy();
         return redirect()->to(base_url('login'))->with('success', 'You have been logged out successfully.');
@@ -298,6 +263,9 @@ class AuthController extends BaseController
         if (! $model->update($user['id'], $update)) {
             return redirect()->back()->with('error', 'The password could not be saved. Please try again.');
         }
+
+        // A password change must invalidate every durable sign-in.
+        RememberMe::revoke((int) $user['id']);
 
         $throttler->remove($throttleKey);
         log_message('info', 'Account recovery: password reset for user {id} from IP {ip}.', [

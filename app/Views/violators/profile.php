@@ -53,6 +53,7 @@
     $sanctionCount   = (int) ($summary['attempt_count'] ?? 0);
     $ticketCount     = count($tickets);
     $infractionCount = (int) ($summary['infraction_count'] ?? 0);
+    $onlyCancelled   = $ticketCount === 0 && (int) ($summary['cancelled_ticket_count'] ?? 0) > 0;
 
     // Newest citation (tickets are sorted newest first) feeds the "last
     // apprehension" line with a real date and place.
@@ -129,8 +130,6 @@
                     <h2 class="vp-hero-name mb-0"><?= esc($fullName) ?></h2>
                     <?php if ($plate !== '' && ! $isPlaceholder($plate)): ?>
                         <span class="vp-hero-plate"><?= tricycle_icon('me-1') ?><?= esc(strtoupper($plate)) ?></span>
-                    <?php else: ?>
-                        <span class="vp-hero-plate"><i class="bi bi-person-vcard me-1"></i>Record #<?= (int) ($violator['id'] ?? 0) ?></span>
                     <?php endif; ?>
                     <span class="vp-hero-outcome vp-hero-outcome--<?= esc($outcomeTone) ?>">
                         <?php if ($outcomeTone === 'paid'): ?><i class="bi bi-check-circle-fill me-1"></i>
@@ -141,8 +140,10 @@
                 </div>
                 <div class="vp-hero-meta">
                         <?php // The badge counts offenses (one per apprehension); the shared helper only supplies the ordinal. ?>
+                                <?php if ($sanctionCount > 0): ?>
                                 <?php $offenseLabel = str_replace('Sanction', 'Offense', sanction_label($sanctionCount)); ?>
                                 <span class="badge sanction-level <?= $sanctionCount >= 3 ? 'sanction-level--third' : ($sanctionCount === 2 ? 'sanction-level--second' : 'sanction-level--first') ?> rounded-pill px-3 py-1 fw-bold" style="font-size: 0.78rem;" title="One offense per apprehension on record"><?php if ($sanctionCount >= 3): ?><span class="sanction-badge-icon" aria-hidden="true">!</span><?php endif; ?><i class="bi bi-patch-check me-1"></i><?= esc($offenseLabel) ?></span>
+                                <?php endif; ?>
                     <?php if ($sanctionCount >= 2): ?>
                         <?php
                             // Second offense is the last warning; reaching the
@@ -214,10 +215,10 @@
                 <div class="vp-section-head">
                     <div>
                         <div class="vp-section-title"><i class="bi bi-clock-history me-2"></i>Ticket History</div>
-                        <div class="vp-section-sub">Every issued ticket is preserved as an individual record.</div>
+                        <div class="vp-section-sub">Only live citations are listed; cancelled tickets stay out of the record.</div>
                     </div>
                     <?php $infractions = (int) ($summary['infraction_count'] ?? 0); ?>
-                    <span class="vp-count-badge" title="Tickets issued, and the offenses listed on them">
+                    <span class="vp-count-badge" title="Live tickets and the offenses listed on them">
                         <?= number_format(count($tickets)) ?> ticket<?= count($tickets) === 1 ? '' : 's' ?>
                         &middot; <?= number_format($infractions) ?> infraction<?= $infractions === 1 ? '' : 's' ?>
                     </span>
@@ -245,10 +246,14 @@
                 <?php if (empty($tickets)): ?>
                     <div class="vp-empty">
                         <div class="vp-empty-icon"><i class="bi bi-inbox"></i></div>
-                        <div class="vp-empty-title">No tickets recorded</div>
-                        <div class="vp-empty-sub">This violator has no linked citation yet.</div>
+                        <div class="vp-empty-title"><?= $onlyCancelled ? 'No active citations' : 'No tickets recorded' ?></div>
+                        <div class="vp-empty-sub">
+                            <?= $onlyCancelled
+                                ? 'Every citation on this record was cancelled and is kept only in the audit trail.'
+                                : 'This violator has no linked citation yet.' ?>
+                        </div>
                         <a href="<?= esc($recordUrl) ?>" class="btn btn-dark btn-sm mt-3">
-                            <i class="bi bi-plus-circle me-1"></i>Record first violation
+                            <i class="bi bi-plus-circle me-1"></i><?= $onlyCancelled ? 'Record a new violation' : 'Record first violation' ?>
                         </a>
                     </div>
                 <?php else: ?>
@@ -259,9 +264,10 @@
                                 $ticketClass  = $ticketStatus === 'Paid' ? 'paid' : ($ticketStatus === 'Cancelled' ? 'cancelled' : 'pending');
                                 // The ticket page carries where it was opened from, the
                                 // same way this profile does, so the sidebar keeps the
-                                // Violators section lit instead of jumping to Payment.
-                                $viewUrl      = $ticketViewBase . (int) $ticket['id'] . '?from=violators';
-                                $printUrl     = $ticketViewBase . (int) $ticket['id'] . '?print=1&from=violators';
+                                // originating section lit (Violators or Payment).
+                                $ticketFrom   = $ticketFrom ?? 'violators';
+                                $viewUrl      = $ticketViewBase . (int) $ticket['id'] . '?from=' . rawurlencode($ticketFrom);
+                                $printUrl     = $ticketViewBase . (int) $ticket['id'] . '?print=1&from=' . rawurlencode($ticketFrom);
                             ?>
                             <div class="vp-ticket vp-ticket--<?= esc($ticketClass) ?>">
                                 <div class="vp-ticket-head">
@@ -300,7 +306,7 @@
                                             <span class="vp-ticket-receipt-value"><?= esc($ticket['receipt_number']) ?></span>
                                         </span>
                                     <?php endif; ?>
-                                    <?php if (! empty($ticket['paid_date'])): ?>
+                                    <?php if (($ticket['status'] ?? '') === 'Paid' && ! empty($ticket['paid_date'])): ?>
                                         <span><i class="bi bi-check2 me-1"></i>Paid <?= date('M d, Y', strtotime((string) $ticket['paid_date'])) ?></span>
                                     <?php endif; ?>
                                 </div>
@@ -395,7 +401,7 @@
                 <div class="vp-section-head">
                     <div>
                         <div class="vp-section-title"><?= tricycle_icon('me-2') ?>Associated Vehicles</div>
-                        <div class="vp-section-sub">Plates seen across this violator's tickets.</div>
+                        <div class="vp-section-sub">Plates seen across this violator's live tickets.</div>
                     </div>
                 </div>
                 <?php if (empty($vehicles)): ?>
@@ -475,10 +481,6 @@
                         <?php else: ?>
                             <span class="vp-detail-missing"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>Not provided</span>
                         <?php endif; ?>
-                    </div>
-                    <div class="vp-detail-row">
-                        <span class="vp-detail-label">Record ID</span>
-                        <span class="vp-detail-value font-monospace">#<?= (int) ($violator['id'] ?? 0) ?></span>
                     </div>
                 </div>
             </div>
@@ -770,8 +772,8 @@
 .vp-hero-hint { display:block; text-align:left; margin-top:.35rem; color:rgba(255,255,255,.55); font-size:.72rem; }
 
 .vp-hero-orb { position:absolute; border-radius:50%; pointer-events:none; z-index:1; filter:blur(55px); opacity:.38; }
-.vp-hero-orb-1 { width:240px; height:240px; background:#818cf8; top:-70px; right:8%; animation:vpOrbFloat 14s ease-in-out infinite alternate; }
-.vp-hero-orb-2 { width:160px; height:160px; background:#c084fc; bottom:-55px; right:28%; animation:vpOrbFloat 18s ease-in-out infinite alternate-reverse; }
+.vp-hero-orb-1 { width:240px; height:240px; background:#60a5fa; top:-70px; right:8%; animation:vpOrbFloat 14s ease-in-out infinite alternate; }
+.vp-hero-orb-2 { width:160px; height:160px; background:#93c5fd; bottom:-55px; right:28%; animation:vpOrbFloat 18s ease-in-out infinite alternate-reverse; }
 .vp-hero-orb-3 { width:120px; height:120px; background:#38bdf8; top:20%; right:4%; animation:vpOrbFloat 11s ease-in-out infinite alternate; }
 @keyframes vpOrbFloat { from { transform:translate(0,0); } to { transform:translate(18px,14px); } }
 
@@ -817,9 +819,9 @@
 .vp-ticket-meta { display:flex; flex-wrap:wrap; gap:.3rem .9rem; margin-top:.48rem; font-size:.8rem; color:#475569; }
 .vp-ticket-meta i { color:#64748b; }
 /* The apprehending enforcer is part of the citation's identity, so it reads
-   as a labelled violet badge instead of blending into the metadata line. */
-.vp-ticket-enforcer { display:inline-flex; align-items:center; gap:.35rem; background:#f5f3ff; border:1px solid #c4b5fd; color:#6d28d9; border-radius:999px; padding:.2rem .62rem; font-weight:700; }
-.vp-ticket-meta .vp-ticket-enforcer i { color:#7c3aed; }
+   as a labelled electric-blue badge instead of blending into the metadata line. */
+.vp-ticket-enforcer { display:inline-flex; align-items:center; gap:.35rem; background:#eff6ff; border:1px solid #93c5fd; color:#0052cc; border-radius:999px; padding:.2rem .62rem; font-weight:700; }
+.vp-ticket-meta .vp-ticket-enforcer i { color:#0066ff; }
 .vp-ticket-enforcer-label { font-size:.68rem; font-weight:900; text-transform:uppercase; letter-spacing:.05em; opacity:.8; }
 /* The Official Receipt (OR) number uses the same blue/violet pill as the
    officer violator-profile page so it reads consistently everywhere. */
@@ -992,12 +994,12 @@
     color: #94a3b8;
 }
 :root[data-bs-theme="dark"] .vp-ticket-enforcer {
-    background: #2e1065;
-    border-color: #5b21b6;
-    color: #c4b5fd;
+    background: #172554;
+    border-color: #0047b3;
+    color: #93c5fd;
 }
 :root[data-bs-theme="dark"] .vp-ticket-meta .vp-ticket-enforcer i {
-    color: #a78bfa;
+    color: #60a5fa;
 }
 :root[data-bs-theme="dark"] .vp-ticket-receipt {
     background: rgba(139, 92, 246, .15);
@@ -1230,7 +1232,8 @@ window.copyTicket = function (ticketId, el) {
                 fetch(form.action, {
                     method: 'POST',
                     body: new FormData(form),
-                    credentials: 'same-origin'
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
                 })
                     .then(function (response) {
                         if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -1238,11 +1241,15 @@ window.copyTicket = function (ticketId, el) {
                         // Removing the violator's only ticket prunes the
                         // violator too, so this record would no longer exist.
                         if (isLast) {
-                            window.location.assign('<?= base_url('violators') ?>');
+                            var registry = '<?= base_url('violators') ?>';
+                            if (window.AppNavigation) window.AppNavigation.navigate(registry);
+                            else window.location.assign(registry);
                             return;
                         }
 
-                        window.location.reload();
+                        // Refresh in place: the shell stays mounted, so the
+                        // logo and layout cannot pop in after the delete.
+                        if (window.AppNavigation) window.AppNavigation.refresh('ticket-deleted');
                     })
                     .catch(function () {
                         if (button) {

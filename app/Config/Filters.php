@@ -38,6 +38,7 @@ class Filters extends BaseFilters
         'admin'         => \App\Filters\AdminAuth::class,
         'officer'       => \App\Filters\OfficerAuth::class,
         'compress'      => \App\Filters\CompressResponse::class,
+        'remember'      => \App\Filters\RestoreSession::class,
     ];
 
     /**
@@ -81,6 +82,9 @@ class Filters extends BaseFilters
     public array $globals = [
         'before' => [
             // 'honeypot',
+            // Restore a lost session before the auth filters decide to
+            // redirect to /login.
+            'remember',
             'csrf',
             // 'invalidchars',
         ],

@@ -24,6 +24,25 @@ final class TrafficWorkflowHelpersTest extends CIUnitTestCase
         $this->assertNull(normalize_tct_number('', 2026));
     }
 
+    public function testCancelledHistoryIdsKeepTheirBaseTctNumberForDisplay(): void
+    {
+        $this->assertTrue(tct_is_voided_ticket('2026-0000035-V123'));
+        $this->assertFalse(tct_is_voided_ticket('2026-0000035'));
+        $this->assertSame('2026-0000035', tct_base_ticket_id('2026-0000035-V123'));
+        $this->assertSame('2026-0000035', tct_display_ticket_id('2026-0000035-V123'));
+        $this->assertSame('2026-0000035-V123', tct_void_ticket_id('2026-0000035', 123));
+        $this->assertSame('LEGACY-1', tct_display_ticket_id('LEGACY-1'));
+    }
+
+    public function testParsesCancelledHistoryIdsAsTheirPrintedNumber(): void
+    {
+        $parsed = parse_tct_number('2026-0000035-V123');
+
+        $this->assertSame('2026-', $parsed['prefix']);
+        $this->assertSame('0000035', $parsed['serial']);
+        $this->assertSame('2026-0000035', $parsed['full']);
+    }
+
     public function testUsesCorrectSanctionOrdinalForTeenCounts(): void
     {
         $this->assertSame('11th Sanction', sanction_label(11));

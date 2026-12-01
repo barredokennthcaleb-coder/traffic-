@@ -1,6 +1,6 @@
 <?= $this->extend('layouts/admin') ?>
 
-<?= $this->section('title') ?>Violator Details - <?= esc($violation['ticket_id'] ?? 'TCT Ticket') ?><?= $this->endSection() ?>
+<?= $this->section('title') ?>Violator Details - <?= esc(tct_display_ticket_id($violation['ticket_id'] ?? null, 'TCT Ticket')) ?><?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
 <?php
@@ -25,11 +25,11 @@
 
 <!-- Screen toolbar (hidden on print) -->
 <div class="container-fluid py-3 no-print">
-    <div class="d-flex justify-content-between align-items-center">
+    <div class="tct-toolbar">
         <a href="javascript:history.back()" class="btn btn-outline-secondary btn-sm btn-back-electric">
             <i class="bi bi-arrow-left me-1"></i> Back
         </a>
-        <div class="d-flex gap-2">
+        <div class="tct-toolbar-actions" role="group" aria-label="Ticket actions">
             <?php if (! empty($violation['violator_id'])): ?>
                 <a href="<?= base_url('penalties/violator/' . (int) $violation['violator_id']) ?>" class="btn btn-outline-dark btn-sm shadow-sm">
                     <i class="bi bi-person-vcard me-1"></i> Violator Profile
@@ -43,7 +43,7 @@
                     <i class="bi bi-x-circle me-1"></i> Cancel Violation
                 </button>
             <?php endif; ?>
-            <button onclick="window.print()" class="btn btn-primary btn-sm shadow-sm">
+            <button type="button" onclick="window.print()" class="btn btn-primary btn-sm shadow-sm">
                 <i class="bi bi-printer me-1"></i> Print Ticket
             </button>
         </div>
@@ -146,6 +146,11 @@
                     </div>
                 <?php endforeach; ?>
             </div>
+
+            <div class="tct-fine-total">
+                <span class="tct-fine-total-label">Total Fine:</span>
+                <span class="tct-fine-total-value">&#8369;<?= number_format($totalFine, 2) ?></span>
+            </div>
         </div>
 
         <!-- Section 3: Place, Date & Legal Notice -->
@@ -236,7 +241,7 @@
             <form action="<?= base_url('penalties/cancel/' . $violation['id']) ?>" method="POST">
                 <?= csrf_field() ?>
                 <div class="modal-body p-4">
-                    <p class="fw-bold">Are you sure you want to cancel this ticket (<?= esc($violation['ticket_id']) ?>)?</p>
+                    <p class="fw-bold">Are you sure you want to cancel this ticket (<?= esc(tct_display_ticket_id($violation['ticket_id'] ?? null)) ?>)?</p>
                     <div class="mb-3">
                         <label class="form-label font-weight-bold">Reason for Cancellation</label>
                         <textarea name="reason" class="form-control shadow-sm" rows="3" required placeholder="Enter reason..."></textarea>
@@ -254,6 +259,37 @@
 
 <!-- Styles -->
 <style>
+    /* ── Screen toolbar ───────────────────────────────────────────────
+       Desktop keeps the compact one-row toolbar. On a phone the Back
+       button gets a full-width row of its own and the ticket actions
+       become equal tiles, so every label stays readable and each action
+       is a proper thumb target when the cashier has to work from a
+       mobile phone instead of the counter PC. */
+    .tct-toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+    }
+    .tct-toolbar-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.5rem;
+    }
+    .tct-toolbar .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        min-height: 38px;
+        white-space: nowrap;
+    }
+    .tct-toolbar .btn i {
+        font-size: 1rem;
+        line-height: 1;
+    }
+
     .tct-official-card {
         max-width: 720px;
         margin: 0 auto;
@@ -394,6 +430,34 @@
         font-size: 0.92rem;
     }
 
+    /* Fine total: the amount due for the offenses charged on this citation,
+       set off from the checklist so it reads as the form's summary line. */
+    .tct-fine-total {
+        display: flex;
+        justify-content: flex-end;
+        align-items: center;
+        gap: 8px;
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px dashed #000;
+        font-family: Arial, sans-serif;
+    }
+    .tct-fine-total-label {
+        font-size: 0.95rem;
+        font-weight: 700;
+    }
+    .tct-fine-total-value {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 96px;
+        padding: 3px 8px;
+        border: 1.5px solid #000;
+        font-size: 1rem;
+        font-weight: 800;
+        line-height: 1.2;
+    }
+
     /* Legal Notice */
     .tct-legal-text {
         font-size: 0.85rem;
@@ -453,13 +517,128 @@
         letter-spacing: 0.05em;
     }
 
-    /* Print styling — tuned for a 58mm thermal receipt printer.
-       The printer's app/driver spools the page on an A4 canvas and then
-       squeezes that canvas down to the 58mm roll (210mm ÷ 58mm ≈ 3.62×).
-       The ticket is therefore still drawn as a 58mm column — readable
-       sizes, one field per line — and pre-scaled up by exactly that factor,
-       so the squeeze lands it back at true 58mm size on paper, with the
-       length following the ticket's own height. */
+    /* ── MOBILE: one readable column + tile-sized action buttons ──────
+       Screen only — the 58mm print layout below keeps its own rules.
+       On a phone the certificate-style side-by-side fields collapse into
+       stacked label / value pairs, so no value is squeezed into a stub or
+       pushed past the edge of the card. */
+    @media screen and (max-width: 768px) {
+        .tct-toolbar {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 0.6rem;
+        }
+        .tct-toolbar > .btn {
+            width: 100%;
+            min-height: 46px;
+            font-size: 0.9rem;
+        }
+        .tct-toolbar-actions {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.55rem;
+            width: 100%;
+        }
+        .tct-toolbar-actions .btn {
+            width: 100%;
+            min-height: 50px;
+            padding: 0.55rem 0.45rem;
+            border-radius: 0.65rem;
+            font-size: 0.82rem;
+            line-height: 1.2;
+            text-align: center;
+            white-space: normal;
+        }
+        .tct-toolbar-actions .btn i {
+            font-size: 1.05rem;
+        }
+        /* An odd last action (e.g. no violator profile on file) gets the whole
+           row instead of sitting alone in half of it. */
+        .tct-toolbar-actions .btn:last-child:nth-child(odd) {
+            grid-column: 1 / -1;
+        }
+
+        .tct-official-card {
+            padding: 16px 14px !important;
+            border-width: 1.5px;
+        }
+
+        /* Letterhead: seal above the centred text, smaller type so the long
+           title fits on a narrow screen without awkward wrapping. */
+        .tct-header-area {
+            flex-direction: column !important;
+            gap: 8px;
+            min-height: 0 !important;
+            margin-bottom: 14px !important;
+        }
+        .tct-seal-box {
+            position: static !important;
+            width: 60px !important;
+            height: 60px !important;
+        }
+        .tct-seal-img {
+            width: 60px !important;
+            height: 60px !important;
+            max-width: 60px !important;
+            max-height: 60px !important;
+        }
+        .tct-rep, .tct-city { font-size: 0.9rem; }
+        .tct-office { font-size: 1rem; }
+        .tct-doc-title { font-size: 1.1rem; letter-spacing: 0; margin-top: 4px !important; }
+        .tct-ord-no { font-size: 0.95rem; }
+
+        .tct-doc-section { padding-bottom: 10px !important; margin-bottom: 10px !important; }
+
+        /* One field per line: label above its underline, underline full width. */
+        .tct-official-card .tct-row {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 8px;
+        }
+        .tct-official-card .tct-row > div {
+            width: 100% !important;
+            margin-right: 0 !important;
+        }
+        .tct-official-card .tct-row .d-flex {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 2px;
+            width: 100% !important;
+            min-width: 0 !important;
+        }
+        .tct-official-card .tct-bold-label { white-space: normal !important; }
+        .tct-field-underline { width: 100%; min-height: 1.35rem; }
+
+        /* Driver's name: First / Middle / Last become three labelled rows,
+           label first and left-aligned like every other field. */
+        .tct-official-card .d-flex.w-100 {
+            flex-direction: column !important;
+            gap: 8px !important;
+        }
+        .tct-official-card .d-flex.w-100 .d-flex.flex-column {
+            flex-direction: column-reverse !important;
+            align-items: stretch !important;
+            text-align: left !important;
+        }
+
+        .tct-checklist-container { gap: 4px; }
+        .tct-check-item, .tct-item-text { font-size: 0.9rem; }
+        .tct-legal-text { text-align: left; }
+
+        .tct-official-card .d-flex.gap-5 { gap: 1.25rem !important; }
+        .tct-official-card .tct-sig-wrapper {
+            width: 100% !important;
+            max-width: 100% !important;
+        }
+        .tct-sig-underline { width: 100% !important; }
+
+        .tct-footer-area { flex-wrap: wrap; gap: 4px 12px; }
+    }
+
+    /* Print styling — exact 58mm thermal roll. The page is declared 58mm
+       wide and the ticket is drawn at true size (zoom 1), so the print-out
+       needs no A4 canvas and no printer-side squeezing. Its length follows
+       the content, one field per line. */
     @media print {
         /* Keep the ticket shading on paper: the black "X" boxes that mark each
            charged violation are background paints, which browsers drop by
@@ -500,9 +679,8 @@
             box-shadow: none !important;
             /* ~5mm side margins keep every line inside the printable band. */
             padding: 6px 20px 8px !important;
-            /* Pre-scaled for the A4 canvas the app squeezes onto the roll
-               (210 ÷ 58 ≈ 3.6207): the squeeze lands it back at 58mm, 1:1. */
-            zoom: 3.6207 !important;
+            /* True size on the 58mm roll — no A4 squeeze factor needed. */
+            zoom: 1 !important;
             transform: none !important;
         }
 
@@ -589,6 +767,18 @@
             margin-right: 4px;
             border-width: 1px;
         }
+        .tct-fine-total {
+            gap: 4px;
+            margin-top: 4px;
+            padding-top: 3px;
+        }
+        .tct-fine-total-label { font-size: 8.5px; }
+        .tct-fine-total-value {
+            min-width: 64px;
+            padding: 1px 3px;
+            border-width: 1px;
+            font-size: 9px;
+        }
 
         /* Legal notice: justified text leaves rivers this narrow; left-align. */
         .tct-legal-text {
@@ -624,12 +814,44 @@
         }
         .tct-number-tag { font-size: 10px; }
 
+        /* Readability pass: enlarge the type on the 58mm roll without changing
+           the A4 pre-scale or the one-field-per-line geometry above. */
+        html, body { font-size: 10px !important; }
+        .tct-seal-box,
+        .tct-seal-img {
+            width: 36px !important;
+            height: 36px !important;
+            max-width: 36px !important;
+            max-height: 36px !important;
+        }
+        .tct-doc-title { font-size: 10px !important; margin: 4px 0 2px !important; }
+        .tct-office { font-size: 10.5px !important; }
+        .tct-doc-section { padding-bottom: 4px !important; margin-bottom: 4px !important; }
+        .tct-row > .d-flex { margin-bottom: 4px !important; }
+        .tct-sub-label,
+        .tct-official-card .d-flex.w-100 .d-block:not(.tct-field-underline) { font-size: 8px !important; }
+        .tct-field-underline { font-size: 9.5px !important; min-height: 11px !important; }
+        .tct-sec-notice { font-size: 9px !important; }
+        .tct-checklist-container { line-height: 1.25 !important; }
+        .tct-check-item,
+        .tct-item-text { font-size: 10px !important; }
+        .tct-box { width: 14px !important; height: 14px !important; font-size: 8px !important; }
+        .tct-fine-total-label { font-size: 9.5px !important; }
+        .tct-fine-total-value { font-size: 10px !important; min-width: 70px !important; }
+        .tct-legal-text { font-size: 9.5px !important; line-height: 1.3 !important; }
+        .tct-ack-heading { font-size: 10px !important; }
+        .tct-officer-box { height: 40px !important; }
+        .officer-printed-name { font-size: 10px !important; }
+        .tct-number-tag { font-size: 11px !important; }
+
         /* The spool canvas the app squeezes onto the roll is A4-shaped; keep
            it flat (no margins) so the geometry above stays predictable. */
         @page {
-            size: A4 portrait;
+            size: 58mm 297mm;
             margin: 0;
         }
+        html, body { width: 58mm !important; margin: 0 auto !important; }
+        .tct-official-card { zoom: 1 !important; }
     }
 
 </style>

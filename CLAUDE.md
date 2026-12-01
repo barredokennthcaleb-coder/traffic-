@@ -12,7 +12,7 @@ CodeIgniter 4 application for the CTRAMO Kabankalan traffic citation and enforce
 composer install                                   # install PHP deps
 php spark migrate                                  # apply schema
 php spark db:seed ViolationTypesSeeder             # seed offense catalog (replaces table contents; fresh setups only)
-php spark serve                                    # dev server (or let XAMPP/Apache serve public/)
+php spark serve --host=0.0.0.0                     # dev server reachable from LAN phones (default binds loopback only)
 
 vendor\bin\phpunit                                 # full test suite
 vendor\bin\phpunit tests/unit/TrafficWorkflowHelpersTest.php    # one test file

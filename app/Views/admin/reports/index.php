@@ -6,6 +6,21 @@
 
 <div class="container-fluid py-4">
 
+    <?php
+        // One shared document context keeps the letterhead, report number,
+        // covered period and paper rule identical to the other report screens.
+        $reportDoc = report_document_context(
+            'revenue',
+            $period_type !== '' ? $period_type : 'yearly',
+            $start_date,
+            $end_date,
+            $status_filter,
+            $type_filter,
+            $all_types
+        );
+        $reportBasis = ! empty($daily_sheets) ? 'Month sheet: ' . $daily_sheets['label'] : '';
+    ?>
+
     <!-- Screen Filter Toolbar (Hidden on Print) -->
     <div class="card border-0 shadow-sm mb-4 no-print premium-reveal" style="--reveal-delay: 0s;">
         <div class="rpt-toolbar-header d-flex justify-content-between align-items-center flex-wrap gap-3">
@@ -208,9 +223,9 @@
                  out for so nobody has to guess. -->
             <p class="rpt-print-hint mb-0 mt-2">
                 <i class="bi bi-printer me-1"></i>
-                Prints on <strong><?= $period_type === 'yearly' ? 'Long bond 8.5 &times; 13 in' : 'A4' ?> &middot; Portrait &middot; 100%</strong> from this computer &mdash;
-                no scale change needed. In the print dialog, switch off <em>Headers and footers</em> so the page address
-                never appears on the official copy. Use <strong>Print this part</strong> to print the
+                Prints on <strong><?= esc($reportDoc['paper']['label']) ?> &middot; Portrait &middot; 100%</strong> from this computer &mdash;
+                no scale change needed. In the print dialog, switch off <em>Headers and footers</em> &mdash; the sheet
+                already prints its own report number and <em>Page X of Y</em> footer. Use <strong>Print this part</strong> to print the
                 summary (Parts I&ndash;II) or the detailed records on its own.
             </p>
         </div>
@@ -257,32 +272,9 @@
     <!-- Printable Official Report Document -->
     <div class="report-document-card premium-reveal <?= esc($printPeriodClass) ?><?= empty($awaiting_filter) ? '' : ' d-none' ?>" id="reportDocument" data-print-period="<?= esc($period_type) ?>" style="--reveal-delay: 0.15s;">
 
-        <!-- Header Section -->
-        <div class="report-header">
-            <div class="report-header-seal">
-                <img src="<?= base_url('img/pic-1.png') ?>" alt="City Logo" class="report-seal-img">
-            </div>
-            <div class="report-header-title">
-                <div class="rep-sub">Republic of the Philippines</div>
-                <div class="rep-office">OFFICE OF THE CITY MAYOR</div>
-                <div class="rep-city">Kabankalan City, Negros Occidental</div>
-                <div class="rep-dept">CITY TRAFFIC MANAGEMENT &amp; TRANSPORT REGULATION OFFICE (CTRAMO)</div>
-                <h2 class="rep-main-title">TRAFFIC CITATION &amp; REVENUE SUMMARY REPORT</h2>
-                <div class="rep-period">
-                    Covered Period: <strong><?= date('M d, Y', strtotime($start_date)) ?> &ndash; <?= date('M d, Y', strtotime($end_date)) ?></strong>
-                    (<?= ucfirst($period_type) ?> Report)
-                    <?php if (! empty($daily_sheets)): ?>
-                        &middot; Month Sheet: <strong><?= esc($daily_sheets['label']) ?></strong>
-                    <?php endif; ?>
-                </div>
-            </div>
-        </div>
-
-        <!-- Meta info bar -->
-        <div class="report-meta-bar d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div><strong>Generated:</strong> <?= date('F d, Y h:i A') ?></div>
-            <div><strong>Prepared By:</strong> System Admin (<?= esc(session()->get('username') ?? 'Admin') ?>)</div>
-        </div>
+        <!-- Official letterhead, document control number and period line -->
+        <?php $this->setVar('reportDoc', $reportDoc)->setVar('reportBasis', $reportBasis); ?>
+        <?= $this->include('admin/reports/_report_document_head') ?>
 
         <!-- Summary KPI Cards -->
         <div class="report-kpi-grid">
@@ -583,27 +575,24 @@
                      the offense and officer columns. -->
                 <colgroup>
                     <col style="width: 13%;">
-                    <col style="width: 17%;">
-                    <col style="width: 10%;">
-                    <col style="width: 19%;">
+                    <col style="width: 18%;">
+                    <col style="width: 8%;">
+                    <col style="width: 21%;">
                     <col style="width: 9%;">
-                    <col style="width: 11%;">
-                    <col style="width: 11%;">
+                    <col style="width: 9%;">
+                    <col style="width: 12%;">
                     <col style="width: 10%;">
                 </colgroup>
                 <thead>
                     <tr>
-                        <th title="Traffic Citation Ticket (TCT) number">TCT No.</th>
-                        <th>Driver Information</th>
-                        <th class="text-center" title="Official Receipt (OR) number issued when the citation is paid">
-                            <span class="citation-th-main">OR</span>
-                            <span class="citation-th-sub">Official Receipt</span>
-                        </th>
-                        <th>Violation Type</th>
-                        <th class="text-end">Amount</th>
-                        <th class="text-center">Status</th>
-                        <th>Date &amp; Time</th>
-                        <th>Officer</th>
+                        <th title="Traffic Citation Ticket (TCT) number">TCT NO.</th>
+                        <th>DRIVER</th>
+                        <th class="text-center" title="Official Receipt (OR) number issued when the citation is paid">OR NO.</th>
+                        <th>VIOLATION</th>
+                        <th class="text-end">AMOUNT</th>
+                        <th class="text-center">STATUS</th>
+                        <th>DATE / TIME</th>
+                        <th>OFFICER</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -641,7 +630,7 @@
                                             <td class="citation-driver" rowspan="<?= $groupSpans ?>">
                                                 <div class="citation-driver-name"><?= esc($group['driver_name']) ?></div>
                                                 <?php if($group['license_number'] !== ''): ?>
-                                                    <div class="citation-driver-meta">Driver's License (DL): <?= esc($group['license_number']) ?></div>
+                                                    <div class="citation-driver-meta">DL: <?= esc($group['license_number']) ?></div>
                                                 <?php endif; ?>
                                                 <?php if($group['license_plate'] !== ''): ?>
                                                     <div class="citation-driver-plate">Plate: <?= esc($group['license_plate']) ?></div>
@@ -692,6 +681,12 @@
                 </tbody>
             </table>
             </div>
+
+            <p class="report-table-legend">
+                <strong>TCT</strong> &mdash; Traffic Citation Ticket
+                &nbsp;&middot;&nbsp; <strong>OR</strong> &mdash; Official Receipt
+                &nbsp;&middot;&nbsp; <strong>DL</strong> &mdash; Driver's License
+            </p>
 
             <!-- Phone view: the same records as cards — the OR and DL meanings
                  are spelled out and nothing needs sideways swiping. Hidden
@@ -756,12 +751,13 @@
         <div class="report-sign-block mt-5 pt-3">
             <div class="row">
                 <div class="col-6 text-center">
-                    <div class="sig-container position-relative d-inline-block" style="width: 240px; min-height: 70px;">
-                        <img id="imgPreparedSig" src="" alt="Prepared E-Signature" class="report-sig-img" style="display: none; max-height: 65px; position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 2;">
-                        <div class="sig-line mx-auto" style="margin-top: 50px;"></div>
+                    <div class="sig-container position-relative d-inline-block">
+                        <img id="imgPreparedSig" src="" alt="Prepared E-Signature" class="report-sig-img" style="display: none; max-height: 45px;">
+                        <div class="sig-line mx-auto"></div>
+                        <div class="sig-caption">Prepared By</div>
+                        <div class="sig-role">CTRAMO Records Officer</div>
+                        <div class="sig-date">Date: ____________________</div>
                     </div>
-                    <div class="fw-bold mt-1">Prepared By</div>
-                    <div class="text-muted small">Traffic System Administrator</div>
                     <div class="no-print mt-2">
                         <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1" onclick="openSignatureModal('prepared')">
                             <i class="bi bi-pen-fill me-1"></i> <span id="btnPreparedLabel">Sign Prepared By</span>
@@ -772,12 +768,13 @@
                     </div>
                 </div>
                 <div class="col-6 text-center">
-                    <div class="sig-container position-relative d-inline-block" style="width: 240px; min-height: 70px;">
-                        <img id="imgApprovedSig" src="" alt="Approved E-Signature" class="report-sig-img" style="display: none; max-height: 65px; position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 2;">
-                        <div class="sig-line mx-auto" style="margin-top: 50px;"></div>
+                    <div class="sig-container position-relative d-inline-block">
+                        <img id="imgApprovedSig" src="" alt="Approved E-Signature" class="report-sig-img" style="display: none; max-height: 45px;">
+                        <div class="sig-line mx-auto"></div>
+                        <div class="sig-caption">Approved By</div>
+                        <div class="sig-role">City Traffic Management Officer</div>
+                        <div class="sig-date">Date: ____________________</div>
                     </div>
-                    <div class="fw-bold mt-1">Approved By</div>
-                    <div class="text-muted small">Head, CTRAMO Department</div>
                     <div class="no-print mt-2">
                         <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 py-1" onclick="openSignatureModal('approved')">
                             <i class="bi bi-pen-fill me-1"></i> <span id="btnApprovedLabel">Sign Approved By</span>
@@ -2134,6 +2131,11 @@
     }
 </style>
 
+<?php if (empty($awaiting_filter)): ?>
+<?php $this->setVar('reportDoc', $reportDoc); ?>
+<?= $this->include('admin/reports/_print_standard_css') ?>
+<?php endif; ?>
+
 <script>
     /* Nothing runs on its own. Choosing a report type, a week, a month or a
        year only fills the form in; the report is built when Filter is pressed,
@@ -2168,7 +2170,7 @@
 
         printSheetStyle = document.createElement('style');
         printSheetStyle.id = 'printSheetOverride';
-        printSheetStyle.textContent = '@page { size: ' + sheet + '; margin: 10mm; }';
+        printSheetStyle.textContent = '@page { size: ' + sheet + '; margin: 10mm 10mm 16mm; }';
         // Appended to the body so it lands after this view's own @page rule;
         // equal-specificity page rules are decided by document order.
         document.body.appendChild(printSheetStyle);

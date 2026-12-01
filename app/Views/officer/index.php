@@ -53,18 +53,13 @@
                         <span class="fw-bold text-dark me-2 ledger-filter-title" style="font-size: 0.95rem;">
                             <i class="bi bi-list-check me-1 text-primary"></i>My Recorded Violations
                         </span>
-                        <div class="ledger-filter-chips d-flex align-items-center gap-2">
-                            <div class="vr mx-1 d-none d-md-block" style="height: 20px;"></div>
-                            <button type="button" class="btn btn-sm btn-filter-chip btn-filter-all <?= empty($statusFilter) ? 'active' : '' ?>" data-status="" aria-pressed="<?= empty($statusFilter) ? 'true' : 'false' ?>">
-                                All <span class="badge ms-1 rounded-pill"><?= $totalViolators ?? 0 ?></span>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-filter-chip btn-filter-pending <?= ($statusFilter ?? '') === 'pending' ? 'active' : '' ?>" data-status="pending" aria-pressed="<?= ($statusFilter ?? '') === 'pending' ? 'true' : 'false' ?>">
-                                Pending <span class="badge filter-badge-pending ms-1 rounded-pill"><?= $pendingViolators ?? 0 ?></span>
-                            </button>
-                            <button type="button" class="btn btn-sm btn-filter-chip btn-filter-paid <?= ($statusFilter ?? '') === 'paid' ? 'active' : '' ?>" data-status="paid" aria-pressed="<?= ($statusFilter ?? '') === 'paid' ? 'true' : 'false' ?>">
-                                Paid <span class="badge filter-badge-paid ms-1 rounded-pill"><?= $paidViolators ?? 0 ?></span>
-                            </button>
-                        </div>
+                        <?= $this->include('officer/_ledger_chips', [
+                            'statusFilter'     => $statusFilter,
+                            'totalViolators'   => $totalViolators,
+                            'pendingViolators' => $pendingViolators,
+                            'paidViolators'    => $paidViolators,
+                        ]) ?>
+
                     </div>
 
                     <!-- Right: Search & Record Violation Button -->
@@ -87,202 +82,12 @@
 
                 <!-- Everything the status chips change lives in here, so it can
                      be swapped in place instead of reloading the page. -->
-                <div id="ledgerResults">
-                <!-- Table Content -->
-                <div class="card-body p-0">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0 officer-violations-table" id="officerViolationTable">
-                            <colgroup>
-                                <col class="col-violator">
-                                <col class="col-vehicle">
-                                <col class="col-status">
-                                <col class="col-actions">
-                            </colgroup>
-                            <thead class="table-light">
-                                <tr>
-                                    <!-- Headings sit on the same edge as the data below them:
-                                         names, plate/vehicle and status all start at their
-                                         cell's left padding, so the labels line up with
-                                         the records instead of floating in the middle. -->
-                                    <th scope="col" class="text-start">Violator</th>
-                                    <th scope="col" class="text-start">Plate &amp; Vehicle</th>
-                                    <th scope="col" class="text-start">Status</th>
-                                    <th scope="col" class="text-end col-actions">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php if (empty($violations)): ?>
-                                    <tr id="noTableDataRow">
-                                        <td colspan="4">
-                                            <div class="empty-state py-5 text-center">
-                                                <div class="empty-state-icon-wrap mb-3 mx-auto">
-                                                    <i class="bi bi-people fs-1 text-primary"></i>
-                                                </div>
-                                                <?php if (! empty($searchTerm) || ! empty($statusFilter)): ?>
-                                                    <h6 class="fw-bold text-dark">No Matching Violators</h6>
-                                                    <p class="text-muted small mb-3">
-                                                        <?= ! empty($searchTerm)
-                                                            ? 'No records match "' . esc($searchTerm) . '". Try resetting your search or filters.'
-                                                            : 'No violators match the selected status. Try resetting your filters.' ?>
-                                                    </p>
-                                                <?php else: ?>
-                                                    <h6 class="fw-bold text-dark">No Recorded Violators</h6>
-                                                    <p class="text-muted small mb-3">You have not recorded a violator yet. Every citation you issue stays on this ledger, including the ones already paid.</p>
-                                                    <button type="button" class="btn btn-primary btn-sm rounded-pill px-3 shadow-sm" data-bs-toggle="modal" data-bs-target="#recordViolationModal">
-                                                        <i class="bi bi-plus-circle me-1"></i> Record First Violation
-                                                    </button>
-                                                <?php endif; ?>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                <?php else: ?>
-                                    <?php foreach ($violations as $v): ?>
-                                    <?php
-                                        // Ledger names show the middle name as one
-                                        // initial; the full name stays on the record.
-                                        $vName = \App\Libraries\ViolatorIdentity::shortName(
-                                            $v['first_name'] ?? '',
-                                            $v['middle_name'] ?? '',
-                                            $v['last_name'] ?? '',
-                                            $v['driver_name'] ?? ''
-                                        );
-                                        if ($vName === '') {
-                                            $vName = 'Unknown Violator';
-                                        }
-                                        $vHistoryUrl = base_url('officer/violator-profile/' . (int) ($v['violator_id'] ?? 0));
-                                        // "+" records another citation for this same person: the TCT
-                                        // record form opens already filled with their details.
-                                        $vAddUrl     = base_url('officer/violations?violator_id=' . (int) ($v['violator_id'] ?? 0));
-
-                                        // A row can carry both: an older ticket that was paid and
-                                        // a fresh one still unpaid. The badges state exactly that
-                                        // instead of hiding the settled part of the record.
-                                        $vPendingAmount = (float) ($v['pending_amount'] ?? 0);
-                                        $vPaidAmount    = (float) ($v['paid_amount'] ?? 0);
-                                        $vHasPending    = (int) ($v['pending_citation_count'] ?? 0) > 0;
-                                        $vHasPaid       = (int) ($v['paid_citation_count'] ?? 0) > 0;
-                                        $vStatuses      = trim(($vHasPending ? 'pending ' : '') . ($vHasPaid ? 'paid' : ''));
-                                        $vRowClass      = $vHasPending ? 'row-pending' : 'row-paid';
-
-                                        // Sanctions: one per apprehension on the person's whole
-                                        // record, settled ones included (the row's ticket line
-                                        // stays scoped to this ledger and to the active tab).
-                                        // The license count must not shrink just because a
-                                        // section or this officer's own citations are on show,
-                                        // so the query carries the record-wide count. The third
-                                        // sanction is the three-strike mark: the row wears the
-                                        // warning sign and its action buttons turn red, visible
-                                        // at rest, with the sign answering the pointer on hover.
-                                        $vSanctions      = (int) ($v['sanction_ticket_count'] ?? $v['citation_count'] ?? 0);
-                                        $vThirdSanction  = $vSanctions >= 3;
-
-                                        $vLicense    = trim((string) ($v['license_number'] ?? ''));
-                                        $vPlateNo    = trim((string) ($v['license_plate'] ?? ''));
-                                        $vVehicle    = trim((string) ($v['vehicle_type'] ?? ''));
-                                        $vMtop       = trim((string) ($v['mtop_number'] ?? ''));
-                                        $vBlankValue = static fn (string $value): bool => in_array(strtolower($value), ['', '-', 'n/a', 'none', 'no'], true);
-                                        $vHasLicense = ! $vBlankValue($vLicense);
-                                        $vHasPlate   = ! $vBlankValue($vPlateNo);
-                                        $vHasVehicle = ! $vBlankValue($vVehicle);
-                                        $vHasMtop    = ! $vBlankValue($vMtop);
-
-                                    ?>
-                                    <tr class="officer-violation-row <?= esc($vRowClass) ?><?= $vThirdSanction ? ' row-third-sanction' : '' ?>" data-status="<?= esc($vStatuses !== '' ? $vStatuses : 'pending') ?>">
-                                        <td class="ps-4" data-label="Violator">
-                                            <div class="ledger-identity-text">
-                                                <div class="driver-name-text">
-                                                    <span><?= esc($vName) ?></span>
-                                                    <?php if ($vThirdSanction): ?>
-                                                        <span class="ledger-sanction-warn" tabindex="0"
-                                                              title="<?= esc(sanction_label($vSanctions), 'attr') ?> on this ledger — one sanction per apprehension; the three-strike rule can revoke the driver's license.">
-                                                            <span class="ledger-sanction-icon" aria-hidden="true">!</span><?= esc(sanction_label($vSanctions)) ?>
-                                                        </span>
-                                                    <?php endif; ?>
-                                                </div>
-                                                <?php if ($vHasLicense): ?>
-                                                    <div class="ledger-license">License <?= esc($vLicense) ?></div>
-                                                <?php endif; ?>
-                                            </div>
-                                        </td>
-
-                                        <td data-label="Plate &amp; Vehicle">
-                                            <div class="ledger-vehicle">
-                                                <span class="ledger-plate<?= $vHasPlate ? '' : ' ledger-plate--none' ?>" <?= $vHasPlate ? '' : 'title="No license plate recorded for this violator"' ?>>
-                                                    <?= tricycle_icon() ?><?= esc($vHasPlate ? strtoupper($vPlateNo) : 'No plate') ?>
-                                                </span>
-                                                <?php if ($vHasVehicle || $vHasMtop): ?>
-                                                    <div class="ledger-vehicle-meta">
-                                                        <?php if ($vHasVehicle): ?>
-                                                            <span class="ledger-vehicle-name"><span class="ledger-field-label">Vehicle: </span><?= esc($vVehicle) ?></span>
-                                                        <?php endif; ?>
-                                                        <?php if ($vHasMtop): ?>
-                                                            <span class="ledger-mtop">MTOP <?= esc($vMtop) ?></span>
-                                                        <?php endif; ?>
-                                                    </div>
-                                                <?php endif; ?>
-                                            </div>
-                                        </td>
-
-                                        <td data-label="Status &amp; Offense">
-                                            <div class="ledger-state">
-                                                <div class="ledger-state-chips" role="group" aria-label="Ticket status: <?= (int) ($v['pending_citation_count'] ?? 0) ?> pending, <?= (int) ($v['paid_citation_count'] ?? 0) ?> paid">
-                                                    <?php if ($vHasPending): ?>
-                                                        <span class="ledger-status-chip ledger-status-chip--pending" title="Still owed on this violator's citations">
-                                                            <i class="bi bi-hourglass-split" aria-hidden="true"></i>Pending <span class="ledger-status-count"><?= (int) ($v['pending_citation_count'] ?? 0) ?></span>
-                                                        </span>
-                                                    <?php endif; ?>
-                                                    <?php if ($vHasPaid): ?>
-                                                        <span class="ledger-status-chip ledger-status-chip--paid" title="Already settled at the cashier">
-                                                            <i class="bi bi-check-circle-fill" aria-hidden="true"></i>Paid <span class="ledger-status-count"><?= (int) ($v['paid_citation_count'] ?? 0) ?></span>
-                                                        </span>
-                                                    <?php endif; ?>
-                                                </div>
-                                            </div>
-                                        </td>
-
-                                        <!-- View this violator's records, or add another violation to them -->
-                                        <td class="text-end pe-4 col-actions" data-label="Actions">
-                                            <div class="d-inline-flex align-items-center gap-2 justify-content-end">
-                                                <a href="<?= esc($vHistoryUrl) ?>"
-                                                   class="btn btn-sm btn-white border shadow-sm <?= $vThirdSanction ? 'btn-ledger-view--danger' : '' ?>"
-                                                   title="<?= $vThirdSanction
-                                                       ? 'View the records of ' . esc($vName, 'attr') . ' — ' . esc(sanction_label($vSanctions), 'attr') . ' on this ledger'
-                                                       : 'View the records of ' . esc($vName, 'attr') ?>" aria-label="View the records of <?= esc($vName, 'attr') ?>">
-                                                    <i class="bi bi-eye text-primary me-1"></i> View
-                                                    <?php if ($vThirdSanction): ?>
-                                                        <i class="bi bi-exclamation-triangle-fill btn-ledger-warn-sign" aria-hidden="true"></i>
-                                                    <?php endif; ?>
-                                                </a>
-                                                <a href="<?= esc($vAddUrl) ?>"
-                                                   class="btn btn-sm btn-primary btn-ledger-add rounded-circle shadow-sm <?= $vThirdSanction ? 'btn-ledger-add--danger' : '' ?>"
-                                                   style="width: 32px; height: 32px;"
-                                                   title="<?= $vThirdSanction
-                                                       ? esc($vName, 'attr') . ' carries ' . esc(sanction_label($vSanctions), 'attr') . ' — record the next apprehension carefully'
-                                                       : 'Record another violation for ' . esc($vName, 'attr') ?>" aria-label="Record another violation for <?= esc($vName, 'attr') ?>">
-                                                    <i class="bi bi-plus-lg fw-bold"></i>
-                                                    <?php if ($vThirdSanction): ?>
-                                                        <span class="ledger-add-warn" aria-hidden="true"><i class="bi bi-exclamation-triangle-fill"></i></span>
-                                                    <?php endif; ?>
-                                                </a>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                    <?php endforeach; ?>
-                                <?php endif; ?>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <?php if (isset($pager)): ?>
-                    <!-- Same pager placement as the Violators directory: the page
-                         count sits at the left edge and the buttons at the right,
-                         instead of both huddling in the middle of the footer. -->
-                    <div class="ledger-pager">
-                        <?= $pager->links('violations', 'bootstrap_pagination') ?>
-                    </div>
-                <?php endif; ?>
-                </div><!-- /#ledgerResults -->
+                <?= $this->include('officer/_ledger_results', [
+                    'violations'   => $violations,
+                    'pager'        => $pager,
+                    'statusFilter' => $statusFilter,
+                    'searchTerm'   => $searchTerm,
+                ]) ?>
             </div>
         </div>
     </div>
@@ -340,10 +145,29 @@
     </div>
 </div>
 
-<!-- Floating Quick-Add Button -->
-<button type="button" class="fab-new-violation no-print" data-bs-toggle="modal" data-bs-target="#recordViolationModal" title="Add New Violation" aria-label="Add New Violation">
-    <i class="bi bi-plus-lg"></i>
-</button>
+<!-- ── MOBILE ENFORCER TAB BAR ──────────────────────────────────────
+     Phone-only dock. The centred + opens the same built-in "Record New
+     Violation" modal as the header's labelled button — the header button
+     stays on the page. It is a second entry point, not a replacement.
+     Active states come from the same decision table as the side drawer. -->
+<?php
+    $enforcerTabRole = 'enforcer';
+    $tabOnViolations = app_nav_section_active('violations', $enforcerTabRole);
+    $tabOnProfile    = app_nav_section_active('profile', $enforcerTabRole);
+?>
+<nav class="enforcer-tabbar no-print" aria-label="Enforcer quick navigation">
+    <a href="<?= base_url('officer') ?>" class="enforcer-tab <?= $tabOnViolations ? 'is-active' : '' ?>" <?= $tabOnViolations ? 'aria-current="page"' : '' ?>>
+        <i class="bi bi-list-ul" aria-hidden="true"></i>
+        <span>Violations</span>
+    </a>
+    <button type="button" class="fab-new-violation" data-bs-toggle="modal" data-bs-target="#recordViolationModal" title="Add New Violation" aria-label="Add New Violation">
+        <i class="bi bi-plus-lg"></i>
+    </button>
+    <a href="<?= base_url('officer/profile') ?>" class="enforcer-tab <?= $tabOnProfile ? 'is-active' : '' ?>" <?= $tabOnProfile ? 'aria-current="page"' : '' ?>>
+        <i class="bi bi-person" aria-hidden="true"></i>
+        <span>Profile</span>
+    </a>
+</nav>
 
 <style>
     /* ── DASHBOARD HERO BANNER ─────────────────────────────────── */
@@ -353,7 +177,7 @@
         border-radius: 20px;
         padding: 1.75rem 2rem;
         overflow: hidden;
-        box-shadow: 0 12px 32px rgba(76, 29, 149, 0.25);
+        box-shadow: 0 12px 32px rgba(30, 58, 138, 0.25);
         border: 1px solid rgba(255, 255, 255, 0.2);
     }
     .hero-bg-orb {
@@ -919,85 +743,129 @@
         transform: scale(1.18) rotate(-8deg);
     }
 
-    /* ── FLOATING QUICK-ADD BUTTON ── */
-    .fab-new-violation {
-        position: fixed;
-        right: 1.75rem;
-        bottom: 1.75rem;
-        width: 58px;
-        height: 58px;
-        border: none;
-        border-radius: 50%;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        background: #0066ff;
-        color: #ffffff;
-        box-shadow: 0 8px 24px rgba(0, 102, 255, 0.4);
-        z-index: 1030;
-        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease;
-    }
-    .fab-new-violation i {
-        font-size: 1.55rem;
-        line-height: 1;
-    }
-    .fab-new-violation:hover,
-    .fab-new-violation:focus-visible {
-        background: #0066ff;
-        color: #ffffff;
-        transform: translateY(-3px) scale(1.05);
-        box-shadow: 0 12px 30px rgba(0, 102, 255, 0.5);
-    }
-    .fab-new-violation:active {
-        background: #0066ff;
-        transform: translateY(0) scale(0.97);
-        box-shadow: 0 4px 14px rgba(0, 102, 255, 0.35);
-    }
-    .fab-new-violation:focus-visible {
-        outline: 3px solid rgba(0, 102, 255, 0.35);
-        outline-offset: 3px;
-    }
-    @media (max-width: 768px) {
-        /* Phones: the quick-add button grows to a comfortable 60px tap target
-           and lifts off the bottom edge (safe-area aware) so browser chrome
-           does not clip it. */
-        .fab-new-violation {
-            right: max(1rem, env(safe-area-inset-right, 0px));
-            bottom: calc(1.15rem + env(safe-area-inset-bottom, 0px));
-            width: 60px;
-            height: 60px;
+    /* ── MOBILE ENFORCER TAB BAR + CENTRED QUICK-ADD ──
+       Phone-only dock with three thumb zones: Violations, Record New
+       Violation (+), Profile. The + opens the same built-in modal as the
+       header's "New Violation" button, which stays on the page. Desktop
+       keeps the header button only; print hides the whole dock. */
+    .enforcer-tabbar { display: none; }
+
+    @media (max-width: 767.98px) {
+        .enforcer-tabbar {
+            position: fixed;
+            inset-inline: 0;
+            bottom: 0;
+            z-index: 1030;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            min-height: 56px;
+            padding: 0 max(0.35rem, env(safe-area-inset-left, 0px))
+                     env(safe-area-inset-bottom, 0px)
+                     max(0.35rem, env(safe-area-inset-right, 0px));
+            background: var(--surface-card, #ffffff);
+            border-top: 1px solid var(--border-soft, #e2e8f0);
+            box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.08);
+        }
+        .enforcer-tab {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.15rem;
+            min-width: 0;
+            min-height: var(--ui-tap, 44px);
+            color: var(--text-muted, #64748b);
+            font-size: 0.72rem;
+            font-weight: 600;
+            text-decoration: none;
             touch-action: manipulation;
             -webkit-tap-highlight-color: transparent;
-            box-shadow: 0 8px 24px rgba(0, 102, 255, 0.45), 0 0 0 5px rgba(0, 102, 255, 0.1);
+            transition: color 0.18s ease;
         }
-        .fab-new-violation i {
-            font-size: 1.7rem;
+        .enforcer-tab i { font-size: 1.15rem; line-height: 1; }
+        .enforcer-tab.is-active,
+        .enforcer-tab:hover,
+        .enforcer-tab:focus-visible { color: var(--brand-primary, #0066ff); }
+        .enforcer-tab.is-active { font-weight: 800; }
+        .enforcer-tab:focus-visible {
+            outline: 2px solid var(--brand-tint-300, #93c5fd);
+            outline-offset: 2px;
+            border-radius: 10px;
+        }
+
+        /* Raised centre button. It sits in its own grid lane, so a long
+           "Violations" label can never push it off centre. */
+        .fab-new-violation {
+            position: relative;
+            right: auto;
+            bottom: auto;
+            justify-self: center;
+            align-self: start;
+            box-sizing: border-box;
+            width: 56px;
+            height: 56px;
+            margin-top: -14px;
+            border: 4px solid var(--surface-card, #ffffff);
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--brand-primary, #0066ff);
+            color: #ffffff;
+            box-shadow: 0 6px 18px rgba(0, 102, 255, 0.4);
+            z-index: 1;
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+            transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease;
+        }
+        .fab-new-violation i { font-size: 1.5rem; line-height: 1; }
+        .fab-new-violation:hover,
+        .fab-new-violation:focus-visible {
+            background: var(--brand-primary, #0066ff);
+            color: #ffffff;
+            transform: scale(1.06);
+            box-shadow: 0 10px 24px rgba(0, 102, 255, 0.5);
+        }
+        .fab-new-violation:active {
+            transform: scale(0.96);
+            box-shadow: 0 4px 12px rgba(0, 102, 255, 0.35);
+        }
+        .fab-new-violation:focus-visible {
+            outline: 3px solid var(--brand-tint-300, #93c5fd);
+            outline-offset: 2px;
+        }
+
+        /* The final card must clear the dock and the home indicator. */
+        #ledgerPane { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+
+        /* The phone drawer keeps Logout at the bottom of its own scroll
+           column. Lift that column above the dock so Logout and the
+           built-in tab bar are both visible when the menu is open.
+           Page-scoped: screens without a dock keep their normal spacing. */
+        .sidebar > .position-sticky {
+            padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
         }
     }
+    @media (max-width: 767.98px) and (pointer: coarse) {
+        .fab-new-violation { width: 60px; height: 60px; margin-top: -16px; }
+        .fab-new-violation i { font-size: 1.6rem; }
+    }
     @media (max-width: 576px) {
-        /* The row's round + button follows the same rule: 32px is below a
-           comfortable thumb target on a phone. */
+        /* The row's round + is a thumb target too, not a mouse-only icon. */
         .officer-violations-table .btn-ledger-add {
-            width: 38px !important;
-            height: 38px !important;
+            width: 44px !important;
+            height: 44px !important;
         }
         .officer-violations-table .btn-ledger-add i {
             font-size: 1rem;
         }
     }
-    /* Wide screens already have the labelled "New Violation" button in the
-       header. A second floating + only duplicates it and sits over the last
-       row's View / + actions, so keep the FAB for narrow screens only. */
     @media (min-width: 768px) {
-        .fab-new-violation { display: none !important; }
-    }
-    @media (max-width: 767.98px) {
-        /* The quick-add appears while scrolling on phones; reserve its space
-           so it never covers the final row's buttons. */
-        #ledgerPane { padding-bottom: 5.5rem; }
+        .enforcer-tabbar { display: none !important; }
     }
     @media print {
-        .fab-new-violation { display: none !important; }
+        .enforcer-tabbar { display: none !important; }
         #ledgerPane { padding-bottom: 0 !important; }
     }
 
@@ -1030,7 +898,7 @@
     }
     .modern-search-input:focus {
         border-color: #0066ff !important;
-        box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.16) !important;
+        box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.16) !important;
     }
     .btn-clear-search {
         position: absolute;
@@ -1067,6 +935,95 @@
         border-top: 1px solid #eef2f7;
         background: #ffffff;
     }
+    /* The pager used to inherit bare Bootstrap links here (only the unrelated
+       .card-footer variant was styled), which read as tiny grey squares on a
+       phone. Give it the same rounded, electric-blue treatment in both themes. */
+    .ledger-pager .pagination { margin-bottom: 0; gap: 6px; }
+    .ledger-pager .page-link {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 38px;
+        min-height: 38px;
+        border-radius: 9px !important;
+        border: 1px solid #e2e8f0;
+        background: #ffffff;
+        color: #475569;
+        font-weight: 600;
+        font-size: 0.85rem;
+        transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .ledger-pager .page-link:hover {
+        background: #eff6ff;
+        border-color: #93c5fd;
+        color: #0066ff;
+    }
+    .ledger-pager .page-item.active .page-link {
+        background: linear-gradient(135deg, #0066ff 0%, #0052cc 100%);
+        border-color: #0066ff;
+        color: #ffffff;
+        box-shadow: 0 3px 8px rgba(0, 102, 255, 0.25);
+    }
+    [data-bs-theme="dark"] .ledger-pager .page-link {
+        background: #1e293b;
+        border-color: #334155;
+        color: #cbd5e1;
+    }
+    [data-bs-theme="dark"] .ledger-pager .page-link:hover {
+        background: #1e3a8a;
+        border-color: #3b82f6;
+        color: #dbeafe;
+    }
+    [data-bs-theme="dark"] .ledger-pager .page-item.active .page-link {
+        background: linear-gradient(135deg, #0066ff 0%, #0052cc 100%);
+        border-color: #60a5fa;
+        color: #ffffff;
+    }
+
+    /* Empty ledger: a calm, centred plate instead of a bare icon floating in
+       a large white card. Kept token-neutral so both roles share it. */
+    .empty-state-icon-wrap {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+    }
+    .empty-state-icon-wrap i { margin: 0; color: #0066ff; font-size: 1.7rem; }
+    [data-bs-theme="dark"] .empty-state-icon-wrap {
+        background: rgba(0, 102, 255, 0.12);
+        border-color: rgba(96, 165, 250, 0.35);
+    }
+    [data-bs-theme="dark"] .empty-state-icon-wrap i { color: #60a5fa; }
+
+    /* The shared .empty-state i rule turns every icon in the plate into a
+       2.2rem block, which pushed the CTA's + above its label and made the
+       button read as a huge two-line tile. Keep the icon inline, small and
+       white-on-blue so the label and icon stay legible in both schemes. */
+    .empty-state .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.45rem;
+        min-height: 46px;
+        padding: 0.55rem 1.25rem;
+        font-size: clamp(0.84rem, 0.8rem + 0.2vw, 0.9rem);
+        line-height: 1.2;
+        white-space: nowrap;
+    }
+    .empty-state .btn-primary i {
+        display: inline-block;
+        margin: 0;
+        font-size: 0.95rem;
+        line-height: 1;
+        color: #ffffff;
+        vertical-align: 0;
+    }
+    .empty-state .btn-primary:hover i,
+    .empty-state .btn-primary:focus-visible i { color: #ffffff; }
 
     /* ── TABLE ROW & CELL BADGES (CLEAN, SMOOTH & RESPONSIVE) ── */
     .officer-violations-table {
@@ -1150,7 +1107,7 @@
     .officer-violations-table tbody tr:hover {
         z-index: 2;
         transform: translateY(-1.5px);
-        box-shadow: 0 4px 14px rgba(124, 58, 237, 0.06);
+        box-shadow: 0 4px 14px rgba(0, 102, 255, 0.06);
     }
     /* Elevate row when its action dropdown is opened or focused */
     .officer-violations-table tbody tr:focus-within,
@@ -1260,9 +1217,9 @@
     .ticket-id-pill:hover {
         background: #dbeafe;
         border-color: #93c5fd;
-        color: #5b21b6;
+        color: #0047b3;
         transform: translateY(-1px);
-        box-shadow: 0 3px 8px rgba(124, 58, 237, 0.15);
+        box-shadow: 0 3px 8px rgba(0, 102, 255, 0.15);
     }
     .ticket-id-pill.copied {
         background: #dcfce7 !important;
@@ -1441,7 +1398,7 @@
         background: #eff6ff;
         border-color: #93c5fd;
         color: #0066ff;
-        box-shadow: 0 4px 10px rgba(124, 58, 237, 0.2);
+        box-shadow: 0 4px 10px rgba(0, 102, 255, 0.2);
     }
     .btn-action-more:hover {
         background: #f8fafc;
@@ -1512,7 +1469,7 @@
         background: linear-gradient(135deg, #0066ff 0%, #0052cc 100%);
         border-color: #0052cc;
         color: #fff;
-        box-shadow: 0 3px 8px rgba(124, 58, 237, 0.25);
+        box-shadow: 0 3px 8px rgba(0, 102, 255, 0.25);
     }
 
     /* Smooth Scrollbar for Table */
@@ -1691,7 +1648,7 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.45rem 1rem;
         padding: 0.75rem;
-        border: 1px solid #e9d5ff;
+        border: 1px solid #bfdbfe;
         border-radius: 10px;
         background: #fbfaff;
         max-height: 240px;
@@ -1720,13 +1677,13 @@
         padding: 0.375rem 0.75rem;
         min-height: 42px;
         background-color: #fff;
-        border: 1px solid #e9d5ff;
+        border: 1px solid #bfdbfe;
         border-radius: 10px;
         cursor: text;
     }
     .pill-select-wrapper:focus-within {
         border-color: #3b82f6;
-        box-shadow: 0 0 0 0.2rem rgba(139, 92, 246, 0.25);
+        box-shadow: 0 0 0 0.2rem rgba(59, 130, 246, 0.25);
     }
     .pill-selected-items {
         display: flex;
@@ -1770,7 +1727,7 @@
         max-height: 200px;
         overflow-y: auto;
         background: #fff;
-        border: 1px solid #e9d5ff;
+        border: 1px solid #bfdbfe;
         border-radius: 8px;
         box-shadow: 0 10px 25px rgba(0,0,0,0.1);
         z-index: 1050;
@@ -1830,21 +1787,21 @@
     }
     .enforcer-card {
         overflow: hidden;
-        border: 1px solid #e9d5ff !important;
+        border: 1px solid #bfdbfe !important;
         border-radius: 16px;
         background: linear-gradient(165deg, rgba(255,255,255,0.95) 0%, rgba(247,250,255,0.88) 100%);
         transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s cubic-bezier(0.22, 1, 0.36, 1);
     }
     .enforcer-header {
-        background: linear-gradient(120deg, rgba(124, 58, 237,0.14) 0%, rgba(255,255,255,0.95) 65%);
-        border-bottom: 1px solid #e9d5ff;
+        background: linear-gradient(120deg, rgba(0, 102, 255, 0.14) 0%, rgba(255,255,255,0.95) 65%);
+        border-bottom: 1px solid #bfdbfe;
     }
     .enforcer-header h4 {
         color: #1e3a8a;
         font-weight: 700;
     }
     .enforcer-card .form-label {
-        color: #5b21b6;
+        color: #0047b3;
         font-weight: 600;
     }
     .section-label {
@@ -1868,12 +1825,12 @@
     }
     .enforcer-card .input-group-text {
         background: #eff6ff;
-        border-color: #e9d5ff;
+        border-color: #bfdbfe;
         color: #0052cc;
     }
     .enforcer-card .form-control,
     .enforcer-card .form-select {
-        border-color: #e9d5ff;
+        border-color: #bfdbfe;
         border-radius: 10px;
     }
     .enforcer-card .form-control,
@@ -1895,7 +1852,7 @@
         font-size: 0.78rem;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        color: #5b21b6;
+        color: #0047b3;
         border-bottom: 1px solid #dbeafe;
     }
     .enforcer-card .table tbody tr:hover {
@@ -1992,7 +1949,7 @@
     #tableSearchInput.modern-search-input:focus,
     #tableSearchInput.modern-search-input:focus-visible {
         outline: none !important;
-        box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.16) !important;
+        box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.16) !important;
     }
     @media (max-width: 768px) {
         .tct-checklist {
@@ -2043,22 +2000,41 @@
     /* ── MOBILE: enforcer streamlining ───────────────────────────── */
     @media (max-width: 767.98px) {
         /* The header stops squeezing: the title and chips keep their own
-           lines while search and the record button share one full-width row
-           instead of dropping into an awkward half-width stack. */
+           lines while search takes the full-width row. */
+        /* Fluid values instead of one-size-fits-all pixels: the same card reads
+           well on a 320px Android, a 430px iPhone and in landscape. */
         .main-table-header {
-            padding: 0.7rem 0.9rem !important;
-            gap: 0.55rem !important;
+            padding: clamp(0.6rem, 1.8vw, 0.85rem) clamp(0.75rem, 3vw, 1.1rem) !important;
+            gap: clamp(0.4rem, 1.5vw, 0.65rem) !important;
             align-items: stretch !important;
         }
-        .main-table-header > div { width: 100%; }
+        .main-table-header > div { width: 100%; min-width: 0; }
+        .main-table-header .ledger-filter-title {
+            font-size: clamp(0.84rem, 0.78rem + 0.3vw, 0.95rem);
+        }
         .main-table-header .modern-search-box {
             min-width: 0;
             width: auto;
             flex: 1 1 0;
         }
-        .main-table-header .modern-search-input { height: 40px; }
-        .main-table-header .btn-new-violation { flex: 0 0 auto; white-space: nowrap; }
-        .main-table-header .btn-filter-chip { flex: 0 0 auto; }
+        .main-table-header .modern-search-input {
+            height: clamp(40px, 11vw, 44px);
+            font-size: clamp(0.8rem, 0.76rem + 0.2vw, 0.85rem);
+        }
+        .main-table-header .btn-filter-chip {
+            flex: 0 0 auto;
+            font-size: clamp(0.78rem, 0.74rem + 0.2vw, 0.84rem);
+        }
+
+        /* The pager and the empty plate get the same comfortable rhythm as the
+           rest of the phone UI: 44px page taps, a readable paragraph width and
+           no oversized empty padding. */
+        .ledger-pager { padding: 0.85rem 0.9rem; }
+        .ledger-pager .pagination { flex-wrap: wrap; justify-content: flex-end; }
+        .ledger-pager .page-link { min-width: 44px; min-height: 44px; }
+        .empty-state { padding: 1.75rem 1rem !important; }
+        .empty-state p { max-width: min(100%, 34rem); margin-left: auto; margin-right: auto; }
+        .empty-state .btn { min-height: 44px; }
 
         /* Thumbs, not mice: the row's actions reach a 44px target without
            making the cards any taller than they already are. */
@@ -2179,27 +2155,12 @@
             scrollbar-width: none;
             -ms-overflow-style: none;
             -webkit-overflow-scrolling: touch;
+            /* Proximity snapping keeps a chip centred after a swipe without
+               hijacking the scroll the way mandatory snapping does. */
+            scroll-snap-type: x proximity;
         }
         .ledger-filter-chips::-webkit-scrollbar { display: none; }
-        .ledger-filter-chips .btn-filter-chip { flex: 0 0 auto; }
-    }
-
-    /* The floating button hides while the header's New Violation button is
-       on screen, so it never sits over a row's View / + actions. */
-    .fab-new-violation {
-        transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-                    box-shadow 0.22s ease;
-    }
-    .fab-new-violation.is-hidden {
-        opacity: 0;
-        visibility: hidden;
-        transform: translateY(14px) scale(0.85);
-        pointer-events: none;
-        /* Visibility waits for the fade, so the button is never focusable or
-           announced while it sits over nothing; dropping the class reveals it
-           immediately with the base transition. */
-        transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
-                    visibility 0s linear 0.25s;
+        .ledger-filter-chips .btn-filter-chip { flex: 0 0 auto; scroll-snap-align: start; }
     }
 
     /* A lifted row is a hover state, not a pressed one: touch screens would
@@ -2311,6 +2272,224 @@
         }
         .officer-violations-table tbody #noTableDataRow td::before { display: none !important; }
     }
+
+    /* ── MOBILE LEDGER: FINAL REFINEMENT (iOS + Android) ───────────────
+       Kept last in this sheet so it wins over the earlier phone rules
+       without rewriting them. Fluid, token-based values let the same
+       cards fit a 320px Android, a 430px iPhone and landscape, with
+       44pt/48dp tap targets and the shell's existing safe-area gutters. */
+    @media (max-width: 767.98px) {
+        :root {
+            --ledger-gutter: clamp(0.5rem, 2.2vw, 0.75rem);
+            --ledger-card-pad: clamp(0.7rem, 3vw, 0.95rem);
+            --ledger-rule: #eef2f7;
+        }
+
+        /* The sticky shell bar already says "My Recorded Violations".
+           Hiding the duplicate title gives the filters a clean first row. */
+        .main-table-header .ledger-filter-title { display: none !important; }
+        .main-table-header > div,
+        .main-table-header .ledger-filter { width: 100%; min-width: 0; }
+
+        /* Three filters share the width evenly — no sideways scrolling on a
+           normal phone, but the chips still wrap if text scaling demands it. */
+        .ledger-filter-chips {
+            display: grid !important;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: var(--ui-space-2);
+            width: 100%;
+            overflow: visible !important;
+            padding-bottom: 0 !important;
+            scroll-snap-type: none !important;
+        }
+        .ledger-filter-chips .btn-filter-chip {
+            justify-content: center;
+            min-height: var(--ui-tap);
+            padding: 0.4rem 0.35rem;
+            font-size: clamp(0.74rem, 0.7rem + 0.2vw, 0.84rem);
+            white-space: nowrap;
+        }
+
+        /* Search keeps the leftover width; the primary action keeps its full
+           label, so neither gets squeezed into an unreadable stub. */
+        .main-table-header .modern-search-box {
+            flex: 1 1 auto;
+            width: auto;
+            min-width: 0;
+        }
+        .main-table-header .modern-search-input {
+            width: 100%;
+            min-width: 0;
+            min-height: var(--ui-tap);
+        }
+        /* Phones use the centred + in the enforcer dock as the single add
+           action. The labelled header button returns at desktop widths. */
+        .main-table-header .btn-new-violation { display: none !important; }
+
+        /* Fluid gutters that stay in step with the shell's safe-area padding. */
+        .container-fluid {
+            padding-left: var(--ledger-gutter);
+            padding-right: var(--ledger-gutter);
+        }
+
+        /* A table box keeps its column widths even after the rows turn into
+           cards; making the table/body blocks lets each card fill the width. */
+        .officer-violations-table,
+        .officer-violations-table tbody {
+            display: block !important;
+            width: 100%;
+            min-width: 0;
+            table-layout: auto;
+        }
+        .officer-violations-table tbody tr,
+        .officer-violations-table tbody td {
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        /* One compact record per card: identity + actions on the first line,
+           then two label/value rows. No dead gap in the middle. */
+        .officer-violations-table tbody tr {
+            grid-template-areas:
+                "identity actions"
+                "vehicle  vehicle"
+                "status   status";
+            column-gap: var(--ui-space-2);
+            row-gap: clamp(0.4rem, 1.6vw, 0.6rem);
+            padding: var(--ledger-card-pad);
+            border-radius: var(--ui-radius-lg);
+            margin-bottom: var(--ui-space-3);
+            box-sizing: border-box;
+        }
+
+        /* Name and optional sanction badge flow together; the licence sits
+           directly underneath. Actions pin to the top-right instead of
+           floating mid-card when the name wraps to two lines. */
+        .officer-violations-table tbody td:nth-child(1) {
+            grid-area: identity;
+            align-self: start;
+            display: block;
+            padding: 0 !important;
+            border: 0 !important;
+        }
+        .officer-violations-table tbody td:nth-child(1) .ledger-identity-text { min-width: 0; }
+        .officer-violations-table tbody td:nth-child(1) .driver-name-text {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.2rem 0.4rem;
+        }
+        .officer-violations-table tbody td:nth-child(1) .driver-name-text > span:first-child { min-width: 0; }
+        .officer-violations-table tbody td:nth-child(1) .ledger-license { margin-top: 0.15rem; }
+
+        .officer-violations-table tbody td.col-actions {
+            grid-area: actions;
+            align-self: start;
+            padding: 0 !important;
+            border: 0 !important;
+        }
+        .officer-violations-table tbody td.col-actions .d-inline-flex {
+            gap: var(--ui-space-2);
+            flex-wrap: nowrap;
+        }
+
+        /* Caption and value on the SAME line: a fluid-width caption column
+           keeps every value aligned, even when a long value wraps. */
+        .officer-violations-table tbody td::before {
+            flex: 0 0 clamp(5.25rem, 26vw, 6.75rem);
+            width: auto;
+            max-width: none;
+            margin: 0.1rem var(--ui-space-2) 0 0;
+            font-size: 0.68rem;
+            line-height: 1.45;
+        }
+        .officer-violations-table tbody td:nth-child(2),
+        .officer-violations-table tbody td:nth-child(3) {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            gap: 0.3rem var(--ui-space-2);
+            padding: var(--ui-space-3) 0 0 !important;
+            border: 0 !important;
+            border-top: 1px solid var(--ledger-rule) !important;
+            min-width: 0;
+        }
+        .officer-violations-table tbody td:not([data-label="Violator"]):not([data-label="Actions"]) > div {
+            flex: 1 1 auto;
+            min-width: 0;
+            max-width: 100%;
+            text-align: left;
+        }
+
+        /* Plate, vehicle and MTOP sit inline and wrap as one unit. */
+        .officer-violations-table tbody td .ledger-vehicle {
+            flex-direction: row;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.3rem 0.5rem;
+        }
+        .officer-violations-table tbody td .ledger-vehicle-meta {
+            flex-direction: row;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.1rem 0.5rem;
+        }
+
+        /* One row of status pills; they wrap only when they must. */
+        .officer-violations-table tbody td .ledger-state-chips {
+            flex-direction: row;
+            flex-wrap: wrap;
+            justify-content: flex-start;
+            gap: 0.3rem;
+        }
+
+        /* The three-strike marker belongs to the whole card, not just the
+           name cell, so the red spine runs the full height on phones too. */
+        .officer-violations-table tbody tr.row-third-sanction {
+            position: relative;
+            box-shadow: inset 3px 0 0 #dc2626;
+        }
+        .officer-violations-table tbody tr.row-third-sanction td:first-child { box-shadow: none; }
+        .officer-violations-table tbody tr.row-third-sanction:hover {
+            box-shadow: inset 3px 0 0 #dc2626, 0 4px 14px rgba(15, 23, 42, 0.08);
+        }
+
+        [data-bs-theme="dark"] { --ledger-rule: #1e293b; }
+        [data-bs-theme="dark"] .officer-violations-table tbody td:nth-child(2),
+        [data-bs-theme="dark"] .officer-violations-table tbody td:nth-child(3) {
+            border-top-color: #1e293b !important;
+        }
+    }
+
+    /* Android's 48dp guideline; iOS's 44pt target is already met above.
+       Coarse pointers get the larger, thumb-friendly value throughout. */
+    @media (max-width: 767.98px) and (pointer: coarse) {
+        .ledger-filter-chips .btn-filter-chip,
+        .officer-violations-table tbody td.col-actions .btn {
+            min-height: var(--ui-tap-lg);
+        }
+        .officer-violations-table tbody td.col-actions a.btn.rounded-circle {
+            width: var(--ui-tap-lg) !important;
+            height: var(--ui-tap-lg) !important;
+        }
+    }
+
+    /* 320–340px Androids: tighter chips and a shorter caption column. */
+    @media (max-width: 359.98px) {
+        .ledger-filter-chips { gap: 0.3rem; }
+        .ledger-filter-chips .btn-filter-chip { padding-left: 0.25rem; padding-right: 0.25rem; }
+        .officer-violations-table tbody td::before { flex-basis: 5rem; }
+    }
+
+    /* Landscape phones: reclaim vertical space without shrinking targets. */
+    @media (max-width: 767.98px) and (max-height: 500px) {
+        .officer-violations-table tbody tr {
+            row-gap: 0.25rem;
+            padding: 0.5rem var(--ui-space-3);
+        }
+        .officer-violations-table tbody td:nth-child(2),
+        .officer-violations-table tbody td:nth-child(3) { padding-top: 0.4rem !important; }
+    }
 </style>
 
 
@@ -2395,7 +2574,8 @@
         }
 
         if (!table || !results) {
-            window.location.assign(url.toString());
+            if (window.AppNavigation) window.AppNavigation.navigate(url.toString(), { skipCache: true });
+            else window.location.assign(url.toString());
             return;
         }
 
@@ -2405,7 +2585,10 @@
         ledgerInFlight   = controller;
         results.classList.add('is-updating');
 
-        fetch(url.toString(), { signal: controller.signal })
+        fetch(url.toString(), {
+            signal: controller.signal,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
             .then(function(response) {
                 if (!response.ok) throw new Error('HTTP ' + response.status);
                 return response.text();
@@ -2428,7 +2611,8 @@
             })
             .catch(function(error) {
                 if (error && error.name === 'AbortError') return;
-                window.location.assign(url.toString());
+                if (window.AppNavigation) window.AppNavigation.navigate(url.toString(), { skipCache: true });
+                else window.location.assign(url.toString());
             })
             .finally(function() {
                 if (ledgerInFlight === controller) ledgerInFlight = null;
@@ -2463,7 +2647,7 @@
         window.clearTimeout(searchTimer);
         searchTimer = window.setTimeout(function() {
             ledgerSwap(currentStatusFilter, tableSearchInput.value);
-        }, 300);
+        }, 80);
     });
 
     if (btnClearSearch) {
@@ -2479,6 +2663,17 @@
     }
 
     updateSearchControls();
+
+    // The in-place navigator dispatches pagehide before swapping screens.
+    // Cancel the debounce and any in-flight ledger fetch so the next section
+    // is not queued behind a request for the screen being left.
+    window.addEventListener('pagehide', function() {
+        window.clearTimeout(searchTimer);
+        if (ledgerInFlight) {
+            ledgerInFlight.abort();
+            ledgerInFlight = null;
+        }
+    });
 
     // ═══ ANIMATED COUNTERS FOR STAT CARDS ═══════════════════════
     document.querySelectorAll('.stat-counter-value').forEach(el => {
@@ -2596,32 +2791,9 @@
         });
     });
 
-    // The floating New Violation button steps aside whenever the header's
-    // New Violation button is already visible, so it never covers a row's
-    // View / + actions while the officer scrolls the ledger. Phones only: on
-    // a wide screen the header and the FAB never compete for the same space.
-    const fabBtn = document.querySelector('.fab-new-violation');
-    const headerNewBtn = document.querySelector('.btn-new-violation');
-    const fabMedia = window.matchMedia('(max-width: 767.98px)');
-    let fabObserver = null;
-
-    if (fabBtn && headerNewBtn && 'IntersectionObserver' in window) {
-        fabObserver = new IntersectionObserver(([entry]) => {
-            fabBtn.classList.toggle('is-hidden', entry.isIntersecting);
-        }, { threshold: 0.6 });
-
-        const syncFabMode = () => {
-            if (fabMedia.matches) {
-                fabObserver.observe(headerNewBtn);
-            } else {
-                fabObserver.unobserve(headerNewBtn);
-                fabBtn.classList.remove('is-hidden');
-            }
-        };
-
-        syncFabMode();
-        fabMedia.addEventListener('change', syncFabMode);
-    }
+    // The centred + in the enforcer tab bar is a persistent quick action:
+    // it opens the same "Record New Violation" modal as the header button,
+    // so it never needs to hide while the ledger scrolls.
 
     // Auto-open the form for validation errors or when recording another
     // violation for a prefilled violator.

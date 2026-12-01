@@ -318,9 +318,11 @@ class ViolatorModel extends Model
         $attempts = trim((string) ($filters['attempts'] ?? ''));
 
         if ($attempts === '3plus') {
-            $having[] = 'COUNT(DISTINCT vi.ticket_id) >= 3';
+            // Cancelled tickets are void and must not push a violator into an
+            // offense tier they no longer hold on their live record.
+            $having[] = "COUNT(DISTINCT CASE WHEN vi.status <> 'Cancelled' THEN vi.ticket_id END) >= 3";
         } elseif (in_array($attempts, ['1', '2'], true)) {
-            $having[] = 'COUNT(DISTINCT vi.ticket_id) = ?';
+            $having[] = "COUNT(DISTINCT CASE WHEN vi.status <> 'Cancelled' THEN vi.ticket_id END) = ?";
             $params[] = (int) $attempts;
         }
 
@@ -336,9 +338,13 @@ class ViolatorModel extends Model
             v.address,
             v.license_plate,
             v.owner_name,
-            COALESCE(NULLIF(TRIM(v.vehicle_type), ''), (SELECT NULLIF(TRIM(v2.vehicle_type), '') FROM violations v2 WHERE v2.violator_id = v.id AND TRIM(COALESCE(v2.vehicle_type, '')) <> '' ORDER BY v2.violation_date DESC LIMIT 1)) AS vehicle_type,
-            COALESCE(NULLIF(TRIM(v.mtop_number), ''), (SELECT NULLIF(TRIM(v2.mtop_number), '') FROM violations v2 WHERE v2.violator_id = v.id AND TRIM(COALESCE(v2.mtop_number, '')) <> '' ORDER BY v2.violation_date DESC LIMIT 1)) AS mtop_number,
-            COUNT(DISTINCT vi.ticket_id) AS attempt_count,
+            COALESCE(NULLIF(TRIM(v.vehicle_type), ''), (SELECT NULLIF(TRIM(v2.vehicle_type), '') FROM violations v2 WHERE v2.violator_id = v.id AND v2.status <> 'Cancelled' AND TRIM(COALESCE(v2.vehicle_type, '')) <> '' ORDER BY v2.violation_date DESC LIMIT 1)) AS vehicle_type,
+            COALESCE(NULLIF(TRIM(v.mtop_number), ''), (SELECT NULLIF(TRIM(v2.mtop_number), '') FROM violations v2 WHERE v2.violator_id = v.id AND v2.status <> 'Cancelled' AND TRIM(COALESCE(v2.mtop_number, '')) <> '' ORDER BY v2.violation_date DESC LIMIT 1)) AS mtop_number,
+            -- A cancelled citation is void, so it is not an apprehension on the
+            -- live record of the driver. The ticket, offense and date figures
+            -- below therefore read only the non-cancelled rows; the person is
+            -- still counted once because the join remains ticket-based.
+            COUNT(DISTINCT CASE WHEN vi.status <> 'Cancelled' THEN vi.ticket_id END) AS attempt_count,
             -- Sanctions on the whole record, not on the slice this query was
             -- asked for. An enforcer filter narrows what the row shows, but the
             -- three-strike count is a fact about the driver and must not shrink
@@ -349,16 +355,18 @@ class ViolatorModel extends Model
             COUNT(DISTINCT CASE WHEN vi.status <> 'Cancelled' THEN vi.ticket_id END) AS active_ticket_count,
             COUNT(DISTINCT CASE WHEN vi.status = 'Cancelled' THEN vi.ticket_id END) AS cancelled_ticket_count,
             COUNT(DISTINCT CASE WHEN vi.status = 'Paid' THEN vi.ticket_id END) AS paid_ticket_count,
-            COUNT(*) AS infraction_count,
+            COUNT(DISTINCT CASE WHEN vi.status = 'Pending' THEN vi.ticket_id END) AS pending_ticket_count,
+            COALESCE(SUM(CASE WHEN vi.status <> 'Cancelled' THEN 1 ELSE 0 END), 0) AS infraction_count,
             COALESCE(SUM(CASE WHEN vi.status <> 'Cancelled' THEN vi.penalty_amount ELSE 0 END), 0) AS total_fines,
             COALESCE(SUM(CASE WHEN vi.status = 'Paid' THEN vi.penalty_amount ELSE 0 END), 0) AS total_paid,
             COALESCE(SUM(CASE WHEN vi.status = 'Pending' THEN vi.penalty_amount ELSE 0 END), 0) AS balance,
-            MAX(vi.violation_date) AS last_violation_at,
+            MAX(CASE WHEN vi.status <> 'Cancelled' THEN vi.violation_date END) AS last_violation_at,
             -- The row states what the person was caught for, newest first, the
             -- same way the enforcer ledger does. Deduplicated when read, since
-            -- GROUP_CONCAT cannot combine DISTINCT with an ORDER BY.
-            GROUP_CONCAT(vi.violation_type ORDER BY vi.violation_date DESC, vi.id DESC SEPARATOR '||') AS violation_type_list,
-            GROUP_CONCAT(DISTINCT COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.firstname, ''), ' ', COALESCE(u.lastname, ''))), ''), u.username) ORDER BY vi.violation_date DESC SEPARATOR ', ') AS officer_names,
+            -- GROUP_CONCAT cannot combine DISTINCT with an ORDER BY. Voided
+            -- citations are excluded from the offense list as well.
+            GROUP_CONCAT(CASE WHEN vi.status <> 'Cancelled' THEN vi.violation_type END ORDER BY vi.violation_date DESC, vi.id DESC SEPARATOR '||') AS violation_type_list,
+            GROUP_CONCAT(DISTINCT CASE WHEN vi.status <> 'Cancelled' THEN COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.firstname, ''), ' ', COALESCE(u.lastname, ''))), ''), u.username) END ORDER BY vi.violation_date DESC SEPARATOR ', ') AS officer_names,
             CASE
                 WHEN SUM(CASE WHEN vi.status <> 'Cancelled' THEN 1 ELSE 0 END) = 0 THEN 'Cancelled'
                 WHEN SUM(CASE WHEN vi.status = 'Pending' THEN 1 ELSE 0 END) > 0 THEN 'Pending'
@@ -423,6 +431,7 @@ class ViolatorModel extends Model
             $row['attempt_count']    = (int) $row['attempt_count'];
             $row['sanction_ticket_count'] = (int) $row['sanction_ticket_count'];
             $row['paid_ticket_count'] = (int) ($row['paid_ticket_count'] ?? 0);
+            $row['pending_ticket_count'] = (int) ($row['pending_ticket_count'] ?? 0);
             $row['active_ticket_count'] = (int) $row['active_ticket_count'];
             $row['cancelled_ticket_count'] = (int) $row['cancelled_ticket_count'];
             $row['infraction_count'] = (int) $row['infraction_count'];
@@ -513,14 +522,14 @@ class ViolatorModel extends Model
         $row = $this->db->query(
             "SELECT
                 COUNT(*) AS all_count,
-                COALESCE(SUM(CASE WHEN pending_lines > 0 THEN 1 ELSE 0 END), 0) AS pending_count,
-                COALESCE(SUM(CASE WHEN paid_lines > 0 THEN 1 ELSE 0 END), 0) AS paid_count,
-                COALESCE(SUM(CASE WHEN active_lines = 0 THEN 1 ELSE 0 END), 0) AS cancelled_count
+                COALESCE(SUM(CASE WHEN pending_tickets > 0 THEN 1 ELSE 0 END), 0) AS pending_count,
+                COALESCE(SUM(CASE WHEN paid_tickets > 0 THEN 1 ELSE 0 END), 0) AS paid_count,
+                COALESCE(SUM(CASE WHEN active_tickets = 0 THEN 1 ELSE 0 END), 0) AS cancelled_count
              FROM (
                 SELECT
-                    SUM(CASE WHEN vi.status = 'Pending' THEN 1 ELSE 0 END) AS pending_lines,
-                    SUM(CASE WHEN vi.status = 'Paid' THEN 1 ELSE 0 END) AS paid_lines,
-                    SUM(CASE WHEN vi.status <> 'Cancelled' THEN 1 ELSE 0 END) AS active_lines
+                    COUNT(DISTINCT CASE WHEN vi.status = 'Pending' THEN vi.ticket_id END) AS pending_tickets,
+                    COUNT(DISTINCT CASE WHEN vi.status = 'Paid' THEN vi.ticket_id END) AS paid_tickets,
+                    COUNT(DISTINCT CASE WHEN vi.status <> 'Cancelled' THEN vi.ticket_id END) AS active_tickets
                 FROM violations vi
                 INNER JOIN violators v ON v.id = vi.violator_id
                 WHERE vi.violator_id IS NOT NULL{$officerFilter}
@@ -539,8 +548,14 @@ class ViolatorModel extends Model
 
     /**
      * Full violator dossier: profile, summary and ticket history.
+     *
+     * When $includeCancelled is false the dossier presents only live citations:
+     * cancelled tickets are void, so they are not shown as apprehensions,
+     * offenses or associated vehicles. The rows stay in the violations table
+     * for audit, and the caller can still see cancelled_ticket_count in the
+     * summary to explain a record whose every citation was voided.
      */
-    public function getProfile(int $violatorId): ?array
+    public function getProfile(int $violatorId, bool $includeCancelled = true): ?array
     {
         $violator = $this->find($violatorId);
 
@@ -551,11 +566,14 @@ class ViolatorModel extends Model
         // The unit is captured on the citation, so a record logged before the
         // vehicle field existed still carries its plate and MTOP on the ticket.
         // Fill the snapshot gaps from the newest citation that has them, which
-        // lets the dossier name the tricycle and its MTOP number.
-        $vehicle = $this->db->query(
+        // lets the dossier name the tricycle and its MTOP number. When voided
+        // citations are left off the dossier they cannot supply that vehicle
+        // either.
+        $liveOnly = $includeCancelled ? '' : " AND status <> 'Cancelled'";
+        $vehicle  = $this->db->query(
             "SELECT
-                (SELECT vehicle_type FROM violations WHERE violator_id = ? AND TRIM(COALESCE(vehicle_type, '')) <> '' ORDER BY violation_date DESC, id DESC LIMIT 1) AS vehicle_type,
-                (SELECT mtop_number FROM violations WHERE violator_id = ? AND TRIM(COALESCE(mtop_number, '')) <> '' ORDER BY violation_date DESC, id DESC LIMIT 1) AS mtop_number",
+                (SELECT vehicle_type FROM violations WHERE violator_id = ?{$liveOnly} AND TRIM(COALESCE(vehicle_type, '')) <> '' ORDER BY violation_date DESC, id DESC LIMIT 1) AS vehicle_type,
+                (SELECT mtop_number FROM violations WHERE violator_id = ?{$liveOnly} AND TRIM(COALESCE(mtop_number, '')) <> '' ORDER BY violation_date DESC, id DESC LIMIT 1) AS mtop_number",
             [$violatorId, $violatorId]
         )->getRowArray();
 
@@ -574,6 +592,8 @@ class ViolatorModel extends Model
                 COUNT(DISTINCT ticket_id) AS attempt_count,
                 COUNT(DISTINCT CASE WHEN status <> 'Cancelled' THEN ticket_id END) AS active_ticket_count,
                 COUNT(DISTINCT CASE WHEN status = 'Cancelled' THEN ticket_id END) AS cancelled_ticket_count,
+                COUNT(DISTINCT CASE WHEN status = 'Pending' THEN ticket_id END) AS pending_ticket_count,
+                COUNT(DISTINCT CASE WHEN status = 'Paid' THEN ticket_id END) AS paid_ticket_count,
                 COUNT(*) AS infraction_count,
                 COALESCE(SUM(CASE WHEN status <> 'Cancelled' THEN penalty_amount ELSE 0 END), 0) AS total_fines,
                 COALESCE(SUM(CASE WHEN status = 'Paid' THEN penalty_amount ELSE 0 END), 0) AS total_paid,
@@ -588,6 +608,8 @@ class ViolatorModel extends Model
         $summary['attempt_count']        = (int) ($summary['attempt_count'] ?? 0);
         $summary['active_ticket_count']  = (int) ($summary['active_ticket_count'] ?? 0);
         $summary['cancelled_ticket_count'] = (int) ($summary['cancelled_ticket_count'] ?? 0);
+        $summary['pending_ticket_count'] = (int) ($summary['pending_ticket_count'] ?? 0);
+        $summary['paid_ticket_count']    = (int) ($summary['paid_ticket_count'] ?? 0);
         $summary['infraction_count']     = (int) ($summary['infraction_count'] ?? 0);
         $summary['total_fines']          = (float) ($summary['total_fines'] ?? 0);
         $summary['total_paid']           = (float) ($summary['total_paid'] ?? 0);
@@ -610,8 +632,35 @@ class ViolatorModel extends Model
         // apprehension from the record. The ticket then shows as Paid with its
         // receipt and payment date, which is the history the administrator's
         // Payment History refers back to.
+        if (! $includeCancelled) {
+            // Cancelled citations are void, not prior apprehensions. Leaving
+            // them out here also keeps the offense badge, the ticket count and
+            // the associated vehicles aligned with what the profile actually
+            // lists.
+            $rows = array_values(array_filter(
+                $rows,
+                static fn (array $row): bool => (string) ($row['status'] ?? '') !== 'Cancelled'
+            ));
+        }
+
         $tickets  = $this->groupTickets($rows);
         $vehicles = $this->collectVehicles($rows);
+
+        if (! $includeCancelled) {
+            // The banner and the list below must read the same live rows: the
+            // individual violator's standing is Pending when at least one live
+            // ticket is unpaid, not because a cancelled ticket was counted.
+            $liveDates = array_values(array_filter(array_map(
+                static fn (array $row): string => trim((string) ($row['violation_date'] ?? '')),
+                $rows
+            )));
+
+            $summary['attempt_count']        = count($tickets);
+            $summary['active_ticket_count']  = count($tickets);
+            $summary['infraction_count']     = count($rows);
+            $summary['last_violation_at']    = $liveDates === [] ? null : max($liveDates);
+            $summary['overall_status']       = $this->overallStatus($summary);
+        }
 
         return [
             'violator' => $violator,
@@ -674,7 +723,7 @@ class ViolatorModel extends Model
             if (! isset($tickets[$key])) {
                 $tickets[$key] = [
                     'id'             => (int) $row['id'],
-                    'ticket_id'      => $ticketId !== '' ? $ticketId : 'N/A',
+                    'ticket_id'      => $ticketId !== '' ? tct_display_ticket_id($ticketId) : 'N/A',
                     'violation_date' => $row['violation_date'] ?? null,
                     'location'       => trim((string) ($row['location'] ?? '')),
                     'officer_name'   => trim((string) ($row['officer_fullname'] ?? '')) ?: ($row['officer_username'] ?? ''),
@@ -799,12 +848,21 @@ class ViolatorModel extends Model
 
     private function overallStatus(array $summary): string
     {
-        if (($summary['attempt_count'] ?? 0) === 0) {
+        $attempts  = (int) ($summary['attempt_count'] ?? 0);
+        $cancelled = (int) ($summary['cancelled_ticket_count'] ?? 0);
+
+        if ($attempts === 0 && $cancelled === 0) {
             return 'No Records';
         }
 
         if (($summary['active_ticket_count'] ?? 0) === 0) {
             return 'Cancelled';
+        }
+
+        // The person is pending when at least one of their live tickets is
+        // unpaid — one standing per violator, not one status per amount.
+        if (isset($summary['pending_ticket_count'])) {
+            return ((int) $summary['pending_ticket_count']) > 0 ? 'Pending' : 'Paid';
         }
 
         return ($summary['balance'] ?? 0) > 0 ? 'Pending' : 'Paid';

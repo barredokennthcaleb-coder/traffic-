@@ -1,0 +1,133 @@
+/*
+ * Shared mobile foundation for the Traffic System.
+ *
+ * Loaded in layouts/admin.php BEFORE the shell's inline styles, so existing
+ * page rules still win. Tokens use a `ui-` prefix to avoid colliding with the
+ * brand/surface tokens already defined in the layout. Pages adopt the utility
+ * classes gradually; nothing here changes an existing screen on its own.
+ */
+
+:root {
+    /* 4/8dp spacing rhythm */
+    --ui-space-1: 0.25rem;
+    --ui-space-2: 0.5rem;
+    --ui-space-3: 0.75rem;
+    --ui-space-4: 1rem;
+    --ui-space-6: 1.5rem;
+    --ui-space-8: 2rem;
+
+    /* Fluid type: comfortable at 320px, calm at tablet/desktop widths */
+    --ui-text-xs: clamp(0.75rem, 0.72rem + 0.15vw, 0.8rem);
+    --ui-text-sm: clamp(0.82rem, 0.78rem + 0.2vw, 0.9rem);
+    --ui-text-base: clamp(0.95rem, 0.9rem + 0.25vw, 1.05rem);
+    --ui-text-lg: clamp(1.05rem, 1rem + 0.3vw, 1.2rem);
+
+    --ui-radius-sm: 8px;
+    --ui-radius-md: 12px;
+    --ui-radius-lg: 16px;
+
+    /* iOS 44pt / Android 48dp minimum tap targets */
+    --ui-tap: 44px;
+    --ui-tap-lg: 48px;
+
+    --ui-tabbar-height: 56px;
+}
+
+/* Layout patterns. Semantic colors come from the layout's tokens so both
+   themes and both roles stay in step automatically. */
+.ui-stack > * + * { margin-top: var(--ui-space-3); }
+
+.ui-cluster {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--ui-space-2);
+}
+
+.ui-card {
+    background: var(--surface-card, #fff);
+    border: 1px solid var(--border-soft, #e2e8f0);
+    border-radius: var(--ui-radius-lg);
+}
+
+/* Status is always text + color, never color alone. */
+.ui-status {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ui-space-1);
+    padding: 0.25rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-soft, #e2e8f0);
+    color: var(--text-body, #334155);
+    background: var(--surface-muted, #f1f5f9);
+    font-size: var(--ui-text-xs);
+    font-weight: 700;
+}
+
+.ui-status--pending { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
+.ui-status--paid { color: #047857; background: #ecfdf5; border-color: #a7f3d0; }
+
+.ui-primary-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ui-space-2);
+    min-height: var(--ui-tap);
+    padding: 0.55rem 1.25rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--brand-primary, #0066ff);
+    color: #fff;
+    font-size: var(--ui-text-sm);
+    font-weight: 700;
+    text-decoration: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* Keyboard users get a clear ring; the layout already suppresses the ring on
+   mouse clicks via :focus:not(:focus-visible). */
+.ui-primary-action:focus-visible {
+    outline: 3px solid var(--brand-tint-300, #93c5fd);
+    outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+    .ui-primary-action { min-height: var(--ui-tap-lg); }
+}
+
+/* Skip link: invisible until focused, then the first thing on the page. */
+.skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    z-index: 2000;
+}
+.skip-link:focus {
+    left: var(--ui-space-2);
+    top: var(--ui-space-2);
+    padding: 0.65rem 1rem;
+    border-radius: var(--ui-radius-sm);
+    background: var(--brand-primary, #0066ff);
+    color: #fff;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+/* The sticky phone topbar would otherwise cover the element we jumped to. */
+#mainContent { scroll-margin-top: 80px; }
+
+/* Keyboard focus must stay clear of the sticky top bar and bottom tabs. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    scroll-margin-block: 80px 100px;
+}
+
+/* Touch screens (all roles): drop the old 300ms tap delay and the grey flash
+   on every control, not just the few that had their own copy of these two
+   declarations. Zero-specificity :where() keeps page styles in charge. */
+@media (pointer: coarse) {
+    :where(a, button, label[for], select, input, [role="button"], [tabindex]) {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+    }
+}

@@ -217,17 +217,6 @@
             box-shadow: 0 14px 28px rgba(16, 185, 129, 0.4);
             color: #ffffff;
         }
-        .btn-create {
-            border-radius: 12px;
-            border: 1px solid rgba(173, 189, 245, 0.45);
-            color: #d9e2ff;
-            background: rgba(255, 255, 255, 0.05);
-            font-weight: 600;
-        }
-        .btn-create:hover {
-            background: rgba(255, 255, 255, 0.12);
-            color: #fff;
-        }
         .alert {
             border: none;
             border-radius: 12px;
@@ -294,8 +283,7 @@
                 font-size: 16px;
                 padding: 0.68rem 0.78rem;
             }
-            .btn-login,
-            .btn-create {
+            .btn-login {
                 font-size: 0.9rem;
                 padding: 0.72rem;
             }
@@ -345,7 +333,7 @@
             <div class="login-field">
                 <label for="email" class="form-label">Email Address</label>
                 <div class="input-group">
-                    <span class="input-group-text"><i class="bi bi-envelope"></i></span>
+                    <span class="input-group-text"><i class="bi bi-envelope" aria-hidden="true"></i></span>
                     <input type="email" name="email" class="form-control" id="email" 
                            placeholder="Enter your email" 
                            required 
@@ -361,7 +349,7 @@
             <div class="login-field">
                 <label for="password" class="form-label">Password</label>
                 <div class="input-group" id="passwordGroup">
-                    <span class="input-group-text"><i class="bi bi-lock"></i></span>
+                    <span class="input-group-text"><i class="bi bi-lock" aria-hidden="true"></i></span>
                     <input type="password" name="password" class="form-control" id="password" 
                            placeholder="Enter your password" 
                            required
@@ -377,7 +365,7 @@
             </div>
             <div class="login-options">
                 <div class="form-check">
-                    <input class="form-check-input" type="checkbox" id="rememberMe" style="border-color: #cbd5e0;">
+                    <input class="form-check-input" type="checkbox" name="remember" id="rememberMe" value="1" checked style="border-color: #cbd5e0;">
                     <label class="remember-label" for="rememberMe">Remember me</label>
                 </div>
                 <a href="<?= base_url('forgot-password') ?>" class="small text-decoration-none"
@@ -389,12 +377,9 @@
                     <span id="btnText">Sign In</span>
                     <span id="btnSpinner" class="spinner-border d-none" role="status" aria-hidden="true"></span>
                 </button>
-                <!-- <a href="/register" class="btn btn-create">
-                    <i class="bi bi-person-plus me-1"></i> Create Account
-                </a> -->
             </div>
         </form>
-        <p class="help-text">Need access help? Contact your administrator.</p>
+        <p class="help-text">Need an account? Contact your administrator.</p>
         <div class="text-center mt-3">
             <button type="button" class="pwa-install-inline" data-pwa-install hidden>
                 <i class="bi bi-download" aria-hidden="true"></i>

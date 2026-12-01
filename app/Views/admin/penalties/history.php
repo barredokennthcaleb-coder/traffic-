@@ -5,6 +5,7 @@
 <?= $this->section('content') ?>
 
 <div class="ht-page">
+    <div id="copyStatus" class="visually-hidden" role="status" aria-live="polite"></div>
 
     <!-- PAGE HEADER -->
     <div class="ht-header">
@@ -19,11 +20,21 @@
         </div>
         <div class="ht-header-actions">
             <div class="ht-search-wrap">
-                <i class="bi bi-search ht-search-icon"></i>
-                <input type="text" id="searchInput" class="ht-search-input" placeholder="Search receipt, driver, plate...">
-                <button class="ht-search-clear" id="clearSearch" title="Clear search">
-                    <i class="bi bi-x-circle-fill"></i>
+                <label class="visually-hidden" for="searchInput">Search payment history by receipt, driver, or plate</label>
+                <i class="bi bi-search ht-search-icon" aria-hidden="true"></i>
+                <input type="search" id="searchInput" name="search" class="ht-search-input"
+                       placeholder="Search receipt, driver, plate…"
+                       autocomplete="off" aria-controls="paymentTable">
+                <button type="button" class="ht-search-clear" id="clearSearch" title="Clear search" aria-label="Clear payment history search">
+                    <i class="bi bi-x-circle-fill" aria-hidden="true"></i>
                 </button>
+            </div>
+            <div class="ht-sort-wrap">
+                <label class="ht-sort-label" for="sortSelect">View</label>
+                <select id="sortSelect" class="ht-sort-select" aria-label="Select transaction view">
+                    <option value="driver" <?= ($view_mode ?? 'grouped') === 'grouped' ? 'selected' : '' ?>>By driver</option>
+                    <option value="date" <?= ($view_mode ?? 'grouped') === 'flat' ? 'selected' : '' ?>>Latest paid</option>
+                </select>
             </div>
         </div>
         <div class="ht-header-back">
@@ -39,14 +50,14 @@
             <div class="ht-stat-icon ht-stat-blue"><i class="bi bi-receipt"></i></div>
             <div>
                 <div class="ht-stat-value"><?= number_format((int) ($period_stats['transactions'] ?? 0)) ?></div>
-                <div class="ht-stat-label">Paid Transactions<?= $period_label ? ' · ' . esc($period_label) : '' ?></div>
+                <div class="ht-stat-label">Paid Transactions<?= $period_label ? ' Â· ' . esc($period_label) : '' ?></div>
             </div>
         </div>
         <div class="ht-stat-card">
             <div class="ht-stat-icon ht-stat-green"><i class="bi bi-cash-coin"></i></div>
             <div>
                 <div class="ht-stat-value">&#8369;<?= number_format((float) ($period_stats['revenue'] ?? 0), 2) ?></div>
-                <div class="ht-stat-label">Paid Revenue<?= $period_label ? ' · ' . esc($period_label) : '' ?></div>
+                <div class="ht-stat-label">Paid Revenue<?= $period_label ? ' Â· ' . esc($period_label) : '' ?></div>
             </div>
         </div>
         <button type="button" class="ht-stat-card ht-stat-card--filter" data-bs-toggle="modal" data-bs-target="#historyDateFilterModal" aria-haspopup="dialog" aria-controls="historyDateFilterModal">
@@ -68,6 +79,7 @@
     <div class="modal fade" id="historyDateFilterModal" tabindex="-1" aria-labelledby="historyDateFilterTitle" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">
             <form method="get" action="<?= base_url('penalties/history') ?>" class="modal-content ht-filter-modal">
+                <input type="hidden" name="sort" value="<?= esc($sort_by ?? 'driver', 'attr') ?>">
                 <div class="modal-header">
                     <h5 class="modal-title" id="historyDateFilterTitle"><i class="bi bi-calendar-week me-2 text-primary"></i>Filter Paid Transactions</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -105,6 +117,220 @@
         <div class="ht-card-inner">
             <div class="table-responsive">
                 <table class="ht-table" id="paymentTable">
+                    <caption class="visually-hidden">Payment history</caption>
+                    <?php if (($view_mode ?? 'grouped') === 'grouped'): ?>
+                    <thead>
+                        <tr>
+                            <th class="ht-th-index">#</th>
+                            <th>Driver / Vehicle</th>
+                            <th>Transactions</th>
+                            <th>Latest Paid</th>
+                            <th>Receipts</th>
+                            <th>Total Paid</th>
+                            <th class="ht-th-actions">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($groups)): ?>
+                            <tr id="noDataRow">
+                                <td colspan="7" class="ht-empty-state">
+                                    <div class="ht-empty-icon"><i class="bi bi-inbox"></i></div>
+                                    <div class="ht-empty-text">No payment history found</div>
+                                    <div class="ht-empty-sub">Payments will appear here once recorded</div>
+                                </td>
+                            </tr>
+                        <?php else: ?>
+                            <?php
+                                $currentPage = $pager->getCurrentPage('history');
+                                $perPage = 10;
+                                $gi = ($currentPage - 1) * $perPage + 1;
+                            ?>
+                            <?php foreach ($groups as $g): ?>
+                            <?php
+                                $searchParts = [$g['name'], $g['plate'], $g['license']];
+                                foreach ($g['receipts'] as $groupReceipt) {
+                                    $searchParts[] = $groupReceipt;
+                                }
+                                foreach ($g['rows'] as $groupRow) {
+                                    $searchParts[] = (string) ($groupRow['driver_name'] ?? '');
+                                    $searchParts[] = (string) ($groupRow['concatenated_violations'] ?? '');
+                                }
+                                $groupSearch = strtolower(esc(implode(' ', $searchParts)));
+                                $detailId    = 'driver-detail-' . $gi;
+                                $skipPlate   = in_array(strtolower($g['plate']), ['no', 'none', 'n/a', '-', ''], true);
+                                $skipDl      = in_array(strtolower($g['license']), ['no', 'none', 'n/a', '-', ''], true);
+                            ?>
+                            <tr class="ht-row ht-driver-row" data-search="<?= $groupSearch ?>" data-detail="<?= $detailId ?>">
+                                <td class="ht-td-index" data-label="#">
+                                    <span class="ht-row-num"><?= $gi ?></span>
+                                </td>
+                                <td data-label="Driver / Vehicle">
+                                    <div class="ht-driver-name"><?= esc($g['name']) ?></div>
+                                    <div class="ht-pills-row">
+                                        <?php if (!$skipPlate): ?>
+                                            <span class="ht-plate-pill"><?= tricycle_icon() ?><?= esc($g['plate']) ?></span>
+                                        <?php endif; ?>
+                                        <?php if (!$skipDl): ?>
+                                            <span class="ht-dl-pill"><i class="bi bi-person-badge"></i> <?= esc($g['license']) ?></span>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                                <td data-label="Transactions">
+                                    <span class="ht-count-badge"><?= $g['count'] ?> <?= $g['count'] === 1 ? 'ticket' : 'tickets' ?></span>
+                                </td>
+                                <td data-label="Latest Paid">
+                                    <div class="ht-date-cell">
+                                        <div class="ht-date-dot"></div>
+                                        <div>
+                                            <div class="ht-date-main"><?= date('M d, Y', strtotime($g['latest_paid'])) ?></div>
+                                            <div class="ht-date-time"><?= date('h:i A', strtotime($g['latest_paid'])) ?></div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td data-label="Receipts">
+                                    <?php if (!empty($g['receipts'])): ?>
+                                        <span class="ht-receipt-pill ht-receipt-pill--static" title="Most recent receipt">
+                                            <i class="bi bi-receipt"></i>
+                                            <span class="ht-receipt-num"><?= esc($g['receipts'][0]) ?></span>
+                                        </span>
+                                        <?php if (count($g['receipts']) > 1): ?>
+                                            <span class="ht-more-receipts">+<?= count($g['receipts']) - 1 ?> more</span>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="ht-no-receipt">N/A</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td data-label="Total Paid">
+                                    <span class="ht-total-badge">&#8369;<?= number_format($g['total'], 2) ?></span>
+                                </td>
+                                <td data-label="Actions" class="ht-td-actions">
+                                    <?php if (!empty($g['violator_id'])): ?>
+                                        <?php
+                                            $profileQuery = ['from' => 'payment'];
+                                            if (($sort_by ?? 'driver') === 'date') {
+                                                $profileQuery['sort'] = 'date';
+                                            }
+                                            if ($pager->getCurrentPage('history') > 1) {
+                                                $profileQuery['page_history'] = $pager->getCurrentPage('history');
+                                            }
+                                        ?>
+                                        <a href="<?= base_url('penalties/violator/' . (int) $g['violator_id']) . '?' . http_build_query($profileQuery) ?>"
+                                           class="ht-action-btn ht-btn-view" title="View violator record" aria-label="View violator record for <?= esc($g['name'], 'attr') ?>">
+                                            <i class="bi bi-person-lines-fill"></i>
+                                        </a>
+                                    <?php endif; ?>
+                                    <button type="button" class="ht-action-btn ht-btn-expand btn-expand-driver" data-detail="<?= $detailId ?>"
+                                            aria-expanded="false" title="View this driver's transactions" aria-label="View transactions for <?= esc($g['name'], 'attr') ?>">
+                                        <i class="bi bi-chevron-down"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                            <tr class="ht-detail-row" id="<?= $detailId ?>" hidden>
+                                <td colspan="7" class="ht-detail-cell">
+                                    <div class="ht-detail-scroll">
+                                        <table class="ht-detail-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>Date Paid</th>
+                                                    <th>Official Receipt (OR) #</th>
+                                                    <th>Violations</th>
+                                                    <th>Amount</th>
+                                                    <th>Method</th>
+                                                    <th>Total Paid</th>
+                                                    <th>Actions</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                <?php foreach ($g['rows'] as $p): ?>
+                                                <?php
+                                                    $totalAmt = (float)($p['total_penalty_sum'] ?? $p['penalty_amount'] ?? 0);
+                                                    $rawTypes = !empty($p['concatenated_violations']) ? $p['concatenated_violations'] : ($p['violation_type'] ?? '-');
+                                                    $types    = explode('||', $rawTypes);
+                                                ?>
+                                                <tr class="ht-detail-item">
+                                                    <td data-label="Date Paid">
+                                                        <div class="ht-date-cell">
+                                                            <div class="ht-date-dot"></div>
+                                                            <div>
+                                                                <div class="ht-date-main"><?= date('M d, Y', strtotime($p['paid_date'])) ?></div>
+                                                                <div class="ht-date-time"><?= date('h:i A', strtotime($p['paid_date'])) ?></div>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                    <td data-label="Official Receipt (OR) #">
+                                                        <div class="ht-receipt-actions">
+                                                            <button type="button" class="ht-receipt-pill" title="Click to copy" aria-label="Copy receipt number <?= esc($p['receipt_number'] ?: 'N/A', 'attr') ?>" onclick="copyReceipt('<?= esc($p['receipt_number'] ?: '') ?>', this)">
+                                                                <i class="bi bi-receipt" aria-hidden="true"></i>
+                                                                <span class="ht-receipt-num"><?= esc($p['receipt_number'] ?: 'N/A') ?></span>
+                                                                <i class="bi bi-copy ht-copy-ico" aria-hidden="true"></i>
+                                                            </button>
+                                                            <button type="button" class="ht-action-btn ht-btn-edit-receipt btn-edit-receipt"
+                                                                    data-id="<?= (int) $p['id'] ?>"
+                                                                    data-ticket="<?= esc($p['ticket_id'] ?? '', 'attr') ?>"
+                                                                    data-receipt="<?= esc($p['receipt_number'] ?? '', 'attr') ?>"
+                                                                    title="Edit Official Receipt (OR) Number" aria-label="Edit official receipt number">
+                                                                <i class="bi bi-pencil"></i>
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                    <td data-label="Violations">
+                                                        <div class="ht-violations">
+                                                            <?php foreach ($types as $t): ?>
+                                                                <?php $vName = explode('::', $t)[0]; ?>
+                                                                <div class="ht-vchip"><span class="ht-vdot"></span><?= esc(trim($vName)) ?></div>
+                                                            <?php endforeach; ?>
+                                                        </div>
+                                                    </td>
+                                                    <td data-label="Amount">
+                                                        <div class="ht-amounts">
+                                                            <?php foreach ($types as $t): ?>
+                                                                <?php
+                                                                    $parts = explode('::', $t);
+                                                                    $vAmt  = isset($parts[1]) && $parts[1] !== '' ? (float)$parts[1] : null;
+                                                                ?>
+                                                                <div class="ht-amount-line"><?= $vAmt !== null ? '&#8369;' . number_format($vAmt, 2) : '&#8212;' ?></div>
+                                                            <?php endforeach; ?>
+                                                        </div>
+                                                    </td>
+                                                    <td data-label="Method">
+                                                        <span class="ht-method-pill">
+                                                            <i class="bi bi-cash-stack"></i>
+                                                            <?= esc($p['payment_method']) ?>
+                                                        </span>
+                                                    </td>
+                                                    <td data-label="Total Paid">
+                                                        <span class="ht-total-badge">&#8369;<?= number_format($totalAmt, 2) ?></span>
+                                                    </td>
+                                                    <td data-label="Actions" class="ht-td-actions">
+                                                        <div class="ht-action-group">
+                                                            <a href="<?= base_url('penalties/receipt/' . rawurlencode((string) $p['ticket_id'])) ?>"
+                                                               class="ht-action-btn ht-btn-view" title="View Receipt" aria-label="View official receipt">
+                                                                <i class="bi bi-eye"></i>
+                                                            </a>
+                                                            <button type="button" class="ht-action-btn ht-btn-reverse btn-reverse"
+                                                                    data-id="<?= $p['id'] ?>" data-receipt="<?= esc($p['receipt_number'] ?: 'N/A', 'attr') ?>"
+                                                                    title="Reverse Payment" aria-label="Reverse payment">
+                                                                <i class="bi bi-arrow-counterclockwise"></i>
+                                                            </button>
+                                                            <button type="button" class="ht-action-btn ht-btn-delete btn-history-delete"
+                                                                    data-id="<?= $p['id'] ?>" data-receipt="<?= esc($p['receipt_number'] ?: 'N/A', 'attr') ?>"
+                                                                    title="Delete Paid Ticket" aria-label="Delete paid ticket">
+                                                                <i class="bi bi-trash3"></i>
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                                <?php endforeach; ?>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </td>
+                            </tr>
+                            <?php $gi++; ?>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </tbody>
+                    <?php else: ?>
                     <thead>
                         <tr>
                             <th class="ht-th-index">#</th>
@@ -160,16 +386,16 @@
                                 </td>
                                 <td data-label="Official Receipt (OR) #">
                                     <div class="ht-receipt-actions">
-                                        <span class="ht-receipt-pill" title="Click to copy" onclick="copyReceipt('<?= esc($p['receipt_number'] ?: '') ?>', this)">
-                                            <i class="bi bi-receipt"></i>
+                                        <button type="button" class="ht-receipt-pill" title="Click to copy" aria-label="Copy receipt number <?= esc($p['receipt_number'] ?: 'N/A', 'attr') ?>" onclick="copyReceipt('<?= esc($p['receipt_number'] ?: '') ?>', this)">
+                                            <i class="bi bi-receipt" aria-hidden="true"></i>
                                             <span class="ht-receipt-num"><?= esc($p['receipt_number'] ?: 'N/A') ?></span>
-                                            <i class="bi bi-copy ht-copy-ico"></i>
-                                        </span>
+                                            <i class="bi bi-copy ht-copy-ico" aria-hidden="true"></i>
+                                        </button>
                                         <button type="button" class="ht-action-btn ht-btn-edit-receipt btn-edit-receipt"
                                                 data-id="<?= (int) $p['id'] ?>"
                                                 data-ticket="<?= esc($p['ticket_id'] ?? '', 'attr') ?>"
                                                 data-receipt="<?= esc($p['receipt_number'] ?? '', 'attr') ?>"
-                                                title="Edit Official Receipt (OR) Number" aria-label="Edit Official Receipt (OR) number for ticket <?= esc($p['ticket_id'] ?? '', 'attr') ?>">
+                                                title="Edit Official Receipt (OR) Number" aria-label="Edit official receipt number">
                                             <i class="bi bi-pencil"></i>
                                         </button>
                                     </div>
@@ -216,17 +442,17 @@
                                 <td data-label="Actions" class="ht-td-actions">
                                     <div class="ht-action-group">
                                         <a href="<?= base_url('penalties/receipt/' . rawurlencode((string) $p['ticket_id'])) ?>"
-                                           class="ht-action-btn ht-btn-view" title="View Receipt">
+                                           class="ht-action-btn ht-btn-view" title="View Receipt" aria-label="View official receipt">
                                             <i class="bi bi-eye"></i>
                                         </a>
                                         <button type="button" class="ht-action-btn ht-btn-reverse btn-reverse"
                                                 data-id="<?= $p['id'] ?>" data-receipt="<?= esc($p['receipt_number'] ?: 'N/A', 'attr') ?>"
-                                                title="Reverse Payment">
+                                                title="Reverse Payment" aria-label="Reverse payment">
                                             <i class="bi bi-arrow-counterclockwise"></i>
                                         </button>
                                         <button type="button" class="ht-action-btn ht-btn-delete btn-history-delete"
                                                 data-id="<?= $p['id'] ?>" data-receipt="<?= esc($p['receipt_number'] ?: 'N/A', 'attr') ?>"
-                                                title="Delete Paid Ticket">
+                                                title="Delete Paid Ticket" aria-label="Delete paid ticket">
                                             <i class="bi bi-trash3"></i>
                                         </button>
                                     </div>
@@ -235,6 +461,7 @@
                             <?php endforeach; ?>
                         <?php endif; ?>
                     </tbody>
+                    <?php endif; ?>
                 </table>
             </div>
         </div>
@@ -278,15 +505,15 @@
 </div>
 
 <!-- REVERSE MODAL -->
-<div class="modal fade" id="reverseModal" tabindex="-1">
+<div class="modal fade" id="reverseModal" tabindex="-1" aria-labelledby="reverseModalTitle">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content ht-modal-content">
             <div class="ht-modal-header">
                 <div class="ht-modal-title-wrap">
-                    <div class="ht-modal-icon"><i class="bi bi-arrow-counterclockwise"></i></div>
-                    <h5 class="ht-modal-title">Reverse Payment</h5>
+                    <div class="ht-modal-icon"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></div>
+                    <h5 class="ht-modal-title" id="reverseModalTitle">Reverse Payment</h5>
                 </div>
-                <button type="button" class="ht-modal-close" data-bs-dismiss="modal">
+                <button type="button" class="ht-modal-close" data-bs-dismiss="modal" aria-label="Close reverse payment dialog">
                     <i class="bi bi-x-lg"></i>
                 </button>
             </div>
@@ -296,15 +523,15 @@
                     <strong id="receiptId" class="ht-modal-receipt"></strong>?
                 </p>
                 <div class="ht-modal-alert">
-                    <i class="bi bi-exclamation-triangle-fill"></i>
+                    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
                     <span>This will set the violation status back to <strong>Pending</strong> and clear all payment data. This action cannot be undone.</span>
                 </div>
             </div>
             <div class="ht-modal-footer">
                 <button type="button" class="ht-modal-cancel" data-bs-dismiss="modal">Cancel</button>
-                <a href="#" id="confirmReverseBtn" class="ht-modal-confirm" data-action="">
-                    <i class="bi bi-arrow-counterclockwise me-1"></i> Confirm Reverse
-                </a>
+                <button type="button" id="confirmReverseBtn" class="ht-modal-confirm" data-action="">
+                    <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i> Confirm Reverse
+                </button>
             </div>
         </div>
     </div>
@@ -326,9 +553,32 @@
 .ht-search-input{padding:.55rem 2.4rem .55rem 2.25rem;border:1.5px solid #e2e8f0;border-radius:10px;background:#fff;font-size:.87rem;color:#0f172a;font-family:inherit;width:280px;transition:all .2s ease;outline:none;}
 .ht-search-input:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.1);}
 .ht-search-input::placeholder{color:#94a3b8;}
-.ht-search-clear{position:absolute;right:.6rem;background:none;border:none;color:#94a3b8;cursor:pointer;font-size:.9rem;padding:0;display:none;transition:color .15s;}
-.ht-search-clear:hover{color:#475569;}
-.ht-search-clear.visible{display:block;}
+.ht-search-input::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none;}
+.ht-search-clear{position:absolute;top:50%;right:.25rem;transform:translateY(-50%);width:38px;height:38px;background:none;border:none;border-radius:8px;color:#94a3b8;cursor:pointer;font-size:.9rem;padding:0;display:none;align-items:center;justify-content:center;transition:color .15s,background-color .15s;}
+.ht-search-clear:hover,.ht-search-clear:focus-visible{color:#475569;background:#f1f5f9;}
+.ht-search-clear.visible{display:inline-flex;}
+.ht-sort-wrap{display:flex;align-items:center;gap:.45rem;flex:0 0 auto;}
+.ht-sort-label{font-size:.78rem;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;}
+.ht-sort-select{padding:.55rem .6rem .55rem .7rem;border:1.5px solid #e2e8f0;border-radius:10px;background:#fff;font-size:.85rem;font-weight:600;color:#0f172a;font-family:inherit;cursor:pointer;outline:none;transition:all .2s ease;}
+.ht-sort-select:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.1);}
+.ht-count-badge{display:inline-flex;align-items:center;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;border-radius:20px;padding:.2rem .6rem;font-size:.76rem;font-weight:700;white-space:nowrap;}
+.ht-more-receipts{font-size:.72rem;font-weight:700;color:#64748b;margin-left:.35rem;white-space:nowrap;}
+.ht-no-receipt{font-size:.8rem;color:#94a3b8;}
+.ht-btn-expand{color:#2563eb;border-color:#93c5fd;}
+.ht-btn-expand:hover,.ht-btn-expand:focus-visible{background:#2563eb;border-color:#2563eb;color:#fff;box-shadow:0 4px 12px rgba(37,99,235,.25);}
+.ht-detail-row{background:#f8fafc;}
+.ht-table tbody tr.ht-detail-row[hidden]{display:none !important;}
+.ht-table tbody tr.ht-detail-row{transform:none;box-shadow:none;border-bottom:1px solid #e2e8f0;}
+.ht-table tbody tr.ht-detail-row:hover{transform:none;box-shadow:none;background:#f8fafc;}
+.ht-table tbody tr.ht-detail-row td{padding:0 !important;}
+.ht-detail-scroll{overflow-x:auto;}
+.ht-detail-table{width:100%;min-width:900px;border-collapse:collapse;}
+.ht-detail-table thead tr{background:#eef2f7;}
+.ht-detail-table thead th{padding:.5rem .75rem;font-size:.66rem;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;text-align:left;}
+.ht-detail-table tbody tr{border-bottom:1px solid #e9eef5;background:#fff;}
+.ht-detail-table tbody tr:last-child{border-bottom:none;}
+.ht-detail-table tbody td{padding:.6rem .75rem;font-size:.82rem;color:#1e293b;vertical-align:middle;}
+.ht-detail-table .ht-td-actions{text-align:right;padding-right:1.25rem !important;}
 .ht-btn-back{display:inline-flex;align-items:center;background:linear-gradient(135deg,#0066ff 0%,#0052cc 100%);color:#fff;border:1px solid #0066ff;border-radius:10px;padding:.55rem 1.1rem;font-size:.87rem;font-weight:600;font-family:inherit;text-decoration:none;white-space:nowrap;transition:all .2s cubic-bezier(.16,1,.3,1);box-shadow:0 2px 8px rgba(0,82,204,.24);}
 .ht-btn-back:hover,.ht-btn-back:focus-visible{background:linear-gradient(135deg,#0052cc 0%,#0047b3 100%);border-color:#0047b3;color:#fff;transform:translateY(-1px);box-shadow:0 4px 14px rgba(0,82,204,.3);}
 .ht-stats-strip{display:flex;gap:1rem;margin-bottom:1.25rem;flex-wrap:wrap;}
@@ -364,8 +614,10 @@
 .ht-receipt-pill{display:inline-flex;align-items:center;gap:.3rem;background:#f0fdf4;border:1px solid #86efac;color:#15803d;border-radius:7px;padding:.22rem .55rem;font-size:.78rem;font-weight:700;letter-spacing:.02em;font-family:'ui-monospace',monospace;white-space:nowrap;cursor:pointer;user-select:none;transition:all .2s cubic-bezier(.16,1,.3,1);}
 .ht-receipt-pill:hover{background:#dcfce7;border-color:#4ade80;transform:translateY(-1px);box-shadow:0 3px 10px rgba(22,163,74,.18);}
 .ht-receipt-pill.copied{background:#dcfce7;border-color:#22c55e;color:#166534;}
+.ht-receipt-pill--static{cursor:default;}
+.ht-receipt-pill--static:hover{background:#f0fdf4;border-color:#86efac;transform:none;box-shadow:none;}
 .ht-receipt-actions{display:inline-flex;align-items:center;gap:.35rem;}
-.ht-btn-edit-receipt{width:28px;height:28px;border-radius:7px;color:#0066ff;border-color:#93c5fd;font-size:.75rem;}
+.ht-btn-edit-receipt{width:44px;height:44px;min-width:44px;min-height:44px;border-radius:9px;color:#0066ff;border-color:#93c5fd;font-size:.85rem;}
 .ht-btn-edit-receipt:hover,.ht-btn-edit-receipt:focus-visible{background:#0066ff;border-color:#0066ff;color:#fff;box-shadow:0 4px 12px rgba(0,102,255,.25);}
 .ht-receipt-num{font-size:.78rem;}.ht-copy-ico{font-size:.68rem;opacity:.55;}
 .ht-driver-name{font-size:.9rem;font-weight:700;color:#0f172a;letter-spacing:-.01em;line-height:1.3;white-space:nowrap;}
@@ -384,7 +636,7 @@
 .ht-method-pill i{color:#16a34a;}
 .ht-total-badge{display:inline-block;background:#f0fdf4;border:1.5px solid #86efac;color:#15803d;border-radius:20px;padding:.22rem .65rem;font-size:.85rem;font-weight:800;font-family:'ui-monospace',monospace;white-space:nowrap;transition:transform .2s ease;}
 .ht-action-group{display:flex;gap:.4rem;justify-content:flex-end;align-items:center;}
-.ht-action-btn{width:34px;height:34px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;font-size:.88rem;border:1.5px solid;cursor:pointer;background:#fff;transition:all .2s cubic-bezier(.16,1,.3,1);text-decoration:none;}
+.ht-action-btn{width:44px;height:44px;min-width:44px;min-height:44px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;font-size:1rem;border:1.5px solid;cursor:pointer;background:#fff;transition:all .2s cubic-bezier(.16,1,.3,1);text-decoration:none;}
 .ht-action-btn:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(15,23,42,.12);}
 .ht-btn-view{color:#475569;border-color:#cbd5e1;}.ht-btn-view:hover,.ht-btn-view:focus-visible{background:#2563eb;border-color:#2563eb;color:#fff;box-shadow:0 4px 12px rgba(37,99,235,.28);}
 .ht-btn-reverse{color:#dc2626;border-color:#fca5a5;}.ht-btn-reverse:hover{background:#fef2f2;border-color:#f87171;color:#b91c1c;}
@@ -411,7 +663,7 @@
 .ht-modal-footer{display:flex;align-items:center;justify-content:flex-end;gap:.65rem;padding:1rem 1.5rem;border-top:1px solid #f1f5f9;background:#fafbfc;}
 .ht-modal-cancel{padding:.55rem 1.25rem;border-radius:9px;border:1.5px solid #e2e8f0;background:#fff;color:#475569;font-size:.88rem;font-weight:600;font-family:inherit;cursor:pointer;transition:all .18s ease;}
 .ht-modal-cancel:hover{border-color:#cbd5e1;background:#f8fafc;color:#0f172a;}
-.ht-modal-confirm{display:inline-flex;align-items:center;padding:.55rem 1.25rem;border-radius:9px;background:#dc2626;color:#fff;font-size:.88rem;font-weight:700;font-family:inherit;text-decoration:none;transition:all .2s cubic-bezier(.16,1,.3,1);box-shadow:0 2px 8px rgba(220,38,38,.3);}
+.ht-modal-confirm{display:inline-flex;align-items:center;padding:.55rem 1.25rem;border:0;border-radius:9px;background:#dc2626;color:#fff;font-size:.88rem;font-weight:700;font-family:inherit;text-decoration:none;cursor:pointer;transition:all .2s cubic-bezier(.16,1,.3,1);box-shadow:0 2px 8px rgba(220,38,38,.3);}
 .ht-modal-confirm:hover{background:#b91c1c;color:#fff;transform:translateY(-1px);box-shadow:0 4px 14px rgba(220,38,38,.35);}
 @media(max-width:767px){
 .ht-page{padding:1rem;}
@@ -419,12 +671,21 @@
 .ht-header-actions{width:100%;max-width:none;flex:1 1 auto;margin-left:0;}
 .ht-search-input{width:100%;}
 .ht-search-wrap{width:100%;}
+.ht-sort-wrap{width:100%;justify-content:space-between;}
+.ht-sort-select{flex:1;}
 .ht-header-back{width:100%;}
 .ht-btn-back{width:100%;justify-content:center;}
 .ht-stats-strip{flex-direction:column;}
 .ht-stat-card{min-width:unset;}
 .ht-table thead{display:none !important;}
 .ht-table tbody tr{display:block !important;margin-bottom:1rem !important;border:1px solid #e2e8f0 !important;border-radius:14px !important;overflow:hidden !important;box-shadow:0 2px 8px rgba(15,23,42,.05) !important;background:#fff !important;transform:none !important;}
+.ht-table tbody tr.ht-detail-row{margin-bottom:.75rem !important;border-radius:0 0 14px 14px !important;box-shadow:none !important;background:#f8fafc !important;}
+.ht-detail-table{min-width:0 !important;display:block !important;}
+.ht-detail-table thead{display:none !important;}
+.ht-detail-table tbody tr{display:block !important;margin-bottom:.75rem !important;border:1px solid #e2e8f0 !important;border-radius:10px !important;background:#fff !important;padding:.35rem .5rem;}
+.ht-detail-table tbody td{display:block !important;text-align:right !important;font-size:.8rem !important;padding:.4rem .5rem !important;}
+.ht-detail-table tbody td::before{content:attr(data-label);float:left;font-weight:700;font-size:.68rem;text-transform:uppercase;letter-spacing:.04em;color:#64748b;}
+.ht-detail-table tbody td.ht-td-actions::before{display:none !important;}
 .ht-table tbody td{display:flex !important;justify-content:space-between !important;align-items:center !important;padding:.65rem 1rem !important;border-bottom:1px solid #f1f5f9 !important;font-size:.85rem !important;}
 .ht-table tbody td:last-child{border-bottom:none !important;}
 .ht-table tbody td.ht-td-index{display:none !important;}
@@ -460,17 +721,63 @@ function updateHistoryPeriodFields() {
 historyPeriodSelect.addEventListener('change', updateHistoryPeriodFields);
 updateHistoryPeriodFields();
 
+// The filter form sits inside a modal, which the shared engine leaves native.
+// Send it through the same in-place swap so a filter change never reloads the
+// document (and never makes the logo / layout pop in again).
+const historyFilterForm = document.querySelector('#historyDateFilterModal form');
+if (historyFilterForm && window.AppNavigation) {
+    historyFilterForm.addEventListener('submit', function (event) {
+        event.preventDefault();
+        const url = new URL(this.action || window.location.href, window.location.href);
+        const params = new URLSearchParams();
+        for (const [name, value] of new FormData(this).entries()) {
+            if (value !== '') params.append(name, value);
+        }
+        url.search = params.toString();
+        window.AppNavigation.navigate(url.href, { skipCache: true });
+    });
+}
+
+const sortSelect = document.getElementById('sortSelect');
+if (sortSelect) {
+    sortSelect.addEventListener('change', function () {
+        const url = new URL(window.location.href);
+        const params = new URLSearchParams(url.search);
+        // A new view starts from the first page and keeps any date filter.
+        params.delete('page');
+        if (this.value === 'date') {
+            params.set('sort', 'date');
+        } else {
+            params.delete('sort');
+        }
+        url.search = params.toString();
+        if (window.AppNavigation) {
+            window.AppNavigation.navigate(url.href, { skipCache: true });
+        } else {
+            window.location.href = url.href;
+        }
+    });
+}
+
 window.copyReceipt = function(receiptNum, el) {
     if (!receiptNum || receiptNum === 'N/A') return;
+    const status = document.getElementById('copyStatus');
     navigator.clipboard.writeText(receiptNum).then(() => {
         el.classList.add('copied');
         const prev = el.innerHTML;
         el.innerHTML = '<i class="bi bi-check2-circle" style="color:#16a34a;"></i> <span class="ht-receipt-num">Copied!</span>';
+        if (status) status.textContent = `Receipt number ${receiptNum} copied to the clipboard.`;
         setTimeout(() => { el.innerHTML = prev; el.classList.remove('copied'); }, 1800);
     }).catch(() => {
         const ta = document.createElement('textarea');
         ta.value = receiptNum; document.body.appendChild(ta); ta.select();
-        document.execCommand('copy'); document.body.removeChild(ta);
+        const copied = document.execCommand('copy');
+        document.body.removeChild(ta);
+        if (status) {
+            status.textContent = copied
+                ? `Receipt number ${receiptNum} copied to the clipboard.`
+                : 'Could not copy the receipt number. Select it manually.';
+        }
     });
 };
 const searchInput = document.getElementById('searchInput');
@@ -484,6 +791,9 @@ function filterTable(kw) {
         const text = (row.dataset.search || row.textContent).toLowerCase();
         const show = !keyword || text.includes(keyword);
         row.style.display = show ? '' : 'none';
+        // A hidden driver also hides its expanded transaction panel.
+        const detail = row.dataset.detail ? document.getElementById(row.dataset.detail) : null;
+        if (detail) detail.style.display = show ? '' : 'none';
         if (show) hits++;
     });
     noResultsMsg.style.display = (keyword && hits === 0) ? 'flex' : 'none';
@@ -493,6 +803,17 @@ if (searchInput) {
     searchInput.addEventListener('input', () => filterTable(searchInput.value));
     clearBtn.addEventListener('click', () => { searchInput.value = ''; filterTable(''); searchInput.focus(); });
 }
+document.querySelectorAll('.btn-expand-driver').forEach(btn => {
+    btn.addEventListener('click', function () {
+        const detail = document.getElementById(this.dataset.detail);
+        if (!detail) return;
+        const willExpand = detail.hidden;
+        detail.hidden = !willExpand;
+        this.setAttribute('aria-expanded', willExpand ? 'true' : 'false');
+        const icon = this.querySelector('i');
+        if (icon) icon.className = willExpand ? 'bi bi-chevron-up' : 'bi bi-chevron-down';
+    });
+});
 const reverseModal = new bootstrap.Modal(document.getElementById('reverseModal'));
 const receiptIdSpan = document.getElementById('receiptId');
 const confirmReverseBtn = document.getElementById('confirmReverseBtn');

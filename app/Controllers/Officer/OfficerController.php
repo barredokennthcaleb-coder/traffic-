@@ -551,6 +551,13 @@ class OfficerController extends BaseController
             return redirect()->to(base_url('officer/profile'))->withInput()->with('errors', $this->validator->getErrors());
         }
 
+        $email = strtolower(trim((string) $this->request->getPost('email')));
+        if (! str_ends_with($email, '@gmail.com')) {
+            return redirect()->to(base_url('officer/profile'))->withInput()->with('errors', [
+                'email' => 'Only Gmail addresses (@gmail.com) can be used.',
+            ]);
+        }
+
         $age = $this->request->getPost('age');
 
         $updateData = [
@@ -558,7 +565,7 @@ class OfficerController extends BaseController
             'firstname'      => trim((string) $this->request->getPost('firstname')),
             'lastname'       => trim((string) $this->request->getPost('lastname')),
             'middle_initial' => trim((string) $this->request->getPost('middle_initial')),
-            'email'          => trim((string) $this->request->getPost('email')),
+            'email'          => $email,
             'age'            => ($age === null || $age === '') ? null : (int) $age,
             'address'        => trim((string) $this->request->getPost('address')),
             'assigned_station' => trim((string) $this->request->getPost('assigned_station')),
@@ -730,6 +737,10 @@ class OfficerController extends BaseController
 
         $preferredViolatorId = (int) ($this->request->getPost('violator_id') ?? 0);
         $db = \Config\Database::connect();
+
+        // Make sure the released-number pool exists before the transaction
+        // opens; creating a table inside it would force an implicit commit.
+        $this->violationRecord->ensureReleasedNumbersTable();
         $db->transBegin();
 
         try {
@@ -739,6 +750,16 @@ class OfficerController extends BaseController
             // both pass their pre-flight check. Auto-allocated numbers are
             // already protected by the tct_sequences lock.
             if ($customTicketNo !== '' && $this->violationRecord->ticketIdExists($sharedTicketId)) {
+                $db->transRollback();
+                $this->restoreSubmissionToken($submissionToken);
+
+                return redirect()->back()->withInput()
+                    ->with('error', 'That TCT number was just used by another ticket. Please choose a different number.');
+            }
+
+            // Claim the number in the same transaction as the infractions. Two
+            // concurrent issuances of one booklet number cannot both succeed.
+            if (! $this->violationRecord->reserveTicketNumber($sharedTicketId)) {
                 $db->transRollback();
                 $this->restoreSubmissionToken($submissionToken);
 
@@ -781,6 +802,12 @@ class OfficerController extends BaseController
             }
 
             $db->transCommit();
+
+            log_message('info', 'Ticket {ticket} issued by user {user} with {count} infraction(s).', [
+                'ticket' => $sharedTicketId,
+                'user'   => $session->get('id'),
+                'count'  => count($selectedViolationTypes),
+            ]);
 
             if ($session->get('role') === 'admin') {
                 return redirect()->to(base_url('violators'))
@@ -915,6 +942,22 @@ class OfficerController extends BaseController
             ->orderBy('MAX(violations.violation_date)', 'DESC')
             ->paginate(10, 'violations');
         $pager = $this->violationRecord->pager;
+
+        // Search / status-chip refreshes only replace the ledger rows and the
+        // chip counts. Skip the edit-ticket seed, prefill, submission token,
+        // next TCT number and violation-type queries: those belong to the full
+        // page's modals and would make every keystroke pay for them again.
+        if ($this->request->isAJAX()) {
+            return view('officer/_ledger_partial', [
+                'violations'       => $violations,
+                'pager'            => $pager,
+                'statusFilter'     => $statusFilter,
+                'searchTerm'       => $searchTerm,
+                'totalViolators'   => $totalViolators,
+                'pendingViolators' => $pendingViolators,
+                'paidViolators'    => $paidViolators,
+            ]);
+        }
 
         // "Edit Citation" opened from a violator's history page comes back as
         // ?edit_ticket=<violation id>: the ledger re-opens the edit modal for
@@ -1089,32 +1132,33 @@ class OfficerController extends BaseController
         $reason = $this->request->getPost('reason');
         $reason = is_string($reason) ? trim($reason) : '';
         $reason = mb_substr($reason !== '' ? $reason : 'Cancelled by officer', 0, 500);
-        $ticketId = $violation['ticket_id'] ?? null;
+        $ticketId = trim((string) ($violation['ticket_id'] ?? ''));
 
-        // Cancel all violations sharing the same ticket_id
-        if ($ticketId) {
-            $siblingViolations = $this->violationRecord
+        // Cancel the whole ticket in one call. The model renames every
+        // cancelled row to its void history id and releases the printed TCT
+        // number for the next new violation record.
+        if ($ticketId !== '') {
+            $pendingCount = $this->violationRecord
                 ->where('ticket_id', $ticketId)
                 ->where('officer_id', $officerId)
                 ->where('status', 'Pending')
-                ->findAll();
+                ->countAllResults();
 
-            $allSuccess = true;
-            foreach ($siblingViolations as $sibling) {
-                if (!$this->violationRecord->cancelViolation($sibling['id'], $reason)) {
-                    $allSuccess = false;
-                }
-            }
-
-            if ($allSuccess) {
-                $count = count($siblingViolations);
-                $msg = $count > 1
-                    ? "All {$count} violations under ticket {$ticketId} cancelled successfully."
+            if ($this->violationRecord->cancelViolation($id, $reason)) {
+                $released = $this->violationRecord->isTctNumberReleased($ticketId);
+                $displayTicket = tct_display_ticket_id($ticketId);
+                $msg = $pendingCount > 1
+                    ? "All {$pendingCount} violations under ticket {$displayTicket} cancelled successfully."
                     : 'Violation cancelled successfully.';
+
+                if ($released) {
+                    $msg .= " TCT number {$displayTicket} is available for the next new record.";
+                }
+
                 return redirect()->to(base_url('officer/violations'))->with('success', $msg);
-            } else {
-                return redirect()->back()->with('error', 'Failed to cancel some violations.');
             }
+
+            return redirect()->back()->with('error', 'Failed to cancel the ticket.');
         }
 
         // Fallback: cancel single violation if no ticket_id
@@ -1460,7 +1504,7 @@ class OfficerController extends BaseController
     public function violatorProfile($id)
     {
         $violatorId = (int) $id;
-        $profile    = $this->violatorModel->getProfile($violatorId);
+        $profile    = $this->violatorModel->getProfile($violatorId, false);
 
         $role = (string) session()->get('role');
 
@@ -1869,6 +1913,7 @@ class OfficerController extends BaseController
                 ->table('violations')
                 ->select('COUNT(DISTINCT ticket_id) as attempts', false)
                 ->where('violator_id', $violatorId)
+                ->where('status !=', 'Cancelled')
                 ->get()->getRow();
             $attempts = (int) ($attemptRow->attempts ?? 0);
         }

@@ -49,7 +49,7 @@ class PenaltyController extends BaseController
      */
     public function violatorProfile($id)
     {
-        $profile = $this->violatorModel->getProfile((int) $id);
+        $profile = $this->violatorModel->getProfile((int) $id, false);
 
         if (! $profile) {
             return redirect()->to(base_url('violators'))->with('error', 'Violator record not found.');
@@ -63,6 +63,19 @@ class PenaltyController extends BaseController
         if ($from === 'enforcer' && $enforcerId > 0) {
             $backUrl   = base_url('users/view-enforcer/' . $enforcerId);
             $backLabel = 'Enforcer Profile';
+        } elseif ($from === 'payment') {
+            // Opened from Payment History: stay in that context instead of
+            // bouncing to the Violators registry, and keep the page/view.
+            $historyParams = [];
+            if (trim((string) $this->request->getGet('sort')) === 'date') {
+                $historyParams['sort'] = 'date';
+            }
+            $historyPage = (int) $this->request->getGet('page_history');
+            if ($historyPage > 1) {
+                $historyParams['page_history'] = $historyPage;
+            }
+            $backUrl   = base_url('penalties/history') . ($historyParams !== [] ? '?' . http_build_query($historyParams) : '');
+            $backLabel = 'Payment History';
         } else {
             // The payment working list hides people whose fines are settled,
             // so the registry is the safe default back target.
@@ -80,6 +93,7 @@ class PenaltyController extends BaseController
             'backLabel'     => $backLabel,
             'ticketViewBase'=> base_url('penalties/view/'),
             'recordUrl'     => base_url('officer/violations?violator_id=' . (int) $profile['violator']['id']),
+            'ticketFrom'    => $from === 'payment' ? 'payment' : 'violators',
             'isAdmin'       => true,
             'cancelBase'    => base_url('penalties/cancel/'),
         ];
@@ -166,6 +180,12 @@ class PenaltyController extends BaseController
         }
 
         if ($this->violationRecord->recordPayment($violationId, $paymentMethod, $remarks, $receiptNumber, $collectingOfficerName, $collectingOfficerSignature)) {
+            log_message('info', 'OR {or} recorded for ticket {ticket} by user {user}.', [
+                'or'     => $receiptNumber,
+                'ticket' => $violation['ticket_id'] ?? '',
+                'user'   => session()->get('id'),
+            ]);
+
             return redirect()->to(base_url('penalties'))->with('payment_settled', 'Payment has been settled successfully!');
         }
 
@@ -265,13 +285,81 @@ class PenaltyController extends BaseController
                           ->where('violations.paid_date <', $filterEnd);
         }
 
+        // Grouped by driver by default: one row per name, with that driver's
+        // individual paid tickets revealed inside the row. "Latest paid" keeps
+        // the older flat, one-row-per-ticket view available.
+        $grouped = trim((string) $this->request->getGet('sort')) !== 'date';
+        $perPage = 10;
+        $paymentsQuery->groupBy('violations.ticket_id')
+                      ->orderBy('violations.paid_date', 'DESC');
+
+        $groups   = [];
+        $payments = [];
+        $pager    = service('pager');
+
+        if ($grouped) {
+            // All matching tickets are needed to merge them into driver rows;
+            // pagination is then done over the merged groups instead of rows.
+            foreach ($paymentsQuery->get()->getResultArray() as $row) {
+                $displayName = trim(trim((string) ($row['first_name'] ?? '')) . ' ' . trim((string) ($row['last_name'] ?? '')));
+                if ($displayName === '') {
+                    $displayName = trim((string) ($row['driver_name'] ?? ''));
+                }
+                if ($displayName === '') {
+                    $displayName = 'Unknown';
+                }
+                $key = strtolower(preg_replace('/\s+/', ' ', $displayName));
+
+                if (! isset($groups[$key])) {
+                    $groups[$key] = [
+                        'name'        => $displayName,
+                        'violator_id' => 0,
+                        'rows'        => [],
+                        'count'       => 0,
+                        'total'       => 0.0,
+                        'latest_paid' => '',
+                        'plate'       => '',
+                        'license'     => '',
+                        'receipts'    => [],
+                    ];
+                }
+
+                $groups[$key]['rows'][] = $row;
+                $groups[$key]['count']++;
+                if ($groups[$key]['violator_id'] === 0 && (int) ($row['violator_id'] ?? 0) > 0) {
+                    $groups[$key]['violator_id'] = (int) $row['violator_id'];
+                }
+                $groups[$key]['total'] += (float) ($row['total_penalty_sum'] ?? $row['penalty_amount'] ?? 0);
+                if ((string) ($row['paid_date'] ?? '') > $groups[$key]['latest_paid']) {
+                    $groups[$key]['latest_paid'] = (string) $row['paid_date'];
+                }
+                foreach (['plate' => 'license_plate', 'license' => 'license_number'] as $field => $column) {
+                    if ($groups[$key][$field] === '') {
+                        $value = trim((string) ($row[$column] ?? ''));
+                        if ($value !== '' && ! in_array(strtolower($value), ['no', 'none', 'n/a', '-'], true)) {
+                            $groups[$key][$field] = $value;
+                        }
+                    }
+                }
+                $receipt = trim((string) ($row['receipt_number'] ?? ''));
+                if ($receipt !== '' && ! in_array($receipt, $groups[$key]['receipts'], true)) {
+                    $groups[$key]['receipts'][] = $receipt;
+                }
+            }
+
+            $groups = array_values($groups);
+            $pager->store('history', max(1, $pager->getCurrentPage('history')), $perPage, count($groups), 0);
+            $groups = array_slice($groups, ($pager->getCurrentPage('history') - 1) * $perPage, $perPage);
+        } else {
+            $payments = $paymentsQuery->paginate($perPage, 'history');
+        }
+
         $data = [
             'title'          => 'Payment History',
-            'payments'       => $paymentsQuery
-                ->groupBy('violations.ticket_id')
-                ->orderBy('violations.paid_date', 'DESC')
-                ->paginate(10, 'history'),
-            'pager'          => $this->violationRecord->pager,
+            'payments'       => $payments,
+            'groups'         => $groups,
+            'pager'          => $grouped ? $pager : $this->violationRecord->pager,
+            'view_mode'      => $grouped ? 'grouped' : 'flat',
             'period_stats'   => [
                 'transactions' => (int) ($periodStats['total_transactions'] ?? 0),
                 'revenue'      => (float) ($periodStats['total_revenue'] ?? 0),
@@ -282,6 +370,7 @@ class PenaltyController extends BaseController
             'selected_date'   => $selectedDate,
             'selected_month'  => $selectedMonth,
             'period_label'    => $periodLabel,
+            'sort_by'         => $grouped ? 'driver' : 'date',
         ];
 
         return view('admin/penalties/history', $data);
@@ -462,9 +551,18 @@ class PenaltyController extends BaseController
         $reason = $this->request->getPost('reason');
         $reason = is_string($reason) ? trim($reason) : '';
         $reason = mb_substr($reason !== '' ? $reason : 'Cancelled by admin', 0, 500);
+        $ticketId = trim((string) ($violation['ticket_id'] ?? ''));
 
         if ($this->violationRecord->cancelViolation($id, $reason)) {
-            return redirect()->to(base_url('violators'))->with('success', 'Violation cancelled successfully.');
+            $msg = 'Violation cancelled successfully.';
+
+            if ($ticketId !== '') {
+                if ($this->violationRecord->isTctNumberReleased($ticketId)) {
+                    $msg .= ' TCT number ' . tct_display_ticket_id($ticketId) . ' is available for the next new record.';
+                }
+            }
+
+            return redirect()->to(base_url('violators'))->with('success', $msg);
         } else {
             return redirect()->back()->with('error', 'Failed to cancel violation.');
         }

@@ -4,6 +4,18 @@
 
 <?= $this->section('content') ?>
 
+<?php
+// Keep links origin-relative so the app works on whatever host/port is
+// serving it (e.g. localhost:8080) rather than the configured baseURL host.
+$routePath = static function (string $route): string {
+    $path = parse_url(base_url($route), PHP_URL_PATH);
+
+    return is_string($path) && $path !== '' ? $path : '/' . ltrim($route, '/');
+};
+$usersPath          = $routePath('users');
+$forgotPasswordPath = $routePath('forgot-password');
+?>
+
 <style>
     /* Entrance & Reveal Animations */
     @keyframes fadeSlideUp {
@@ -17,13 +29,17 @@
         }
     }
 
+    /* Content is delivered in place and must be readable on the first frame.
+       A finite entrance animation made each section look like it was still
+       loading, so the classes are kept for markup compatibility but never
+       hold the page back. */
     .anim-fade-up {
-        animation: fadeSlideUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+        animation: none;
     }
 
-    .anim-delay-1 { animation-delay: 0.04s; }
-    .anim-delay-2 { animation-delay: 0.1s; }
-    .anim-delay-3 { animation-delay: 0.16s; }
+    .anim-delay-1,
+    .anim-delay-2,
+    .anim-delay-3 { animation-delay: 0s; }
 
     /* Stats & KPI Cards */
     .stat-chip {
@@ -69,7 +85,7 @@
     }
     .stat-chip.chip-total.active {
         border-color: #4f46e5;
-        background: linear-gradient(145deg, #f5f3ff 0%, #ffffff 100%);
+        background: linear-gradient(145deg, #eff6ff 0%, #ffffff 100%);
         box-shadow: 0 8px 22px -4px rgba(79, 70, 229, 0.25);
     }
 
@@ -472,7 +488,7 @@
         font-weight: 800;
     }
     .duty-status-title-main i {
-        color: #7c3aed;
+        color: #0066ff;
         margin-right: 0.2rem;
     }
     .duty-status-swal-html {
@@ -501,17 +517,17 @@
         transition: border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
     }
     .duty-status-swal-options .duty-option:hover {
-        border-color: #ddd6fe;
+        border-color: #bfdbfe;
         background: #f8fafc;
         transform: translateY(-1px);
     }
     .duty-status-swal-options .duty-option.is-selected {
-        border-color: #7c3aed;
-        background: #f5f3ff;
-        box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
+        border-color: #0066ff;
+        background: #eff6ff;
+        box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.12);
     }
     .duty-status-swal-options .duty-option.is-selected .fw-bold {
-        color: #6d28d9 !important;
+        color: #0052cc !important;
     }
     .duty-option-dot {
         width: 12px;
@@ -530,7 +546,7 @@
         box-shadow: 0 0 0 4px rgba(148, 163, 184, 0.18);
     }
     .duty-option-check {
-        color: #7c3aed;
+        color: #0066ff;
         opacity: 0;
         transform: scale(0.7);
         transition: opacity 0.18s ease, transform 0.18s ease;
@@ -616,6 +632,128 @@
         box-shadow: 0 10px 24px rgba(0, 0, 0, 0.07);
     }
 
+    /* Mobile card actions: two deliberate tiers instead of one row that
+       wraps into a ragged tail. View/Edit share the top row; the three
+       account tools sit in an even grid below. Labels stay visible (no
+       icon-only guesswork) and every tile is at least 44px tall. */
+    .user-card-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+    }
+    .user-card-actions-primary {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.55rem;
+    }
+    .user-card-actions-primary > :only-child {
+        grid-column: 1 / -1;
+    }
+    .user-card-actions-secondary {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+    .user-card-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        min-width: 0;
+        min-height: 44px;
+        padding: 0.45rem 0.5rem;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        line-height: 1.15;
+        text-align: center;
+        text-decoration: none;
+        white-space: nowrap;
+        transition: background-color 0.18s ease, border-color 0.18s ease,
+                    color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+    }
+    .user-card-btn i {
+        flex-shrink: 0;
+        font-size: 0.95rem;
+        line-height: 1;
+    }
+    .user-card-btn span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .user-card-btn:active {
+        transform: translateY(1px);
+    }
+    .user-card-btn--view {
+        border-color: #a5f3fc;
+        background: #ecfeff;
+        color: #0e7490;
+    }
+    .user-card-btn--view:hover,
+    .user-card-btn--view:focus-visible {
+        border-color: #0891b2;
+        background: #0891b2;
+        color: #ffffff;
+    }
+    .user-card-btn--edit {
+        border-color: #bfdbfe;
+        background: #eff6ff;
+        color: #1d4ed8;
+    }
+    .user-card-btn--edit:hover,
+    .user-card-btn--edit:focus-visible {
+        border-color: #2563eb;
+        background: #2563eb;
+        color: #ffffff;
+    }
+    .user-card-btn--password {
+        border-color: #fde68a;
+        background: #fffbeb;
+        color: #b45309;
+    }
+    .user-card-btn--password:hover,
+    .user-card-btn--password:focus-visible {
+        border-color: #d97706;
+        background: #d97706;
+        color: #ffffff;
+    }
+    .user-card-btn--recovery {
+        border-color: #99f6e4;
+        background: #f0fdfa;
+        color: #0f766e;
+    }
+    .user-card-btn--recovery:hover,
+    .user-card-btn--recovery:focus-visible {
+        border-color: #0d9488;
+        background: #0d9488;
+        color: #ffffff;
+    }
+    .user-card-btn--delete {
+        border-color: #fecaca;
+        background: #fef2f2;
+        color: #b91c1c;
+    }
+    .user-card-btn--delete:hover,
+    .user-card-btn--delete:focus-visible {
+        border-color: #dc2626;
+        background: #dc2626;
+        color: #ffffff;
+    }
+    /* The three smaller tools keep their full words on a phone: icon above,
+       label below, so nothing reads as a cryptic "Pass..." stub. */
+    .user-card-actions-secondary .user-card-btn {
+        flex-direction: column;
+        gap: 0.15rem;
+        min-height: 52px;
+        padding: 0.4rem 0.3rem;
+        font-size: 0.72rem;
+    }
+    .user-card-actions-secondary .user-card-btn i {
+        font-size: 1rem;
+    }
+
     /* Results are swapped in place by fetch(), so the page never reloads.
        aria-busy + a faint fade give immediate feedback without a layout jump. */
     #usersResults {
@@ -635,13 +773,12 @@
     /* Keyboard focus must always be visible on custom controls. */
     .btn:focus-visible, .action-btn:focus-visible, a:focus-visible,
     button:focus-visible, select:focus-visible, input:focus-visible {
-        outline: 3px solid rgba(124, 58, 237, 0.55);
+        outline: 3px solid rgba(0, 102, 255, 0.55);
         outline-offset: 2px;
     }
     /* 44px minimum hit area for every icon-only control. */
     .action-btn { width: 44px; height: 44px; }
     #mobileUsersRegion .btn { min-height: 44px; min-width: 44px; }
-    #mobileUsersRegion .d-flex.gap-2 { flex-wrap: wrap; }
     .dropdown-item.btn-reset-password,
     .dropdown-item.btn-recovery-code,
     .dropdown-item.btn-delete-user {
@@ -670,6 +807,517 @@
             scroll-behavior: auto !important;
         }
     }
+
+    /* ── Add New User modal ───────────────────────────────────────────
+       Quick Gmail registration. The admin never handles a password; the
+       owner activates the account with a one-time setup code. */
+    .add-user-modal .modal-header {
+        align-items: flex-start;
+        padding: 1.2rem 1.6rem 0.85rem;
+    }
+    .add-user-modal .modal-body {
+        padding: 1rem 1.6rem 1.35rem;
+    }
+    .add-user-modal .modal-footer {
+        padding: 0.85rem 1.6rem;
+    }
+    .add-user-modal .modal-title {
+        color: var(--text-strong);
+        letter-spacing: -0.01em;
+    }
+    /* Keep the dialog inside the viewport and pin the action bar while the
+       optional profile fields scroll. This keeps Confirm & Register visible
+       on laptops and small screens. */
+    .add-user-modal .modal-dialog,
+    .add-user-modal .modal-content,
+    .add-user-modal #addUserForm {
+        max-height: calc(100vh - 2rem);
+        max-height: calc(100dvh - 2rem);
+    }
+    .add-user-modal #addUserForm {
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+    .add-user-modal #addUserForm > .modal-header,
+    .add-user-modal #addUserForm > .modal-footer {
+        flex: 0 0 auto;
+    }
+    .add-user-modal #addUserForm > .modal-body {
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .add-user-modal #addUserForm > .modal-footer {
+        position: relative;
+        z-index: 2;
+        box-shadow: 0 -8px 20px rgba(15, 23, 42, 0.06);
+    }
+    .add-user-modal #addUserSuccess {
+        max-height: calc(100vh - 2rem);
+        max-height: calc(100dvh - 2rem);
+        overflow-y: auto;
+    }
+    .add-user-subtitle {
+        color: var(--text-muted);
+        font-size: 0.82rem;
+        line-height: 1.5;
+        max-width: 620px;
+    }
+    .add-user-email-help {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.35rem;
+    }
+    .add-user-email-hint {
+        color: var(--text-muted);
+        font-size: 0.74rem;
+        line-height: 1.45;
+    }
+    .add-user-inline-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.1rem 0.15rem;
+        border-radius: 4px;
+        color: #2563eb;
+        font-size: 0.76rem;
+        font-weight: 700;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+    .add-user-inline-link:hover {
+        color: #1d4ed8;
+        text-decoration: underline;
+    }
+    .add-user-inline-link:focus-visible {
+        outline: 3px solid rgba(59, 130, 246, 0.4);
+        outline-offset: 2px;
+    }
+    [data-bs-theme="dark"] .add-user-inline-link {
+        color: #93c5fd;
+    }
+    .add-user-step {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        margin: 1.15rem 0 0.6rem;
+    }
+    #addUserErrors + .add-user-step {
+        margin-top: 0.1rem;
+    }
+    .add-user-step-text {
+        color: var(--text-strong);
+        font-size: 0.88rem;
+        font-weight: 700;
+    }
+    .add-user-step-num {
+        display: grid;
+        flex: 0 0 auto;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #e8f0ff;
+        color: #1d4ed8;
+        font-size: 0.72rem;
+        font-weight: 800;
+    }
+    .add-user-step-num--sm {
+        width: 22px;
+        height: 22px;
+        font-size: 0.68rem;
+    }
+    [data-bs-theme="dark"] .add-user-step-num {
+        background: rgba(59, 130, 246, 0.2);
+        color: #93c5fd;
+    }
+    .add-user-modal .form-label {
+        margin-bottom: 0.3rem;
+        color: var(--text-body);
+        font-size: 0.78rem;
+        font-weight: 600;
+    }
+    .add-user-modal .form-control,
+    .add-user-modal .form-select {
+        min-height: 42px;
+        border-radius: 10px;
+    }
+    .add-user-modal .form-text {
+        color: var(--text-muted);
+        font-size: 0.74rem;
+    }
+    .add-user-modal .input-group-text {
+        border-color: var(--border-soft);
+        color: var(--text-muted);
+    }
+
+    /* Role cards — native radios keep keyboard + screen-reader semantics. */
+    .add-user-role-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.65rem;
+    }
+    .add-user-role-option {
+        margin: 0;
+    }
+    .add-user-role-input {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+    .add-user-role-card {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        height: 100%;
+        padding: 0.8rem 0.95rem;
+        border: 1.5px solid var(--border-soft);
+        border-radius: 12px;
+        background: var(--surface-card);
+        cursor: pointer;
+        transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+    }
+    .add-user-role-card:hover {
+        border-color: #93c5fd;
+        transform: translateY(-1px);
+    }
+    .add-user-role-input:checked + .add-user-role-card {
+        border-color: #3b82f6;
+        background: linear-gradient(145deg, #eff6ff 0%, var(--surface-card) 100%);
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.13);
+    }
+    .add-user-role-input:focus-visible + .add-user-role-card {
+        outline: 3px solid rgba(59, 130, 246, 0.4);
+        outline-offset: 2px;
+    }
+    .add-user-role-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 0.1rem;
+    }
+    .add-user-role-icon {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: #eff6ff;
+        color: #2563eb;
+        font-size: 0.95rem;
+    }
+    .add-user-role-check {
+        display: grid;
+        place-items: center;
+        width: 19px;
+        height: 19px;
+        border-radius: 50%;
+        background: #3b82f6;
+        color: #fff;
+        font-size: 0.7rem;
+        opacity: 0;
+        transform: scale(0.7);
+        transition: opacity 0.15s ease, transform 0.15s ease;
+    }
+    .add-user-role-input:checked + .add-user-role-card .add-user-role-check {
+        opacity: 1;
+        transform: scale(1);
+    }
+    .add-user-role-title {
+        color: var(--text-strong);
+        font-size: 0.88rem;
+        font-weight: 700;
+        line-height: 1.25;
+    }
+    .add-user-role-desc {
+        color: var(--text-muted);
+        font-size: 0.74rem;
+        line-height: 1.35;
+    }
+    [data-bs-theme="dark"] .add-user-role-input:checked + .add-user-role-card {
+        background: rgba(59, 130, 246, 0.16);
+    }
+    [data-bs-theme="dark"] .add-user-role-icon {
+        background: rgba(59, 130, 246, 0.18);
+        color: #93c5fd;
+    }
+
+    /* Optional profile toggle — a full-width button-like label backed by a
+       real checkbox, so clicking, keyboard focus, and screen readers all
+       behave the way they should. */
+    .add-user-optional {
+        margin-top: 1.15rem;
+    }
+    .add-user-profile-checkbox {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+    .add-user-profile-toggle {
+        display: flex;
+        align-items: center;
+        gap: 0.6rem;
+        width: 100%;
+        padding: 0.65rem 0.8rem;
+        border: 1px solid var(--border-soft);
+        border-radius: 12px;
+        background: var(--surface-muted);
+        cursor: pointer;
+        transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+    .add-user-profile-toggle:hover {
+        border-color: #93c5fd;
+        background: rgba(59, 130, 246, 0.04);
+    }
+    .add-user-profile-checkbox:checked + .add-user-profile-toggle {
+        border-color: #93c5fd;
+        background: linear-gradient(145deg, rgba(59, 130, 246, 0.07), var(--surface-card));
+        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+    }
+    .add-user-profile-checkbox:focus-visible + .add-user-profile-toggle {
+        outline: 3px solid rgba(59, 130, 246, 0.4);
+        outline-offset: 2px;
+    }
+    .add-user-profile-check {
+        display: grid;
+        flex: 0 0 auto;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 7px;
+        background: var(--surface-card);
+        color: transparent;
+        transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+    .add-user-profile-checkbox:checked + .add-user-profile-toggle .add-user-profile-check {
+        border-color: #2563eb;
+        background: #2563eb;
+        color: #fff;
+    }
+    .add-user-profile-toggle-text {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .add-user-profile-toggle-title {
+        display: block;
+        color: var(--text-strong);
+        font-size: 0.86rem;
+        font-weight: 700;
+        line-height: 1.3;
+    }
+    .add-user-profile-toggle-hint {
+        display: block;
+        color: var(--text-muted);
+        font-size: 0.74rem;
+        line-height: 1.35;
+    }
+    .add-user-profile-chevron {
+        flex: 0 0 auto;
+        color: var(--text-muted);
+        transition: transform 0.2s ease;
+    }
+    .add-user-profile-checkbox:checked + .add-user-profile-toggle .add-user-profile-chevron {
+        transform: rotate(180deg);
+    }
+    .add-user-profile-fields {
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+    }
+    [data-bs-theme="dark"] .add-user-profile-toggle:hover {
+        background: rgba(59, 130, 246, 0.09);
+    }
+    [data-bs-theme="dark"] .add-user-profile-checkbox:checked + .add-user-profile-toggle {
+        background: rgba(59, 130, 246, 0.13);
+    }
+    [data-bs-theme="dark"] .add-user-profile-check {
+        border-color: #475569;
+    }
+
+    /* Keep optional profile details in their own subsection so the section
+       reads as a deliberate choice instead of one long form. */
+    .add-user-subsection + .add-user-subsection {
+        margin-top: 1.1rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--border-soft);
+    }
+    .add-user-subsection-title {
+        display: flex;
+        align-items: center;
+        gap: 0.1rem;
+        margin-bottom: 0.6rem;
+        color: var(--text-strong);
+        font-size: 0.72rem;
+        font-weight: 800;
+        letter-spacing: 0.055em;
+        text-transform: uppercase;
+    }
+    .add-user-subsection-title i {
+        color: #64748b;
+        font-size: 0.9rem;
+    }
+    .add-user-success-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 62px;
+        height: 62px;
+        border-radius: 50%;
+        background: #ecfdf5;
+        color: #059669;
+        font-size: 1.9rem;
+        box-shadow: 0 0 0 8px rgba(16, 185, 129, 0.1);
+    }
+    .add-user-meta {
+        padding: 0.5rem 0.95rem;
+        border: 1px solid var(--border-soft);
+        border-radius: 12px;
+        background: var(--surface-muted);
+        text-align: left;
+    }
+    .add-user-meta > div + div {
+        border-top: 1px solid var(--border-soft);
+    }
+    .add-user-code {
+        display: block;
+        padding: 0.8rem 1rem;
+        border-radius: 12px;
+        background: #0f172a;
+        color: #fbbf24;
+        font-size: clamp(1.05rem, 4vw, 1.45rem);
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-align: center;
+        word-break: break-all;
+        user-select: all;
+    }
+    .add-user-help {
+        color: var(--text-muted);
+        font-size: 0.76rem;
+        line-height: 1.45;
+    }
+
+    /* Inline Gmail feedback: availability, typo suggestions, and server errors. */
+    .add-user-field-feedback {
+        margin-top: 0.4rem;
+        font-size: 0.76rem;
+        line-height: 1.4;
+    }
+    .add-user-field-feedback .add-user-feedback-action {
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+    }
+    .add-user-field-feedback .add-user-feedback-action:focus-visible {
+        outline: 3px solid rgba(59, 130, 246, 0.4);
+        outline-offset: 2px;
+        border-radius: 4px;
+    }
+    .add-user-error-hint {
+        margin-top: 0.45rem;
+        font-size: 0.76rem;
+        line-height: 1.45;
+    }
+
+    /* The one-time code is the only copy the owner will get. Done and
+       Register another stay disabled until the admin confirms they have it. */
+    .add-user-code-ack {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        width: fit-content;
+        max-width: 100%;
+        margin: 0.9rem auto 0;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid var(--border-soft);
+        border-radius: 10px;
+        background: var(--surface-muted);
+        color: var(--text-body);
+        font-size: 0.8rem;
+        font-weight: 600;
+        text-align: left;
+    }
+    .add-user-code-ack .form-check-input {
+        flex: 0 0 auto;
+        margin: 0;
+    }
+    .add-user-success-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 0.5rem;
+    }
+
+    @media (max-width: 575.98px) {
+        .add-user-modal .modal-header,
+        .add-user-modal .modal-body,
+        .add-user-modal .modal-footer {
+            padding-left: 1.1rem;
+            padding-right: 1.1rem;
+        }
+        .add-user-modal .modal-header {
+            padding-top: 1rem;
+            padding-bottom: 0.75rem;
+        }
+        .add-user-modal .modal-body {
+            padding-top: 0.9rem;
+            padding-bottom: 1.1rem;
+        }
+        .add-user-role-grid {
+            grid-template-columns: 1fr;
+        }
+        .add-user-modal #addUserForm > .modal-footer,
+        .add-user-modal #addUserSuccess .modal-footer {
+            gap: 0.5rem;
+        }
+        .add-user-modal #addUserForm > .modal-footer {
+            flex-wrap: nowrap;
+        }
+        .add-user-modal #addUserForm > .modal-footer .btn:first-child {
+            flex: 0 0 auto;
+        }
+        .add-user-modal #addUserForm > .modal-footer .btn:last-child {
+            flex: 1 1 auto;
+            min-width: 0;
+            padding-left: 0.75rem;
+            padding-right: 0.75rem;
+            font-size: 0.85rem;
+        }
+        .add-user-modal #addUserSuccess .modal-footer {
+            flex-direction: column;
+            align-items: stretch;
+        }
+        .add-user-success-actions {
+            width: 100%;
+        }
+        .add-user-success-actions .btn {
+            flex: 1 1 auto;
+        }
+        .add-user-modal #addUserSuccess .modal-footer .btn:last-child {
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+    }
 </style>
 
 <div class="container-fluid py-4">
@@ -684,7 +1332,10 @@
             <h3 class="fw-bold mb-1 text-dark">User Management</h3>
             <p class="text-muted small mb-0">Manage credentials, permissions, and roles for administrators and traffic enforcers.</p>
         </div>
-        <a href="<?= base_url('users/create') ?>" class="btn btn-add-user px-4 py-2.5 shadow-sm d-inline-flex align-items-center justify-content-center">
+        <!-- JS opens the quick-registration modal; without JS the href is a
+             working link to the full create page. -->
+        <a href="<?= esc($usersPath) ?>/create" id="addUserBtn" class="btn btn-add-user px-4 py-2.5 shadow-sm d-inline-flex align-items-center justify-content-center"
+           data-bs-toggle="modal" data-bs-target="#addUserModal" aria-controls="addUserModal">
             <i class="bi bi-person-plus-fill me-2 fs-6"></i>
             <span>Add New User</span>
         </a>
@@ -714,7 +1365,7 @@
     ?>
     <div class="row g-3 mb-4 anim-fade-up anim-delay-1">
         <div class="col-12 col-md-4">
-            <a href="<?= base_url('users') ?>" class="stat-chip chip-total js-filter-link <?= $currentRole === '' ? 'active' : '' ?>">
+            <a href="<?= esc($usersPath) ?>" class="stat-chip chip-total js-filter-link <?= $currentRole === '' ? 'active' : '' ?>">
                 <div class="stat-icon bg-indigo bg-opacity-10 text-primary" style="background: rgba(99, 102, 241, 0.1); color: #4f46e5 !important;">
                     <i class="bi bi-people-fill"></i>
                 </div>
@@ -725,7 +1376,7 @@
             </a>
         </div>
         <div class="col-12 col-md-4">
-            <a href="<?= base_url('users?role=admin') ?>" class="stat-chip chip-admin js-filter-link <?= $currentRole === 'admin' ? 'active' : '' ?>">
+            <a href="<?= esc($usersPath) ?>?role=admin" class="stat-chip chip-admin js-filter-link <?= $currentRole === 'admin' ? 'active' : '' ?>">
                 <div class="stat-icon" style="background: rgba(0, 102, 255, 0.1); color: #0066ff;">
                     <i class="bi bi-shield-check"></i>
                 </div>
@@ -736,7 +1387,7 @@
             </a>
         </div>
         <div class="col-12 col-md-4">
-            <a href="<?= base_url('users?role=enforcer') ?>" class="stat-chip chip-enforcer js-filter-link <?= $currentRole === 'enforcer' ? 'active' : '' ?>">
+            <a href="<?= esc($usersPath) ?>?role=enforcer" class="stat-chip chip-enforcer js-filter-link <?= $currentRole === 'enforcer' ? 'active' : '' ?>">
                 <div class="stat-icon" style="background: rgba(132, 204, 22, 0.14); color: #4d7c0f;">
                     <i class="bi bi-person-badge"></i>
                 </div>
@@ -750,7 +1401,7 @@
 
     <!-- Filter Card -->
     <div class="filter-card p-3 mb-4 anim-fade-up anim-delay-2">
-        <form method="GET" action="<?= base_url('users') ?>" class="row g-2 align-items-center" id="filterForm">
+        <form method="GET" action="<?= esc($usersPath) ?>" class="row g-2 align-items-center" id="filterForm">
             <div class="col-12 col-md-6 col-lg-4">
                 <div class="search-input-wrap">
                     <label class="visually-hidden" for="searchInput">Search users by username, email or name</label>
@@ -781,7 +1432,7 @@
                 </select>
             </div>
             <div class="col-12 col-sm-6 col-md-3 col-lg-3 d-flex justify-content-sm-end gap-2">
-                <a href="<?= base_url('users') ?>" class="btn btn-light border btn-reset-filter js-filter-link px-3.5 d-inline-flex align-items-center" data-reset="1">
+                <a href="<?= esc($usersPath) ?>" class="btn btn-light border btn-reset-filter js-filter-link px-3.5 d-inline-flex align-items-center" data-reset="1">
                     <i class="bi bi-arrow-clockwise me-1.5 fs-6"></i> Reset
                 </a>
             </div>
@@ -802,6 +1453,22 @@
             <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
             <div><?= session()->getFlashdata('error') ?></div>
             <button type="button" class="btn-close ms-auto" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    <?php endif; ?>
+
+    <?php $registrationErrors = session()->getFlashdata('errors'); ?>
+    <?php if (is_array($registrationErrors) && $registrationErrors !== []): ?>
+        <div class="alert alert-danger alert-dismissible fade show border-0 shadow-sm mb-4" style="border-radius: 12px;" role="alert" aria-live="assertive">
+            <div class="d-flex align-items-center mb-1">
+                <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+                <strong class="small">Please correct the following:</strong>
+            </div>
+            <ul class="mb-0 ps-4 small">
+                <?php foreach ($registrationErrors as $registrationError): ?>
+                    <li><?= esc($registrationError) ?></li>
+                <?php endforeach; ?>
+            </ul>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     <?php endif; ?>
 
@@ -847,226 +1514,13 @@
 
     <!-- Users Table Card -->
     <div class="users-table-card anim-fade-up anim-delay-3" id="usersResults" aria-busy="false">
-        <!-- Desktop Table View -->
-        <div class="table-responsive d-none d-lg-block">
-            <table class="table align-middle mb-0" id="userTable">
-                <thead>
-                    <tr>
-                        <th class="ps-4" style="width: 70px;">ID</th>
-                        <th style="min-width: 220px;">User / Email</th>
-                        <th style="min-width: 180px;">Full Name</th>
-                        <th class="text-center" style="width: 80px;">Age</th>
-                        <th style="width: 140px;">Role</th>
-                        <th style="width: 155px;">Status</th>
-                        <th class="pe-4 text-end" style="width: 170px;">Actions</th>
-                    </tr>
-                </thead>
-                <tbody id="userTableBody">
-                    <?php if (empty($users)): ?>
-                        <tr id="emptyStaticRow">
-                            <td colspan="7" class="text-center py-5 text-muted">
-                                <div class="py-4">
-                                    <i class="bi bi-person-x fs-1 d-block mb-2 opacity-50 text-secondary"></i>
-                                    <h6 class="fw-bold mb-1">No users found</h6>
-                                    <p class="small text-muted mb-0">No records match the selected filter criteria.</p>
-                                </div>
-                            </td>
-                        </tr>
-                    <?php else: ?>
-                        <?php foreach ($users as $user): ?>
-                            <?php 
-                                $userRole = strtolower((string) ($user['role'] ?? 'enforcer'));
-                                $roleColors = [
-                                    'admin' => ['bg' => 'linear-gradient(135deg, #0066ff 0%, #0052cc 100%)', 'icon' => 'bi-shield-check'],
-                                    'enforcer' => ['bg' => 'linear-gradient(135deg, #84cc16 0%, #4d7c0f 100%)', 'icon' => 'bi-person-badge']
-                                ];
-                                $avatarMeta = $roleColors[$userRole] ?? ['bg' => '#64748b', 'icon' => 'bi-person'];
-                                $fullName = trim(($user['firstname'] ?? '') . ' ' . ($user['lastname'] ?? ''));
-                                if (empty($fullName)) {
-                                    $fullName = '—';
-                                }
-                                $isEnforcer = $userRole === 'enforcer';
-                                $dutyStatus = $isEnforcer ? (string) ($user['duty_status'] ?? 'Active Patrol') : '';
-                                $dutyInfo   = $isEnforcer ? $dutyMeta($dutyStatus) : null;
-                            ?>
-                            <tr class="user-row" data-search="<?= esc(strtolower($user['username'] . ' ' . $user['email'] . ' ' . $fullName . ' ' . $userRole . ' ' . $dutyStatus)) ?>">
-                                <td class="ps-4">
-                                    <span class="text-muted fw-bold small">#<?= esc($user['id']) ?></span>
-                                </td>
-                                <td>
-                                    <div class="d-flex align-items-center">
-                                        <div class="user-avatar text-white me-3" style="background: <?= $avatarMeta['bg'] ?>;">
-                                            <?= strtoupper(substr((string) $user['username'], 0, 1)) ?>
-                                        </div>
-                                        <div>
-                                            <div class="fw-bold text-dark lh-sm mb-0.5"><?= esc($user['username']) ?></div>
-                                            <div class="text-muted small" style="font-size: 0.8rem;"><?= esc($user['email']) ?></div>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td>
-                                    <span class="fw-semibold text-dark"><?= esc($fullName) ?></span>
-                                </td>
-                                <td class="text-center">
-                                    <span class="badge bg-light text-secondary border px-2 py-1"><?= esc((string) ($user['age'] ?? '—')) ?></span>
-                                </td>
-                                <td>
-                                    <span class="role-pill <?= esc($userRole) ?>">
-                                        <i class="bi <?= $avatarMeta['icon'] ?>"></i>
-                                        <?= esc($userRole) ?>
-                                    </span>
-                                </td>
-                                <td>
-                                    <?php if ($isEnforcer): ?>
-                                        <span class="duty-status-pill <?= esc($dutyInfo['class']) ?>"
-                                              data-id="<?= (int) $user['id'] ?>"
-                                              data-duty="<?= esc($dutyStatus) ?>"
-                                              title="Duty status set by this enforcer">
-                                            <span class="dot"></span> <?= esc($dutyInfo['label']) ?>
-                                        </span>
-                                    <?php elseif (($user['status'] ?? '') === 'active'): ?>
-                                        <span class="status-dot-pill active">
-                                            <span class="dot"></span> Active
-                                        </span>
-                                    <?php else: ?>
-                                        <span class="status-dot-pill inactive">
-                                            <span class="dot"></span> Inactive
-                                        </span>
-                                    <?php endif; ?>
-                                </td>
-                                <td class="pe-4 text-end">
-                                    <div class="d-inline-flex gap-1.5 align-items-center">
-                                        <?php if ($isEnforcer): ?>
-                                            <a href="<?= base_url('users/view-enforcer/' . $user['id']) ?>" class="action-btn btn-view" title="View Enforcer Profile" aria-label="View enforcer profile for <?= esc($user['username']) ?>">
-                                                <i class="bi bi-person-vcard"></i>
-                                            </a>
-                                        <?php endif; ?>
-
-                                        <a href="<?= base_url('users/edit/' . $user['id']) ?>" class="action-btn btn-edit" title="Edit User" aria-label="Edit user <?= esc($user['username']) ?>">
-                                            <i class="bi bi-pencil-square"></i>
-                                        </a>
-
-                                        <!-- Credential + destructive actions share one menu so Delete can never be mis-tapped beside View/Edit. Bootstrap handles outside-click, Escape and arrow-key navigation. -->
-                                         <div class="dropdown">
-                                             <button type="button" class="action-btn" id="userActions<?= (int) $user['id'] ?>"
-                                                     data-bs-toggle="dropdown" aria-expanded="false"
-                                                     aria-label="More actions for <?= esc($user['username']) ?>">
-                                                 <i class="bi bi-three-dots" aria-hidden="true"></i>
-                                             </button>
-                                             <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="userActions<?= (int) $user['id'] ?>">
-                                                 <li><button type="button" class="dropdown-item btn-reset-password"
-                                                             data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>">
-                                                         <i class="bi bi-key me-2" aria-hidden="true"></i>Reset password
-                                                     </button></li>
-                                                 <li><button type="button" class="dropdown-item btn-recovery-code"
-                                                             data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>">
-                                                         <i class="bi bi-shield-plus me-2" aria-hidden="true"></i>Generate recovery code
-                                                     </button></li>
-                                                 <li><hr class="dropdown-divider"></li>
-                                                 <li><button type="button" class="dropdown-item text-danger btn-delete-user"
-                                                             data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>">
-                                                         <i class="bi bi-trash3 me-2" aria-hidden="true"></i>Delete user
-                                                     </button></li>
-                                             </ul>
-                                         </div>
-                                    </div>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-        </div>
-
-        <!-- Mobile & Tablet Responsive Cards -->
-        <div class="d-lg-none p-3" id="mobileUsersRegion">
-            <?php if (empty($users)): ?>
-                <div class="text-center py-5 text-muted">
-                    <i class="bi bi-person-x fs-1 d-block mb-2 opacity-50"></i>
-                    No users found.
-                </div>
-            <?php else: ?>
-                <div class="row g-3" id="mobileCardsContainer">
-                    <?php foreach ($users as $user): ?>
-                        <?php 
-                            $userRole = strtolower((string) ($user['role'] ?? 'enforcer'));
-                            $fullName = trim(($user['firstname'] ?? '') . ' ' . ($user['lastname'] ?? ''));
-                            if (empty($fullName)) $fullName = '—';
-                            $isEnforcer = $userRole === 'enforcer';
-                            $dutyStatus = $isEnforcer ? (string) ($user['duty_status'] ?? 'Active Patrol') : '';
-                            $dutyInfo   = $isEnforcer ? $dutyMeta($dutyStatus) : null;
-                        ?>
-                        <div class="col-12 mobile-user-card" data-search="<?= esc(strtolower($user['username'] . ' ' . $user['email'] . ' ' . $fullName . ' ' . $userRole . ' ' . $dutyStatus)) ?>">
-                            <div class="user-mobile-card">
-                                <div class="d-flex justify-content-between align-items-start mb-3">
-                                    <div class="d-flex align-items-center">
-                                        <div class="user-avatar text-white me-2.5" style="background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%); width: 42px; height: 42px;">
-                                            <?= strtoupper(substr((string) $user['username'], 0, 1)) ?>
-                                        </div>
-                                        <div>
-                                            <div class="fw-bold text-dark"><?= esc($user['username']) ?></div>
-                                            <div class="text-muted small" style="font-size: 0.78rem;"><?= esc($user['email']) ?></div>
-                                        </div>
-                                    </div>
-                                    <span class="role-pill <?= esc($userRole) ?>">
-                                        <?= esc($userRole) ?>
-                                    </span>
-                                </div>
-
-                                <div class="bg-light p-2.5 rounded-3 mb-3 small d-flex justify-content-between align-items-center">
-                                    <div>
-                                        <span class="text-muted">Name:</span> <strong><?= esc($fullName) ?></strong>
-                                    </div>
-                                    <div>
-                                        <?php if ($isEnforcer): ?>
-                                            <span class="duty-status-pill <?= esc($dutyInfo['class']) ?>"
-                                                  data-id="<?= (int) $user['id'] ?>"
-                                                  data-duty="<?= esc($dutyStatus) ?>"
-                                                  title="Duty status set by this enforcer">
-                                                <span class="dot"></span> <?= esc($dutyInfo['label']) ?>
-                                            </span>
-                                        <?php elseif (($user['status'] ?? '') === 'active'): ?>
-                                            <span class="badge bg-success bg-opacity-10 text-success">Active</span>
-                                        <?php else: ?>
-                                            <span class="badge bg-secondary bg-opacity-10 text-secondary">Inactive</span>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
-
-                                <div class="d-flex gap-2">
-                                    <?php if ($isEnforcer): ?>
-                                        <a href="<?= base_url('users/view-enforcer/' . $user['id']) ?>" class="btn btn-sm btn-outline-info flex-grow-1">
-                                            <i class="bi bi-person-vcard me-1"></i> View
-                                        </a>
-                                    <?php endif; ?>
-                                    <a href="<?= base_url('users/edit/' . $user['id']) ?>" class="btn btn-sm btn-outline-primary flex-grow-1">
-                                        <i class="bi bi-pencil me-1"></i> Edit
-                                    </a>
-                                    <button type="button" class="btn btn-sm btn-outline-warning btn-reset-password" data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>" title="Reset Password" aria-label="Reset password for <?= esc($user['username']) ?>">
-                                        <i class="bi bi-key"></i>
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-outline-info btn-recovery-code" data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>" title="Generate Recovery Code" aria-label="Generate recovery code for <?= esc($user['username']) ?>">
-                                        <i class="bi bi-shield-plus"></i>
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-outline-danger btn-delete-user" data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>" title="Delete User" aria-label="Delete user <?= esc($user['username']) ?>">
-                                        <i class="bi bi-trash3"></i>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    <?php endforeach; ?>
-                </div>
-            <?php endif; ?>
-        </div>
-
-        <!-- Pagination Footer -->
-        <div class="card-footer bg-white border-top py-3 px-4">
-            <div class="pagination-container" id="paginationContainer" aria-label="Users pagination">
-                <?= $pager->links('users', 'bootstrap_pagination') ?>
-            </div>
-        </div>
+        <?= $this->include('admin/users/_results', [
+            'users' => $users,
+            'pager' => $pager,
+            'usersPath' => $usersPath,
+            'dutyMeta' => $dutyMeta,
+        ]) ?>
     </div>
-</div>
 
 <!-- Reset Password Modal -->
 <div class="modal fade" id="resetPasswordModal" tabindex="-1" aria-labelledby="resetPasswordModalTitle" aria-hidden="true">
@@ -1097,7 +1551,7 @@
                         <div class="input-group">
                             <span class="input-group-text bg-light border-end-0"><i class="bi bi-shield-lock text-muted"></i></span>
                             <input type="password" name="password" id="new_password" class="form-control border-start-0 border-end-0" placeholder="Enter new password (min. 5 chars)" required minlength="5">
-                            <button class="btn btn-outline-secondary border-start-0 bg-light" type="button" id="togglePassword">
+                            <button class="btn btn-outline-secondary border-start-0 bg-light" type="button" id="togglePassword" aria-label="Show password" aria-pressed="false">
                                 <i class="bi bi-eye"></i>
                             </button>
                         </div>
@@ -1191,6 +1645,237 @@
     </div>
 </div>
 
+<!-- Add New User Modal — quick Gmail registration.
+     Profile details are entirely optional and every field may be left blank.
+     The admin never sets a password; the owner chooses a private one with a
+     one-time setup code that is shown only once. -->
+<div class="modal fade add-user-modal" id="addUserModal" tabindex="-1" aria-labelledby="addUserModalTitle"
+     aria-describedby="addUserModalDesc" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="addUserForm" method="POST" action="<?= esc($usersPath) ?>/register-gmail">
+                <?= csrf_field() ?>
+                <div class="modal-header">
+                    <div class="pe-3">
+                        <h5 class="modal-title fw-bold mb-1" id="addUserModalTitle">Add New User</h5>
+                        <p class="add-user-subtitle mb-0" id="addUserModalDesc">
+                            Register with Gmail, assign a role, and add only the details you need.
+                        </p>
+                    </div>
+                    <button type="button" class="btn-close" id="addUserCloseBtn" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+
+                <div class="modal-body">
+                    <div id="addUserErrors" class="alert alert-danger border-0 py-2 px-3 d-none" role="alert" aria-live="assertive"></div>
+
+                    <div class="add-user-step">
+                        <span class="add-user-step-num" aria-hidden="true">1</span>
+                        <span class="add-user-step-text"><span class="visually-hidden">Step 1: </span>Gmail account</span>
+                        <span class="text-danger" aria-hidden="true">*</span>
+                    </div>
+                    <label class="visually-hidden" for="addUserEmail">Gmail address</label>
+                    <div class="input-group">
+                        <span class="input-group-text"><i class="bi bi-envelope" aria-hidden="true"></i></span>
+                        <input type="email" name="email" id="addUserEmail" class="form-control"
+                               placeholder="name@gmail.com" required autocomplete="off"
+                               inputmode="email" autocapitalize="none" spellcheck="false"
+                               aria-describedby="addUserEmailHelp addUserEmailFeedback">
+                    </div>
+                    <div class="add-user-field-feedback" id="addUserEmailFeedback" aria-live="polite"></div>
+                    <div class="add-user-email-help mt-2" id="addUserEmailHelp">
+                        <span class="add-user-email-hint">
+                            Only <strong>@gmail.com</strong> addresses are accepted. The user signs in with this Gmail
+                            address; a username is generated automatically and can be edited later.
+                        </span>
+                        <a class="add-user-inline-link" href="https://accounts.google.com/signup"
+                           target="_blank" rel="noopener">
+                            Create a Gmail account <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+                        </a>
+                    </div>
+
+                    <div class="add-user-step">
+                        <span class="add-user-step-num" aria-hidden="true">2</span>
+                        <span class="add-user-step-text"><span class="visually-hidden">Step 2: </span>System role</span>
+                        <span class="text-danger" aria-hidden="true">*</span>
+                    </div>
+                    <div class="add-user-role-grid" role="radiogroup" aria-label="System role">
+                        <div class="add-user-role-option">
+                            <input class="add-user-role-input" type="radio" name="role" id="addUserRoleEnforcer" value="enforcer" required checked>
+                            <label class="add-user-role-card" for="addUserRoleEnforcer">
+                                <span class="add-user-role-top">
+                                    <span class="add-user-role-icon" aria-hidden="true"><i class="bi bi-person-badge"></i></span>
+                                    <span class="add-user-role-check" aria-hidden="true"><i class="bi bi-check2"></i></span>
+                                </span>
+                                <span class="add-user-role-title">Traffic Enforcer</span>
+                                <span class="add-user-role-desc">Issue citations &amp; roadside inspections</span>
+                            </label>
+                        </div>
+                        <div class="add-user-role-option">
+                            <input class="add-user-role-input" type="radio" name="role" id="addUserRoleAdmin" value="admin">
+                            <label class="add-user-role-card" for="addUserRoleAdmin">
+                                <span class="add-user-role-top">
+                                    <span class="add-user-role-icon" aria-hidden="true"><i class="bi bi-shield-lock"></i></span>
+                                    <span class="add-user-role-check" aria-hidden="true"><i class="bi bi-check2"></i></span>
+                                </span>
+                                <span class="add-user-role-title">Administrator</span>
+                                <span class="add-user-role-desc">Full system, reports &amp; staff controls</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="add-user-optional">
+                        <input class="add-user-profile-checkbox" type="checkbox" name="fill_profile" id="addUserFillProfile" value="1" aria-controls="addUserProfileFields">
+                        <label class="add-user-profile-toggle" for="addUserFillProfile">
+                            <span class="add-user-step-num add-user-step-num--sm" aria-hidden="true">3</span>
+                            <span class="add-user-profile-check" aria-hidden="true"><i class="bi bi-check-lg"></i></span>
+                            <span class="add-user-profile-toggle-text">
+                                <span class="add-user-profile-toggle-title"><span class="visually-hidden">Step 3: </span>User details</span>
+                                <span class="add-user-profile-toggle-hint">Only add what you need — every field can stay blank.</span>
+                            </span>
+                            <i class="bi bi-chevron-down add-user-profile-chevron" aria-hidden="true"></i>
+                        </label>
+
+                        <fieldset id="addUserProfileFields" class="add-user-profile-fields mt-3 d-none" disabled>
+                            <div class="add-user-subsection">
+                                <div class="add-user-subsection-title">
+                                    <i class="bi bi-person-vcard me-2" aria-hidden="true"></i>Personal details
+                                </div>
+                                <div class="add-user-help mb-2">
+                                    <i class="bi bi-shield-check me-1" aria-hidden="true"></i>
+                                    Only add details you are authorized to store. Blank fields stay empty.
+                                </div>
+                                <div class="row g-2 g-md-3">
+                                    <div class="col-12 col-sm-5">
+                                        <label class="form-label" for="addUserFirstname">First name</label>
+                                        <input type="text" name="firstname" id="addUserFirstname" class="form-control"
+                                               maxlength="100" autocomplete="off">
+                                    </div>
+                                    <div class="col-12 col-sm-5">
+                                        <label class="form-label" for="addUserLastname">Last name</label>
+                                        <input type="text" name="lastname" id="addUserLastname" class="form-control"
+                                               maxlength="100" autocomplete="off">
+                                    </div>
+                                    <div class="col-12 col-sm-2">
+                                        <label class="form-label" for="addUserMiddleInitial">M.I.</label>
+                                        <input type="text" name="middle_initial" id="addUserMiddleInitial" class="form-control text-center"
+                                               maxlength="10" autocomplete="off">
+                                    </div>
+
+                                    <div class="col-12 col-sm-5 col-md-4">
+                                        <label class="form-label" for="addUserBirthdate">Birthdate</label>
+                                        <input type="date" name="birthdate" id="addUserBirthdate" class="form-control">
+                                    </div>
+                                    <div class="col-6 col-sm-3">
+                                        <label class="form-label" for="addUserAge">Age <span class="text-muted fw-normal">(auto)</span></label>
+                                        <input type="number" name="age" id="addUserAge" class="form-control"
+                                               readonly min="1" max="120" tabindex="-1" placeholder="—">
+                                    </div>
+                                    <div class="col-12 col-sm-4 col-md-5">
+                                        <label class="form-label" for="addUserLicense">Driver's license no.</label>
+                                        <input type="text" name="license_number" id="addUserLicense" class="form-control"
+                                               placeholder="F02-00-123456" maxlength="50" autocomplete="off">
+                                    </div>
+
+                                    <div class="col-12 col-sm-4">
+                                        <label class="form-label" for="addUserContact">Contact number</label>
+                                        <input type="tel" name="contact_number" id="addUserContact" class="form-control"
+                                               placeholder="0917 123 4567" maxlength="20" inputmode="tel" autocomplete="off">
+                                    </div>
+                                    <div class="col-12 col-sm-8">
+                                        <label class="form-label" for="addUserAddress">Complete address</label>
+                                        <input type="text" name="address" id="addUserAddress" class="form-control"
+                                               maxlength="255" autocomplete="off">
+                                    </div>
+
+                                    <div class="col-12" id="addUserStationGroup">
+                                        <label class="form-label" for="addUserStation">Assigned duty station <span class="text-muted fw-normal">(enforcers)</span></label>
+                                        <input type="text" name="assigned_station" id="addUserStation" class="form-control"
+                                               placeholder="e.g. Ceres Terminal" maxlength="255" autocomplete="off">
+                                    </div>
+                                </div>
+                            </div>
+                        </fieldset>
+                    </div>
+
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border px-3" id="addUserCancelBtn" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary px-4 fw-bold" id="addUserSubmitBtn">
+                        <i class="bi bi-check2-circle me-2"></i>Confirm &amp; Register
+                    </button>
+                </div>
+            </form>
+
+            <!-- Success state: the one-time code is shown here and nowhere else. -->
+            <div id="addUserSuccess" class="d-none" role="status" aria-live="polite">
+                <div class="modal-body py-4 text-center">
+                    <div class="add-user-success-icon mx-auto mb-3"><i class="bi bi-check2-circle" aria-hidden="true"></i></div>
+                    <h5 class="fw-bold mb-1">Account registered</h5>
+                    <p class="add-user-help mb-3" id="addUserSuccessIntro">
+                        Give the one-time setup code to the account owner. They choose their own password —
+                        you never need to know it.
+                    </p>
+
+                    <div class="add-user-meta mb-3">
+                        <div class="d-flex justify-content-between gap-3 py-1">
+                            <span class="text-muted">Username</span>
+                            <strong id="addUserSuccessUsername" class="text-dark"></strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-3 py-1">
+                            <span class="text-muted">Gmail</span>
+                            <strong id="addUserSuccessEmail" class="text-dark text-break"></strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-3 py-1">
+                            <span class="text-muted">Role</span>
+                            <strong id="addUserSuccessRole" class="text-dark text-capitalize"></strong>
+                        </div>
+                        <div class="d-flex justify-content-between gap-3 py-1">
+                            <span class="text-muted">Sign-in</span>
+                            <strong id="addUserSuccessSignIn" class="text-dark">Setup code</strong>
+                        </div>
+                    </div>
+
+                    <div class="text-uppercase fw-bold text-muted mb-1" id="addUserCodeLabel"
+                         style="font-size: 0.68rem; letter-spacing: 0.07em;">One-time setup code</div>
+                    <code class="add-user-code" id="addUserSetupCode"></code>
+                    <div class="add-user-help mt-2" id="addUserCodeHelp">
+                        Shown only once and works only once, on the Forgot Password page.
+                    </div>
+
+                    <div class="d-flex justify-content-center gap-2 flex-wrap mt-3">
+                        <button type="button" class="btn btn-primary btn-sm" id="addUserCopyCode">
+                            <i class="bi bi-clipboard me-1"></i>Copy code
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="addUserCopyInvite">
+                            <i class="bi bi-send me-1"></i>Copy invite message
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="addUserDownloadInvite">
+                            <i class="bi bi-download me-1"></i>Download invite
+                        </button>
+                        <a class="btn btn-outline-primary btn-sm" id="addUserForgotLink"
+                           href="<?= esc($forgotPasswordPath) ?>" target="_blank" rel="noopener">
+                            <i class="bi bi-box-arrow-up-right me-1"></i>Open Forgot Password
+                        </a>
+                    </div>
+
+                    <div class="add-user-code-ack">
+                        <input class="form-check-input" type="checkbox" id="addUserCodeAcknowledged">
+                        <label class="form-check-label" for="addUserCodeAcknowledged">I've copied or shared this code</label>
+                    </div>
+                </div>
+                <div class="modal-footer justify-content-between">
+                    <span class="add-user-help" id="addUserFooterNote"><i class="bi bi-info-circle me-1"></i>Copy the code before leaving this window. If you lose it, generate a new one from the user's row.</span>
+                    <div class="add-user-success-actions">
+                        <button type="button" class="btn btn-outline-secondary px-3" id="addUserRegisterAnotherBtn" disabled>Register another</button>
+                        <button type="button" class="btn btn-outline-primary px-4 fw-bold" id="addUserDoneBtn" disabled>Done</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
@@ -1230,15 +1915,9 @@
         }
 
         function urlFor(params) {
-            const url = new URL(<?= json_encode(base_url('users')) ?>, window.location.origin);
+            const url = new URL(USERS_PATH, window.location.origin);
             params.forEach((value, key) => url.searchParams.set(key, value));
             return url.pathname + url.search;
-        }
-
-        function swapRegion(doc, selector) {
-            const fresh = doc.querySelector(selector);
-            const stale = document.querySelector(selector);
-            if (fresh && stale) stale.replaceWith(fresh);
         }
 
         function syncControlsFromUrl(url) {
@@ -1251,6 +1930,8 @@
 
         async function loadUsers(url, push) {
             if (activeFetch) activeFetch.abort();
+            // A user action always outranks the background duty feed.
+            abortDutyPoll();
             const controller = new AbortController();
             activeFetch = controller;
             if (results) results.setAttribute('aria-busy', 'true');
@@ -1264,21 +1945,25 @@
                 if (!response.ok) throw new Error('Request failed');
 
                 const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
-                swapRegion(doc, '#userTableBody');
-                swapRegion(doc, '#mobileUsersRegion');
-                swapRegion(doc, '#paginationContainer');
+                const fresh = doc.querySelector('#usersResultsContent');
+                if (!fresh || !results) throw new Error('Results fragment missing');
 
-                const freshInput = doc.querySelector('#searchInput');
-                if (searchInput && freshInput) searchInput.value = freshInput.value;
+                // Only the table, mobile cards and pager travel over the wire.
+                results.innerHTML = fresh.innerHTML;
                 if (clearBtn) clearBtn.style.display = searchInput && searchInput.value ? 'block' : 'none';
 
                 if (push !== false) history.pushState({}, '', url);
 
-                // Fresh rows may contain new duty pills — repaint from the
-                // last feed so the badges stay consistent without a reload.
-                if (lastStatuses) {
-                    Object.keys(lastStatuses).forEach(id => paintDutyStatus(id, lastStatuses[id]));
-                }
+                // The fragment is rendered from the DB when this response was
+                // built, so it is newer than any cached poll result. Keep the
+                // feed in sync with what was just rendered — never overwrite
+                // the fresh badges with a possibly stale poll value.
+                if (!lastStatuses) lastStatuses = {};
+                results.querySelectorAll('.duty-status-pill[data-id]').forEach(function (pill) {
+                    if (pill.dataset.id && pill.dataset.duty) {
+                        lastStatuses[pill.dataset.id] = pill.dataset.duty;
+                    }
+                });
             } catch (error) {
                 if (error.name !== 'AbortError') {
                     // Non-blocking: keep the current list and clear busy state.
@@ -1303,7 +1988,7 @@
             searchInput.addEventListener('input', function () {
                 if (clearBtn) clearBtn.style.display = this.value ? 'block' : 'none';
                 clearTimeout(searchTimer);
-                searchTimer = setTimeout(() => loadUsers(urlFor(currentQuery())), 220);
+                searchTimer = setTimeout(() => loadUsers(urlFor(currentQuery())), 80);
             });
             searchInput.addEventListener('keydown', function (e) {
                 if (e.key === 'Escape' && this.value) { e.preventDefault(); clearSearch(); }
@@ -1470,7 +2155,7 @@
                 if (resetUsernameSpan) resetUsernameSpan.textContent = resetBtn.dataset.username;
                 const newPasswordInput = document.getElementById('new_password');
                 if (newPasswordInput) newPasswordInput.value = '';
-                if (resetPasswordForm) resetPasswordForm.action = `<?= base_url('users/reset-password') ?>/${resetBtn.dataset.id}`;
+                if (resetPasswordForm) resetPasswordForm.action = `${USERS_PATH}/reset-password/${resetBtn.dataset.id}`;
                 if (resetModal) resetModal.show();
                 return;
             }
@@ -1478,7 +2163,7 @@
             const recoveryBtn = e.target.closest('.btn-recovery-code');
             if (recoveryBtn) {
                 if (recoveryUsernameSpan) recoveryUsernameSpan.textContent = recoveryBtn.dataset.username;
-                if (recoveryCodeForm) recoveryCodeForm.action = `<?= base_url('users/recovery-code') ?>/${recoveryBtn.dataset.id}`;
+                if (recoveryCodeForm) recoveryCodeForm.action = `${USERS_PATH}/recovery-code/${recoveryBtn.dataset.id}`;
                 if (recoveryStep1) recoveryStep1.classList.remove('d-none');
                 if (recoveryStep2) recoveryStep2.classList.add('d-none');
                 if (recoveryGenerateBtn) {
@@ -1495,20 +2180,20 @@
                 const username = escapeHtml(deleteBtn.dataset.username);
                 Swal.fire({
                     title: 'Delete User?',
-                    html: `Are you sure you want to delete user <strong>"${username}"</strong>?<br><span class="text-danger small">This action cannot be undone.</span>`,
+                    html: `Are you sure you want to delete user <strong>"${username}"</strong>?<br><span class="swal-danger-note"><i class="bi bi-exclamation-triangle-fill"></i> This action cannot be undone.</span>`,
                     icon: 'warning',
                     showCancelButton: true,
-                    confirmButtonColor: '#ef4444',
-                    cancelButtonColor: 'var(--text-subtle, #5c6b80)',
-                    confirmButtonText: '<i class="bi bi-trash3 me-1"></i> Yes, Delete',
+                    confirmButtonColor: '#dc2626',
                     cancelButtonText: 'Cancel',
+                    confirmButtonText: '<i class="bi bi-trash3 me-1"></i> Yes, Delete',
                     reverseButtons: true,
-                    customClass: { popup: 'rounded-4 shadow-lg' }
+                    focusCancel: true,
+                    customClass: { popup: 'swal-danger' }
                 }).then((result) => {
                     if (!result.isConfirmed) return;
                     const form = document.createElement('form');
                     form.method = 'POST';
-                    form.action = `<?= base_url('users/delete') ?>/${deleteBtn.dataset.id}`;
+                    form.action = `${USERS_PATH}/delete/${deleteBtn.dataset.id}`;
                     const csrfInput = document.createElement('input');
                     csrfInput.type = 'hidden';
                     csrfInput.name = '<?= csrf_token() ?>';
@@ -1574,6 +2259,799 @@
                 passwordInput.setAttribute('type', type);
                 this.querySelector('i').classList.toggle('bi-eye');
                 this.querySelector('i').classList.toggle('bi-eye-slash');
+                const visible = type === 'text';
+                this.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+                this.setAttribute('aria-pressed', String(visible));
+            });
+        }
+
+        /* ============================================================
+           Add New User modal — quick Gmail registration. Profile fields
+           are opt-in and all optional. The admin never handles a password:
+           the owner chooses a private one with a one-time setup code.
+           ============================================================ */
+        const addUserModalEl    = document.getElementById('addUserModal');
+        const addUserForm       = document.getElementById('addUserForm');
+        const addUserSuccess    = document.getElementById('addUserSuccess');
+        const addUserErrors     = document.getElementById('addUserErrors');
+        const addUserSubmitBtn  = document.getElementById('addUserSubmitBtn');
+        const addUserCancelBtn  = document.getElementById('addUserCancelBtn');
+        const addUserCloseBtn   = document.getElementById('addUserCloseBtn');
+        const addUserEmail      = document.getElementById('addUserEmail');
+        const addUserEmailFeedback = document.getElementById('addUserEmailFeedback');
+        const addUserFillProfile = document.getElementById('addUserFillProfile');
+        const addUserProfileFields = document.getElementById('addUserProfileFields');
+        const addUserBirthdate  = document.getElementById('addUserBirthdate');
+        const addUserAge        = document.getElementById('addUserAge');
+        const addUserStationGroup = document.getElementById('addUserStationGroup');
+        const addUserStation    = document.getElementById('addUserStation');
+        const addUserCodeAcknowledged = document.getElementById('addUserCodeAcknowledged');
+        const addUserDoneBtn    = document.getElementById('addUserDoneBtn');
+        const addUserRegisterAnotherBtn = document.getElementById('addUserRegisterAnotherBtn');
+        const addUserDownloadInviteBtn = document.getElementById('addUserDownloadInvite');
+
+        const USERS_PATH           = <?= json_encode($usersPath) ?>;
+        const LOGIN_PATH           = <?= json_encode($routePath('login')) ?>;
+        const FORGOT_PASSWORD_PATH = <?= json_encode($forgotPasswordPath) ?>;
+        const CSRF_TOKEN_NAME      = <?= json_encode(csrf_token()) ?>;
+        const LOGIN_URL            = new URL(LOGIN_PATH, window.location.origin).href;
+        const FORGOT_PASSWORD_URL  = new URL(FORGOT_PASSWORD_PATH, window.location.origin).href;
+        const ADD_USER_SUBMIT_LABEL = '<i class="bi bi-check2-circle me-2"></i>Confirm &amp; Register';
+
+        // The form state closes like a normal modal (Escape, backdrop) with a
+        // discard confirmation when dirty. The success state switches both
+        // options off because the one-time code must not be dismissed.
+        const addUserModal = addUserModalEl
+            ? bootstrap.Modal.getOrCreateInstance(addUserModalEl, { backdrop: true, keyboard: true })
+            : null;
+
+        let createdAddUser = null;
+        let addUserSubmitting = false;
+        let addUserSuccessVisible = false;
+        let addUserAllowHide = false;
+        let addUserEmailCheck = { email: '', status: 'idle', user: null };
+        let addUserEmailCheckTimer = null;
+        let addUserEmailCheckController = null;
+
+        const addUserFieldIds = {
+            email: 'addUserEmail',
+            role: 'addUserRoleEnforcer',
+            firstname: 'addUserFirstname',
+            lastname: 'addUserLastname',
+            middle_initial: 'addUserMiddleInitial',
+            birthdate: 'addUserBirthdate',
+            address: 'addUserAddress',
+            contact_number: 'addUserContact',
+            license_number: 'addUserLicense',
+            assigned_station: 'addUserStation',
+        };
+
+        function setAddUserSectionEnabled(section, enabled) {
+            if (!section) return;
+            section.classList.toggle('d-none', !enabled);
+            // A disabled fieldset takes its inputs out of submission and
+            // native validation, which is exactly what "skip this optional
+            // section" means. The input loop is a fallback for browsers or
+            // markup that use a plain wrapper instead of a fieldset.
+            if ('disabled' in section) {
+                section.disabled = !enabled;
+            }
+            section.querySelectorAll('input').forEach(input => {
+                input.disabled = !enabled;
+            });
+        }
+
+        function setAddUserProfileEnabled(enabled) {
+            setAddUserSectionEnabled(addUserProfileFields, enabled);
+        }
+
+        function syncAddUserRole() {
+            if (!addUserForm) return;
+            const selected = addUserForm.querySelector('input[name="role"]:checked');
+            const role = selected ? selected.value : 'enforcer';
+            if (addUserStationGroup) addUserStationGroup.classList.toggle('d-none', role !== 'enforcer');
+            if (role !== 'enforcer' && addUserStation) addUserStation.value = '';
+        }
+
+        function ageFromBirthdateValue(value) {
+            if (!value) return '';
+            const dob = new Date(value + 'T00:00:00');
+            if (Number.isNaN(dob.getTime())) return '';
+
+            const today = new Date();
+            let age = today.getFullYear() - dob.getFullYear();
+            const monthDiff = today.getMonth() - dob.getMonth();
+            if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < dob.getDate())) age--;
+
+            return (age >= 0 && age <= 120) ? String(age) : '';
+        }
+
+        function refreshAddUserAge() {
+            if (addUserAge) addUserAge.value = ageFromBirthdateValue(addUserBirthdate ? addUserBirthdate.value : '');
+        }
+
+        if (addUserBirthdate) {
+            const now = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            addUserBirthdate.max = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+            addUserBirthdate.addEventListener('change', refreshAddUserAge);
+            addUserBirthdate.addEventListener('input', refreshAddUserAge);
+        }
+
+        if (addUserFillProfile) {
+            addUserFillProfile.addEventListener('change', function () {
+                setAddUserProfileEnabled(this.checked);
+                if (this.checked) refreshAddUserAge();
+            });
+        }
+
+        if (addUserForm) {
+            addUserForm.querySelectorAll('input[name="role"]').forEach(radio => {
+                radio.addEventListener('change', syncAddUserRole);
+            });
+        }
+
+        const GMAIL_PATTERN = /^[^\s@]+@gmail\.com$/i;
+        const GMAIL_TYPOS = {
+            'gmial.com': 'gmail.com',
+            'gmal.com': 'gmail.com',
+            'gamil.com': 'gmail.com',
+            'gmaill.com': 'gmail.com',
+            'gmai.com': 'gmail.com',
+            'gmail.co': 'gmail.com',
+            'gmail.cm': 'gmail.com',
+            'gmail.con': 'gmail.com',
+            'gmail.comm': 'gmail.com',
+            'gmail.com.': 'gmail.com',
+            'googlemail.com': 'gmail.com',
+        };
+
+        function normalizeAddUserEmail(value) {
+            return String(value || '').trim().toLowerCase();
+        }
+
+        function isGmailAddress(value) {
+            return GMAIL_PATTERN.test(normalizeAddUserEmail(value));
+        }
+
+        function gmailTypoSuggestion(value) {
+            const email = normalizeAddUserEmail(value);
+            const at = email.lastIndexOf('@');
+            if (at < 1) return null;
+
+            const local = email.slice(0, at);
+            const domain = email.slice(at + 1);
+            const fixed = GMAIL_TYPOS[domain];
+
+            return fixed ? local + '@' + fixed : null;
+        }
+
+        function setAddUserEmailFeedback(type, message, suggestion) {
+            if (!addUserEmailFeedback) return;
+
+            addUserEmailFeedback.innerHTML = '';
+            addUserEmailFeedback.className = 'add-user-field-feedback' + (type ? ' text-' + type : '');
+
+            if (!message) return;
+
+            const text = document.createElement('span');
+            text.textContent = message;
+            addUserEmailFeedback.appendChild(text);
+
+            if (suggestion) {
+                const use = document.createElement('button');
+                use.type = 'button';
+                use.className = 'add-user-feedback-action ms-1';
+                use.textContent = suggestion;
+                use.addEventListener('click', function () {
+                    if (!addUserEmail) return;
+                    addUserEmail.value = suggestion;
+                    validateAddUserEmail({ checkAvailability: true });
+                    addUserEmail.focus();
+                });
+                addUserEmailFeedback.appendChild(use);
+            }
+        }
+
+        function clearAddUserEmailFeedback() {
+            if (addUserEmailFeedback) {
+                addUserEmailFeedback.className = 'add-user-field-feedback';
+                addUserEmailFeedback.innerHTML = '';
+            }
+            if (addUserEmail) {
+                addUserEmail.classList.remove('is-invalid', 'is-valid');
+                addUserEmail.setCustomValidity('');
+            }
+        }
+
+        function markAddUserEmailInvalid(message) {
+            if (!addUserEmail) return;
+            addUserEmail.classList.add('is-invalid');
+            addUserEmail.classList.remove('is-valid');
+            addUserEmail.setCustomValidity(message);
+        }
+
+        function validateAddUserEmail(options) {
+            const checkAvailability = !options || options.checkAvailability !== false;
+            if (!addUserEmail) return false;
+
+            const email = normalizeAddUserEmail(addUserEmail.value);
+
+            if (email === '') {
+                clearAddUserEmailFeedback();
+                addUserEmailCheck = { email: '', status: 'idle', user: null };
+                return false;
+            }
+
+            if (!isGmailAddress(email)) {
+                const suggestion = gmailTypoSuggestion(email);
+                const message = 'Use a Gmail address ending in @gmail.com.';
+
+                addUserEmailCheck = { email, status: 'invalid', user: null };
+                addUserEmail.classList.remove('is-valid');
+                markAddUserEmailInvalid(message);
+
+                if (suggestion) {
+                    setAddUserEmailFeedback('warning-emphasis', 'That domain is not accepted. Did you mean', suggestion);
+                } else {
+                    setAddUserEmailFeedback('danger', message);
+                }
+
+                return false;
+            }
+
+            addUserEmail.setCustomValidity('');
+            addUserEmail.classList.remove('is-invalid');
+
+            if (checkAvailability) {
+                scheduleAddUserEmailCheck(email);
+            }
+
+            return true;
+        }
+
+        function scheduleAddUserEmailCheck(email) {
+            clearTimeout(addUserEmailCheckTimer);
+            addUserEmailCheckTimer = setTimeout(function () {
+                checkAddUserEmailAvailability(email);
+            }, 180);
+        }
+
+        async function checkAddUserEmailAvailability(email) {
+            if (!addUserForm || !isGmailAddress(email)) return;
+
+            if (addUserEmailCheckController) addUserEmailCheckController.abort();
+            const controller = new AbortController();
+            addUserEmailCheckController = controller;
+            addUserEmailCheck = { email, status: 'checking', user: null };
+
+            const formData = new FormData();
+            formData.append('email', email);
+            const csrfInput = addUserForm.querySelector('input[name="' + CSRF_TOKEN_NAME + '"]');
+            if (csrfInput) formData.append(csrfInput.name, csrfInput.value);
+
+            try {
+                const response = await fetch(USERS_PATH + '/check-email', {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json',
+                    },
+                    signal: controller.signal,
+                });
+
+                let data = null;
+                try {
+                    data = await response.json();
+                } catch (parseError) {
+                    // The submit handler still validates server-side.
+                }
+
+                // The field may have changed while this request was in flight.
+                if (!addUserEmail || normalizeAddUserEmail(addUserEmail.value) !== email) return;
+
+                if (!data || data.success !== true) {
+                    addUserEmailCheck = { email, status: 'unknown', user: null };
+                    return;
+                }
+
+                if (data.valid === false) {
+                    addUserEmailCheck = { email, status: 'invalid', user: null };
+                    markAddUserEmailInvalid(data.message || 'Use a Gmail address ending in @gmail.com.');
+                    setAddUserEmailFeedback('danger', data.message || 'Use a Gmail address ending in @gmail.com.');
+                    return;
+                }
+
+                if (data.available === true) {
+                    addUserEmailCheck = { email, status: 'available', user: null };
+                    addUserEmail.classList.add('is-valid');
+                    addUserEmail.classList.remove('is-invalid');
+                    addUserEmail.setCustomValidity('');
+                    setAddUserEmailFeedback('success', 'Gmail address is available.');
+                    return;
+                }
+
+                addUserEmailCheck = { email, status: 'taken', user: data.user || null };
+                markAddUserEmailInvalid(data.message || 'This Gmail address is already registered.');
+                setAddUserEmailFeedback('danger', data.message || 'This Gmail address is already registered.');
+
+                if (data.user && data.user.id) {
+                    const link = document.createElement('a');
+                    link.href = USERS_PATH + '/edit/' + encodeURIComponent(data.user.id);
+                    link.className = 'ms-1 fw-bold';
+                    link.target = '_blank';
+                    link.rel = 'noopener';
+                    link.textContent = 'Open ' + (data.user.username || 'user');
+                    addUserEmailFeedback.appendChild(link);
+                }
+            } catch (error) {
+                if (error.name === 'AbortError') return;
+                if (addUserEmail && normalizeAddUserEmail(addUserEmail.value) !== email) return;
+                // A network hiccup must not block registration; the server
+                // remains the source of truth when the form is submitted.
+                addUserEmailCheck = { email, status: 'unknown', user: null };
+            }
+        }
+
+        if (addUserEmail) {
+            addUserEmail.addEventListener('input', function () {
+                clearTimeout(addUserEmailCheckTimer);
+                if (addUserEmailCheckController) addUserEmailCheckController.abort();
+                addUserEmailCheck = { email: '', status: 'idle', user: null };
+                clearAddUserEmailFeedback();
+
+                const email = normalizeAddUserEmail(this.value);
+                if (isGmailAddress(email)) {
+                    scheduleAddUserEmailCheck(email);
+                }
+            });
+
+            addUserEmail.addEventListener('blur', function () {
+                const email = normalizeAddUserEmail(this.value);
+                if (this.value !== email) this.value = email;
+                if (email === '') {
+                    clearAddUserEmailFeedback();
+                    return;
+                }
+                validateAddUserEmail({ checkAvailability: true });
+            });
+        }
+
+        function setAddUserBusy(busy) {
+            addUserSubmitting = busy;
+
+            if (addUserSubmitBtn) {
+                addUserSubmitBtn.disabled = busy;
+                addUserSubmitBtn.innerHTML = busy
+                    ? '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Registering…'
+                    : ADD_USER_SUBMIT_LABEL;
+            }
+            if (addUserCancelBtn) addUserCancelBtn.disabled = busy;
+            if (addUserCloseBtn) addUserCloseBtn.disabled = busy;
+            if (addUserForm) addUserForm.setAttribute('aria-busy', busy ? 'true' : 'false');
+        }
+
+        function isAddUserFormDirty() {
+            if (!addUserForm) return false;
+
+            return Array.from(addUserForm.elements).some(function (field) {
+                if (!field.name || field.type === 'hidden' || field.name === CSRF_TOKEN_NAME) return false;
+
+                if (field.type === 'checkbox' || field.type === 'radio') {
+                    return field.checked !== field.defaultChecked;
+                }
+
+                return field.value.trim() !== '' && field.value !== field.defaultValue;
+            });
+        }
+
+        function hideAddUserErrors() {
+            if (!addUserErrors) return;
+            addUserErrors.classList.add('d-none');
+            addUserErrors.innerHTML = '';
+        }
+
+        function showAddUserErrors(data, hint) {
+            if (!addUserErrors) return;
+
+            const errors = (data && data.errors) || {};
+            const messages = Object.keys(errors)
+                .map(key => errors[key])
+                .filter(message => typeof message === 'string' && message.trim() !== '');
+
+            if (messages.length === 0) {
+                messages.push((data && data.message) || 'Could not register the account. Please try again.');
+            }
+
+            addUserErrors.innerHTML =
+                '<div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>Please correct the following:</div>' +
+                '<ul class="mb-0 ps-4">' + messages.map(message => '<li>' + escapeHtml(message) + '</li>').join('') + '</ul>' +
+                (hint ? '<div class="add-user-error-hint">' + escapeHtml(hint) + '</div>' : '');
+            addUserErrors.classList.remove('d-none');
+
+            const firstKey = Object.keys(errors)[0];
+
+            // A server-side error can arrive after the optional section was
+            // collapsed; open it before focusing the field.
+            if (firstKey && ['firstname', 'lastname', 'middle_initial', 'birthdate', 'address', 'contact_number', 'license_number', 'assigned_station'].includes(firstKey)) {
+                if (addUserFillProfile && !addUserFillProfile.checked) {
+                    addUserFillProfile.checked = true;
+                    setAddUserProfileEnabled(true);
+                    refreshAddUserAge();
+                }
+            }
+
+            if (firstKey === 'email' && errors[firstKey]) {
+                markAddUserEmailInvalid(errors[firstKey]);
+                setAddUserEmailFeedback('danger', errors[firstKey]);
+            }
+
+            let firstField = firstKey && addUserFieldIds[firstKey]
+                ? document.getElementById(addUserFieldIds[firstKey])
+                : null;
+            if (firstKey === 'role' && addUserForm) {
+                firstField = addUserForm.querySelector('input[name="role"]:checked') || firstField;
+            }
+            if (firstField) setTimeout(() => firstField.focus(), 40);
+        }
+
+        function resetAddUserModal() {
+            if (!addUserForm) return;
+
+            addUserForm.reset();
+            hideAddUserErrors();
+            createdAddUser = null;
+            addUserSubmitting = false;
+            addUserSuccessVisible = false;
+            addUserAllowHide = false;
+            addUserEmailCheck = { email: '', status: 'idle', user: null };
+
+            clearTimeout(addUserEmailCheckTimer);
+            if (addUserEmailCheckController) addUserEmailCheckController.abort();
+            clearAddUserEmailFeedback();
+
+            if (addUserModal) {
+                addUserModal._config.backdrop = true;
+                addUserModal._config.keyboard = true;
+            }
+
+            if (addUserSuccess) addUserSuccess.classList.add('d-none');
+            addUserForm.classList.remove('d-none');
+            if (addUserCloseBtn) {
+                addUserCloseBtn.classList.remove('d-none');
+                addUserCloseBtn.disabled = false;
+            }
+            setAddUserBusy(false);
+            if (addUserAge) addUserAge.value = '';
+
+            if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = false;
+            updateAddUserDoneState();
+
+            const copyCodeBtn = document.getElementById('addUserCopyCode');
+            if (copyCodeBtn) copyCodeBtn.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copy code';
+            const copyInviteBtn = document.getElementById('addUserCopyInvite');
+            if (copyInviteBtn) copyInviteBtn.innerHTML = '<i class="bi bi-send me-1"></i>Copy invite message';
+            if (addUserDownloadInviteBtn) addUserDownloadInviteBtn.innerHTML = '<i class="bi bi-download me-1"></i>Download invite';
+
+            setAddUserProfileEnabled(false);
+            syncAddUserRole();
+        }
+
+        async function copyAddUserText(text) {
+            if (navigator.clipboard && window.isSecureContext) {
+                try {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                } catch (error) {
+                    // Fall through to the selection-based fallback.
+                }
+            }
+
+            try {
+                const area = document.createElement('textarea');
+                area.value = text;
+                area.setAttribute('readonly', '');
+                area.style.position = 'fixed';
+                area.style.opacity = '0';
+                document.body.appendChild(area);
+                area.select();
+                const copied = document.execCommand('copy');
+                area.remove();
+                return copied;
+            } catch (error) {
+                return false;
+            }
+        }
+
+        function addUserInviteMessage() {
+            if (!createdAddUser) return '';
+
+            const code = (document.getElementById('addUserSetupCode')?.textContent || '').trim();
+            const lines = [
+                'Your Traffic System account has been registered.',
+                '',
+                'Gmail: ' + createdAddUser.email,
+                'Username: ' + createdAddUser.username,
+                '',
+            ];
+
+            lines.push(
+                'To activate it:',
+                '1. Open ' + FORGOT_PASSWORD_URL,
+                '2. Enter your Gmail address (' + createdAddUser.email + ')',
+                '3. Enter this one-time setup code: ' + code,
+                '4. Choose your own password, then sign in at ' + LOGIN_URL,
+                '',
+                'The setup code works only once. Keep it private.'
+            );
+
+            return lines.join('\n');
+        }
+
+        function updateAddUserDoneState() {
+            const acknowledged = !!(addUserCodeAcknowledged && addUserCodeAcknowledged.checked);
+
+            if (addUserDoneBtn) {
+                addUserDoneBtn.disabled = !acknowledged;
+                addUserDoneBtn.classList.toggle('btn-primary', acknowledged);
+                addUserDoneBtn.classList.toggle('btn-outline-primary', !acknowledged);
+            }
+            if (addUserRegisterAnotherBtn) {
+                addUserRegisterAnotherBtn.disabled = !acknowledged;
+            }
+        }
+
+        async function autoCopyAddUserCode() {
+            if (!addUserSuccessVisible) return;
+
+            const code = (document.getElementById('addUserSetupCode')?.textContent || '').trim();
+            if (code === '') return;
+
+            const copied = await copyAddUserText(code);
+            if (!copied) return;
+
+            if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = true;
+            updateAddUserDoneState();
+
+            const copyBtn = document.getElementById('addUserCopyCode');
+            if (copyBtn) {
+                copyBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Copied';
+                setTimeout(() => {
+                    copyBtn.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copy code';
+                }, 2000);
+            }
+        }
+
+        function startAnotherAddUser() {
+            const role = createdAddUser && createdAddUser.role ? createdAddUser.role : '';
+            resetAddUserModal();
+
+            if (role && addUserForm) {
+                const radio = addUserForm.querySelector('input[name="role"][value="' + role + '"]');
+                if (radio) radio.checked = true;
+                syncAddUserRole();
+            }
+
+            if (addUserEmail) setTimeout(() => addUserEmail.focus(), 60);
+        }
+
+        function showAddUserSuccess(data) {
+            createdAddUser = data.user || {};
+
+            const usernameEl = document.getElementById('addUserSuccessUsername');
+            const emailEl = document.getElementById('addUserSuccessEmail');
+            const roleEl = document.getElementById('addUserSuccessRole');
+            const codeEl = document.getElementById('addUserSetupCode');
+
+            if (usernameEl) usernameEl.textContent = createdAddUser.username || '';
+            if (emailEl) emailEl.textContent = createdAddUser.email || '';
+            if (roleEl) roleEl.textContent = createdAddUser.role || '';
+            if (codeEl) codeEl.textContent = data.setup_code || '';
+
+            addUserSuccessVisible = true;
+            addUserAllowHide = false;
+
+            if (addUserModal) {
+                addUserModal._config.backdrop = 'static';
+                addUserModal._config.keyboard = false;
+            }
+
+            if (addUserForm) addUserForm.classList.add('d-none');
+            if (addUserSuccess) addUserSuccess.classList.remove('d-none');
+            if (addUserCloseBtn) addUserCloseBtn.classList.add('d-none');
+
+            if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = false;
+            updateAddUserDoneState();
+
+            const copyBtn = document.getElementById('addUserCopyCode');
+            if (copyBtn) setTimeout(() => copyBtn.focus(), 120);
+            setTimeout(autoCopyAddUserCode, 180);
+        }
+
+        if (addUserModalEl) {
+            addUserModalEl.addEventListener('show.bs.modal', resetAddUserModal);
+
+            addUserModalEl.addEventListener('hide.bs.modal', function (event) {
+                if (addUserAllowHide) return;
+
+                // Never dismiss while the request is in flight or while the
+                // one-time code is on screen.
+                if (addUserSubmitting || addUserSuccessVisible) {
+                    event.preventDefault();
+                    return;
+                }
+
+                if (isAddUserFormDirty() && !window.confirm('Discard this new user? The details you entered will be lost.')) {
+                    event.preventDefault();
+                }
+            });
+
+            // Bootstrap focuses the dialog itself while the transition runs,
+            // so put the cursor in the Gmail field once the modal has settled.
+            addUserModalEl.addEventListener('shown.bs.modal', function () {
+                if (addUserEmail && addUserForm && !addUserForm.classList.contains('d-none')) {
+                    addUserEmail.focus();
+                }
+            });
+        }
+
+        if (addUserForm) {
+            addUserForm.addEventListener('submit', async function (e) {
+                e.preventDefault();
+                if (addUserSubmitting) return;
+                hideAddUserErrors();
+
+                const email = addUserEmail ? normalizeAddUserEmail(addUserEmail.value) : '';
+                if (addUserEmail) addUserEmail.value = email;
+
+                if (addUserEmail && !isGmailAddress(email)) {
+                    validateAddUserEmail({ checkAvailability: false });
+                    addUserEmail.focus();
+                    return;
+                }
+
+                if (addUserEmail && addUserEmailCheck.email === email && addUserEmailCheck.status === 'taken') {
+                    addUserEmail.focus();
+                    return;
+                }
+
+                clearTimeout(addUserEmailCheckTimer);
+                if (addUserEmailCheckController) addUserEmailCheckController.abort();
+
+                setAddUserBusy(true);
+
+                try {
+                    const response = await fetch(addUserForm.action, {
+                        method: 'POST',
+                        body: new FormData(addUserForm),
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Accept': 'application/json',
+                        },
+                    });
+
+                    let data = null;
+                    try {
+                        data = await response.json();
+                    } catch (parseError) {
+                        // A 403/redirect returns HTML; the generic message wins.
+                    }
+
+                    if (!response.ok || !data || data.success !== true) {
+                        const hasFieldErrors = data && data.errors && Object.keys(data.errors).length > 0;
+                        const hint = hasFieldErrors
+                            ? ''
+                            : 'If the account was created, check the user directory and use Generate recovery code from the user\'s row.';
+
+                        showAddUserErrors(
+                            data || { message: 'Your session may have expired. Refresh the page and try again.' },
+                            hint
+                        );
+                        return;
+                    }
+
+                    showAddUserSuccess(data);
+                } catch (error) {
+                    showAddUserErrors(
+                        { message: 'Network error. Check your connection and try again.' },
+                        'If the account was created, check the user directory and use Generate recovery code from the user\'s row.'
+                    );
+                } finally {
+                    setAddUserBusy(false);
+                }
+            });
+        }
+
+        const addUserCopyCodeBtn = document.getElementById('addUserCopyCode');
+        if (addUserCopyCodeBtn) {
+            addUserCopyCodeBtn.addEventListener('click', async function () {
+                const code = (document.getElementById('addUserSetupCode')?.textContent || '').trim();
+                const copied = await copyAddUserText(code);
+
+                if (copied) {
+                    if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = true;
+                    updateAddUserDoneState();
+                }
+
+                this.innerHTML = copied
+                    ? '<i class="bi bi-check2 me-1"></i>Copied'
+                    : '<i class="bi bi-x-circle me-1"></i>Copy failed';
+                setTimeout(() => {
+                    this.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copy code';
+                }, 2000);
+            });
+        }
+
+        const addUserCopyInviteBtn = document.getElementById('addUserCopyInvite');
+        if (addUserCopyInviteBtn) {
+            addUserCopyInviteBtn.addEventListener('click', async function () {
+                const message = addUserInviteMessage();
+                if (message === '') return;
+
+                const copied = await copyAddUserText(message);
+
+                if (copied) {
+                    if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = true;
+                    updateAddUserDoneState();
+                }
+
+                this.innerHTML = copied
+                    ? '<i class="bi bi-check2 me-1"></i>Invite copied'
+                    : '<i class="bi bi-x-circle me-1"></i>Copy failed';
+                setTimeout(() => {
+                    this.innerHTML = '<i class="bi bi-send me-1"></i>Copy invite message';
+                }, 2000);
+            });
+        }
+
+        if (addUserDownloadInviteBtn) {
+            addUserDownloadInviteBtn.addEventListener('click', function () {
+                const message = addUserInviteMessage();
+                if (message === '') return;
+
+                const blob = new Blob([message], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'traffic-system-invite-' + ((createdAddUser && createdAddUser.username) || 'user') + '.txt';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+                if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = true;
+                updateAddUserDoneState();
+                this.innerHTML = '<i class="bi bi-check2 me-1"></i>Downloaded';
+            });
+        }
+
+        if (addUserCodeAcknowledged) {
+            addUserCodeAcknowledged.addEventListener('change', updateAddUserDoneState);
+        }
+
+        if (addUserRegisterAnotherBtn) {
+            addUserRegisterAnotherBtn.addEventListener('click', function () {
+                if (addUserCodeAcknowledged && !addUserCodeAcknowledged.checked) return;
+                startAnotherAddUser();
+            });
+        }
+
+        if (addUserDoneBtn) {
+            addUserDoneBtn.addEventListener('click', function () {
+                if (addUserCodeAcknowledged && !addUserCodeAcknowledged.checked) return;
+
+                const role = createdAddUser && createdAddUser.role ? createdAddUser.role : '';
+                addUserAllowHide = true;
+                if (addUserModal) addUserModal.hide();
+
+                // A fresh navigation repaints the KPI counts and shows the
+                // account under its role filter, without resubmitting anything.
+                const target = new URL(USERS_PATH, window.location.origin);
+                if (role) target.searchParams.set('role', role);
+                const targetUrl = target.pathname + target.search;
+                if (window.AppNavigation) window.AppNavigation.navigate(targetUrl, { skipCache: true });
+                else window.location.href = targetUrl;
             });
         }
 
@@ -1584,7 +3062,10 @@
            no stacking timers, no overlapping reloads.
            ============================================================ */
         const DUTY_POLL_MS = 15000;
+        const FIRST_POLL_MS = 1200;
         let pollTimer = null;
+        let pollController = null;
+        let lastDutyFocusRefresh = 0;
         let polling = false;
 
         function dutyPresentation(status) {
@@ -1609,13 +3090,24 @@
             });
         }
 
+        function abortDutyPoll() {
+            if (pollController) {
+                pollController.abort();
+                pollController = null;
+            }
+        }
+
         async function refreshDutyStatuses() {
             if (polling || document.visibilityState !== 'visible') return;
+            // A search/filter refresh is a user action: never queue the poll
+            // behind it, and never let the poll delay the next keystroke.
+            if (activeFetch) return;
             polling = true;
             const controller = new AbortController();
+            pollController = controller;
             const timeoutId = setTimeout(() => controller.abort(), 5000);
             try {
-                const response = await fetch('<?= base_url('users/duty-status') ?>', {
+                const response = await fetch(USERS_PATH + '/duty-status', {
                     headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
                     cache: 'no-store',
                     signal: controller.signal,
@@ -1629,30 +3121,52 @@
                 // Offline / transient failure: keep the last rendered value.
             } finally {
                 clearTimeout(timeoutId);
+                if (pollController === controller) pollController = null;
                 polling = false;
             }
         }
 
-        function schedulePoll() {
+        function schedulePoll(delay) {
             clearTimeout(pollTimer);
             if (document.visibilityState !== 'visible') return;
+            const wait = typeof delay === 'number' ? delay : DUTY_POLL_MS;
             pollTimer = setTimeout(async () => {
                 await refreshDutyStatuses();
                 schedulePoll();
-            }, DUTY_POLL_MS);
+            }, wait);
         }
 
         document.addEventListener('visibilitychange', function () {
             if (document.visibilityState === 'visible') {
-                refreshDutyStatuses();
+                // One fetch per focus, not one per listener: several screens
+                // share this page and a burst of polls blocks navigation.
+                if (Date.now() - lastDutyFocusRefresh > 1500) {
+                    lastDutyFocusRefresh = Date.now();
+                    refreshDutyStatuses();
+                }
                 schedulePoll();
             } else {
                 clearTimeout(pollTimer);
+                abortDutyPoll();
             }
         });
 
-        refreshDutyStatuses();
-        schedulePoll();
+        // The in-place navigator dispatches pagehide before swapping screens.
+        // Stop every background request and timer now, so the next screen is
+        // not queued behind a poll on the single-worker server.
+        window.addEventListener('pagehide', function () {
+            clearTimeout(searchTimer);
+            if (activeFetch) {
+                activeFetch.abort();
+                activeFetch = null;
+            }
+            clearTimeout(pollTimer);
+            abortDutyPoll();
+        });
+
+        // The badges are server-rendered and accurate at load. The first live
+        // check waits for the screen to settle; user actions always win.
+        schedulePoll(FIRST_POLL_MS);
     });
 </script>
 <?= $this->endSection() ?>

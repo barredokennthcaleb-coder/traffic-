@@ -12,7 +12,7 @@ class UserModel extends Model
     protected $returnType       = 'array';
     protected $useSoftDeletes   = false;
     protected $protectFields    = true;
-    protected $allowedFields    = ['username', 'firstname', 'lastname', 'middle_initial', 'age', 'birthdate', 'address', 'license_number', 'assigned_station', 'assigned_area', 'duty_status', 'break_started_at', 'profile_image', 'email', 'password', 'backup_password_hash', 'backup_password_set_at', 'role', 'status', 'recovery_code_hash', 'recovery_code_set_at'];
+    protected $allowedFields    = ['username', 'firstname', 'lastname', 'middle_initial', 'age', 'birthdate', 'address', 'contact_number', 'license_number', 'assigned_station', 'assigned_area', 'duty_status', 'break_started_at', 'profile_image', 'email', 'password', 'backup_password_hash', 'backup_password_set_at', 'role', 'status', 'recovery_code_hash', 'recovery_code_set_at'];
 
     // Dates
     protected $useTimestamps = true;
@@ -30,11 +30,13 @@ class UserModel extends Model
         'age'      => 'permit_empty|integer|greater_than_equal_to[1]|less_than_equal_to[120]',
         'birthdate'=> 'permit_empty|valid_date',
         'address'  => 'permit_empty|max_length[255]',
+        'contact_number' => 'permit_empty|max_length[20]',
         'profile_image' => 'permit_empty|max_length[255]',
         'email'    => 'required|valid_email|is_unique[users.email,id,{id}]',
         // Dev convenience: allow short default passwords (e.g. 00000). Increase for production.
         'password' => 'permit_empty|min_length[5]',
         'role'     => 'required|in_list[admin,driver,enforcer]',
+        'status'   => 'permit_empty|in_list[active,inactive,suspended]',
     ];
     
     protected $validationMessages   = [];

@@ -649,7 +649,7 @@ class AdminController extends BaseController
         $this->csvRow($output, ['Ticket ID', 'Driver Name', 'License Plate', "Driver's License (DL) Number", 'Violation Type', 'Status', 'Official Receipt (OR) Number', 'Apprehending Officer', 'Date & Time', 'Location'], $width);
         foreach ($report['records'] as $r) {
             $this->csvRow($output, [
-                $r['ticket_id'],
+                tct_display_ticket_id($r['ticket_id'] ?? null, ''),
                 $r['driver_name'],
                 $r['license_plate'],
                 $r['license_number'] ?? 'N/A',
@@ -1463,7 +1463,7 @@ class AdminController extends BaseController
             $details = [];
             foreach ($person['ticket_meta'] as $ticketKey => $meta) {
                 $details[] = [
-                    'ticket_id' => str_starts_with((string) $ticketKey, '#') ? '' : (string) $ticketKey,
+                    'ticket_id' => str_starts_with((string) $ticketKey, '#') ? '' : tct_display_ticket_id((string) $ticketKey, ''),
                     'date'      => $meta['date'],
                     'offenses'  => array_keys($meta['offenses']),
                     'status'    => implode(' / ', array_keys($meta['statuses'])),

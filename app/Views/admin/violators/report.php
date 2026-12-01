@@ -6,6 +6,29 @@
 
 <div class="container-fluid py-4 vpr-page">
 
+    <?php
+        // One shared context for the sheet and its paper footer.
+        $sheetPeriodType = $mode === 'daily' ? 'monthly' : 'yearly';
+        $sheetStart      = $mode === 'daily'
+            ? sprintf('%04d-%02d-01', (int) $year, (int) $month)
+            : sprintf('%04d-01-01', (int) $year);
+        $sheetEnd        = $mode === 'daily'
+            ? date('Y-m-t', strtotime($sheetStart))
+            : sprintf('%04d-12-31', (int) $year);
+
+        $reportDoc = report_document_context(
+            'violator',
+            $sheetPeriodType,
+            $sheetStart,
+            $sheetEnd,
+            null,
+            null,
+            [],
+            '',
+            ['suffix' => $mode === 'daily' ? 'M' : 'Y']
+        );
+    ?>
+
     <!-- ═══ Toolbar (screen only) ═══ -->
     <div class="vpr-toolbar no-print">
         <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -68,10 +91,14 @@
 
     <!-- ═══ Printable document ═══ -->
     <div class="report-document-card" id="violatorReport">
+        <?php $this->setVar('reportDoc', $reportDoc); ?>
         <?= $this->include('admin/violators/_report_sheet') ?>
     </div>
 </div>
 
 <?= $this->include('admin/violators/_report_styles') ?>
+
+<?php $this->setVar('reportDoc', $reportDoc); ?>
+<?= $this->include('admin/reports/_print_standard_css') ?>
 
 <?= $this->endSection() ?>

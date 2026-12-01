@@ -72,6 +72,10 @@ $routes->group('', ['filter' => 'admin'], function($routes) {
     $routes->get('users/view-enforcer/(:num)', 'Admin\UserController::viewEnforcer/$1');
     $routes->get('users/create', 'Admin\UserController::create');
     $routes->post('users/store', 'Admin\UserController::store');
+    // Quick Gmail registration from the User Management directory modal
+    $routes->post('users/register-gmail', 'Admin\UserController::registerGmail');
+    // Debounced availability check used by that modal before submitting
+    $routes->post('users/check-email', 'Admin\UserController::checkEmail');
     $routes->get('users/edit/(:num)', 'Admin\UserController::edit/$1');
     $routes->post('users/update/(:num)', 'Admin\UserController::update/$1');
     $routes->post('users/delete/(:num)', 'Admin\UserController::delete/$1');

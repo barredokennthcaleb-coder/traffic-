@@ -1,23 +1,36 @@
-        <div class="report-header">
-            <div class="report-header-seal">
-                <img src="<?= base_url('img/pic-1.png') ?>" alt="City Logo" class="report-seal-img">
-            </div>
-            <div class="report-header-title">
-                <div class="rep-sub">Republic of the Philippines</div>
-                <div class="rep-office">OFFICE OF THE CITY MAYOR</div>
-                <div class="rep-city">Kabankalan City, Negros Occidental</div>
-                <div class="rep-dept">CITY TRAFFIC MANAGEMENT &amp; TRANSPORT REGULATION OFFICE (CTRAMO)</div>
-                <h2 class="rep-main-title">VIOLATOR APPREHENSION &amp; SANCTION REPORT</h2>
-                <div class="rep-period">
-                    <?= esc($modeLabel) ?>: <strong><?= esc($periodLabel) ?></strong>
-                </div>
-            </div>
-        </div>
+<?php
+    // The single-violator sheet covers a month (daily detail) or a year
+    // (monthly detail). Its document control follows the same rule as the
+    // other report families. The wrapper may pass the context in already.
+    if (! isset($reportDoc) || ! is_array($reportDoc)) {
+        $sheetPeriodType = $mode === 'daily' ? 'monthly' : 'yearly';
+        $sheetStart      = $mode === 'daily'
+            ? sprintf('%04d-%02d-01', (int) $year, (int) $month)
+            : sprintf('%04d-01-01', (int) $year);
+        $sheetEnd        = $mode === 'daily'
+            ? date('Y-m-t', strtotime($sheetStart))
+            : sprintf('%04d-12-31', (int) $year);
 
-        <div class="report-meta-bar d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div><strong>Generated:</strong> <?= date('F d, Y h:i A') ?></div>
-            <div><strong>Prepared By:</strong> System Admin (<?= esc(session()->get('username') ?? 'Admin') ?>)</div>
-        </div>
+        $reportDoc = report_document_context(
+            'violator',
+            $sheetPeriodType,
+            $sheetStart,
+            $sheetEnd,
+            null,
+            null,
+            [],
+            '',
+            ['suffix' => $mode === 'daily' ? 'M' : 'Y']
+        );
+    }
+
+    $reportBasis = $mode === 'daily'
+        ? 'Daily detail · ' . $month_names[$month] . ' ' . (int) $year
+        : 'Monthly detail · CY ' . (int) $year;
+?>
+
+        <?php $this->setVar('reportDoc', $reportDoc)->setVar('reportBasis', $reportBasis); ?>
+        <?= $this->include('admin/reports/_report_document_head') ?>
 
         <!-- ═══ Violator identity ═══ -->
         <div class="vpr-idblock">
@@ -405,15 +418,17 @@
                 <div class="col-6">
                     <div class="sig-container">
                         <div class="sig-line"></div>
-                        <div class="fw-bold">Prepared By</div>
-                        <div class="text-muted small">CTRAMO Records Officer</div>
+                        <div class="sig-caption">Prepared By</div>
+                        <div class="sig-role">CTRAMO Records Officer</div>
+                        <div class="sig-date">Date: ____________________</div>
                     </div>
                 </div>
                 <div class="col-6">
                     <div class="sig-container">
                         <div class="sig-line"></div>
-                        <div class="fw-bold">Verified By</div>
-                        <div class="text-muted small">City Traffic Management Officer</div>
+                        <div class="sig-caption">Approved By</div>
+                        <div class="sig-role">City Traffic Management Officer</div>
+                        <div class="sig-date">Date: ____________________</div>
                     </div>
                 </div>
             </div>

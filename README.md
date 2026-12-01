@@ -32,28 +32,40 @@ A CodeIgniter 4 application for traffic citation records, violator histories, pa
 6. Point Apache's document root at the project's `public` folder, or use CodeIgniter's development server:
 
    ```powershell
-   php spark serve
+   php spark serve --host=0.0.0.0
    ```
 
-7. Open the configured base URL. Registration creates driver accounts only. For an empty installation, provision the first administrator through a controlled database setup using a password hash (never a plaintext password); create later elevated accounts through the admin user-management screen.
+   `php spark serve` alone binds only to loopback (`localhost`, often just
+   IPv6 `::1`), so phones on the WiFi cannot reach it. Use `--host=0.0.0.0`
+   whenever another device needs to connect.
+
+7. Open the configured base URL. User accounts are created by an administrator in **User Management** and must use a `@gmail.com` address. For an empty installation, provision the first administrator through a controlled database setup using a password hash (never a plaintext password); create later accounts through the admin user-management screen.
 
 The legacy `database.sql` dump is provided for existing installations. For a new installation, use migrations rather than importing the dump and then running migrations against the same database.
 
 ## Accessing from a phone / another device on the same network
 
-Apache listens on all interfaces and the app builds its links from the request
-host, so no code changes are needed for LAN access. Two things can still block it:
+The app builds its links from the request host, so no code changes are needed
+for LAN access. Three things can still block it:
 
-1. **Windows Firewall.** By default inbound port 80 is blocked. Run
+1. **The server must listen on the LAN, not loopback.** Apache listens on all
+   interfaces, but the PHP dev server does not by default: `php spark serve`
+   binds to `localhost` only (on this PC that means IPv6 `::1`), and the phone
+   gets "connection refused/timeout". Start it as
+   `php spark serve --host=0.0.0.0`. Verify on the PC that
+   `http://127.0.0.1:8080/` works — if only `http://localhost:8080/` works,
+   it is still loopback-only.
+2. **Windows Firewall.** By default inbound port 80 is blocked. Run
    `allow-lan-access.bat` (double-click it, or right-click → **Run as
    administrator**) and approve the UAC prompt. This opens ports 80 (Apache)
    and 8080 (`php spark serve`). It only needs to be done once.
-2. **Same network.** The phone and the PC must be on the same WiFi. If the WiFi
+3. **Same network.** The phone and the PC must be on the same WiFi. If the WiFi
    has "AP isolation / client isolation" enabled, devices cannot reach each
    other — disable it on the router.
 
 Then find the PC's LAN address (`ipconfig`, the `IPv4 Address` of the active
-Wi‑Fi adapter) and open it on the phone, for example `http://199.1.14.19/`.
+Wi‑Fi adapter) and open it on the phone. With the dev server that is
+`http://192.168.1.4:8080/`; with Apache it is `http://192.168.1.4/traffic-/public/`.
 Private ranges (`10.x`, `172.16-31.x`, `192.168.x`) and the PC's own IP are
 trusted automatically, so DHCP address changes keep working. Fixed hostnames
 can be added to `app.allowedHostnames` in `.env`.
@@ -112,5 +124,10 @@ Tests use the in-memory SQLite test connection configured in `app/Config/Databas
 
 - Serve only the `public` directory; do not expose the repository root.
 - Set `CI_ENVIRONMENT = production` and use a strong encryption key in the deployment environment.
+- Apply schema changes with `php spark migrate` against the production database. On Render, set
+  `RUN_MIGRATIONS=true` for the deploy that contains new migrations (the Docker entrypoint runs
+  them at startup), then remove the variable.
+- Public sign-ups are disabled. An administrator creates every account in **User Management**, and
+  each account must use a `@gmail.com` address. Users who need access should contact the administrator.
 - Configure and verify the database backup process before entering operational records.
 - Never commit `.env`, passwords, or analytics credentials.

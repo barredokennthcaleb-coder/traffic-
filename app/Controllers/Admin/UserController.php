@@ -46,17 +46,24 @@ class UserController extends BaseController
 
         // Counts first: countAllResults() resets the shared builder state, so
         // the role filter for the paginated list must be applied afterwards.
-        $stats = [
-            'total'    => $this->userModel->whereIn('role', $allowedRoles)->countAllResults(),
-            'admin'    => $this->userModel->where('role', 'admin')->countAllResults(),
-            'enforcer' => $this->userModel->where('role', 'enforcer')->countAllResults(),
-            'duty'     => [],
-        ];
-        foreach (self::DUTY_STATUSES as $dutyStatus) {
-            $stats['duty'][$dutyStatus] = $this->userModel
-                ->where('role', 'enforcer')
-                ->where('duty_status', $dutyStatus)
-                ->countAllResults();
+        // An AJAX refresh replaces only the results fragment, so those six
+        // dashboard counts would be pure overhead on every keystroke.
+        $isPartial = $this->request->isAJAX();
+
+        $stats = [];
+        if (! $isPartial) {
+            $stats = [
+                'total'    => $this->userModel->whereIn('role', $allowedRoles)->countAllResults(),
+                'admin'    => $this->userModel->where('role', 'admin')->countAllResults(),
+                'enforcer' => $this->userModel->where('role', 'enforcer')->countAllResults(),
+                'duty'     => [],
+            ];
+            foreach (self::DUTY_STATUSES as $dutyStatus) {
+                $stats['duty'][$dutyStatus] = $this->userModel
+                    ->where('role', 'enforcer')
+                    ->where('duty_status', $dutyStatus)
+                    ->countAllResults();
+            }
         }
 
         if ($role !== '') {
@@ -86,6 +93,13 @@ class UserController extends BaseController
             'users'           => $this->userModel->paginate(10, 'users'),
             'pager'           => $this->userModel->pager,
         ];
+
+        // A search/filter/pagination refresh gets only the rows, cards and
+        // pager — not the 300 KB page chrome, inline CSS, modals and scripts.
+        if ($isPartial) {
+            return view('admin/users/_results', $data);
+        }
+
         return view('admin/users/index', $data);
     }
 
@@ -119,7 +133,7 @@ class UserController extends BaseController
     {
         $user = $this->userModel->find($id);
         if (!$user || $user['role'] !== 'driver') {
-            return redirect()->to(base_url('users?role=driver'))->with('error', 'Driver not found.');
+            return redirect()->to($this->usersPath() . '?role=driver')->with('error', 'Driver not found.');
         }
 
         $data = [
@@ -134,7 +148,7 @@ class UserController extends BaseController
     {
         $user = $this->userModel->find($id);
         if (!$user || $user['role'] !== 'enforcer') {
-            return redirect()->to(base_url('users?role=enforcer'))->with('error', 'Traffic enforcer not found.');
+            return redirect()->to($this->usersPath() . '?role=enforcer')->with('error', 'Traffic enforcer not found.');
         }
 
         // Same officer attribution as the reports: officer_id first, then the
@@ -206,7 +220,7 @@ class UserController extends BaseController
             if (! isset($group['tickets'][$ticketKey])) {
                 $group['tickets'][$ticketKey] = [
                     'id'             => (int) $record['id'],
-                    'ticket_id'      => $ticketId !== '' ? $ticketId : 'N/A',
+                    'ticket_id'      => $ticketId !== '' ? tct_display_ticket_id($ticketId) : 'N/A',
                     'status'         => (string) ($record['status'] ?? 'Pending'),
                     'statuses'       => [],
                     'violation_date' => $record['violation_date'] ?? null,
@@ -355,6 +369,329 @@ class UserController extends BaseController
         return view('admin/users/view_enforcer', $data);
     }
 
+    /**
+     * Register a Gmail account from the User Management directory modal.
+     *
+     * Privacy by design: the administrator never chooses, sees, or stores a
+     * password. A long random secret is hashed by UserModel, and the owner
+     * sets their own private password with a one-time setup code. Profile
+     * details are entirely opt-in and blank fields are stored as null, so
+     * no personal data is kept that was not explicitly entered.
+     */
+    public function registerGmail()
+    {
+        $fillProfile = $this->request->getPost('fill_profile') === '1';
+
+        $rules = [
+            'email' => 'required|valid_email|is_unique[users.email]',
+            'role'  => 'required|in_list[admin,enforcer]',
+        ];
+
+        // Personal details are opt-in and every field is optional. Only
+        // supplied values are validated; blanks are stored as null rather
+        // than empty placeholders, so unnecessary data is never collected.
+        if ($fillProfile) {
+            $rules += [
+                'firstname'        => 'permit_empty|max_length[100]',
+                'lastname'         => 'permit_empty|max_length[100]',
+                'middle_initial'   => 'permit_empty|max_length[10]',
+                'birthdate'        => 'permit_empty|valid_date',
+                'address'          => 'permit_empty|max_length[255]',
+                'contact_number'   => 'permit_empty|max_length[20]',
+                'license_number'   => 'permit_empty|max_length[50]',
+                'assigned_station' => 'permit_empty|max_length[255]',
+            ];
+        }
+
+        $errors = [];
+
+        if (! $this->validate($rules)) {
+            $errors = $this->validator->getErrors();
+        }
+
+        $email = strtolower(trim((string) $this->request->getPost('email')));
+        $role  = (string) $this->request->getPost('role');
+
+        // Access is limited to Gmail accounts, matching the sign-in policy.
+        // The check is skipped when the address already failed format or
+        // uniqueness validation, so the field keeps its first, clearest error.
+        if (! isset($errors['email']) && ! $this->isGmailAddress($email)) {
+            $errors['email'] = 'Only Gmail addresses (@gmail.com) can be registered.';
+        }
+
+        // Gmail ignores dots in the local part and anything after a plus
+        // sign, so those aliases share one mailbox. The exact-email unique
+        // rule cannot see that; reject the alias while preserving the first,
+        // clearest email error.
+        if (! isset($errors['email'])) {
+            $aliasOwner = $this->findGmailAliasOwner($email);
+            if ($aliasOwner !== null) {
+                $errors['email'] = 'That Gmail address belongs to the same mailbox as the existing account "'
+                    . $aliasOwner['username'] . '".';
+            }
+        }
+
+        $birthdate = null;
+        $age       = null;
+
+        if ($fillProfile) {
+            $birthdate = trim((string) $this->request->getPost('birthdate'));
+
+            if ($birthdate !== '' && ! isset($errors['birthdate'])) {
+                $age = $this->ageFromBirthdate($birthdate);
+
+                if ($age === null) {
+                    $errors['birthdate'] = 'Enter a valid birthdate in the past (age 1–120).';
+                }
+            }
+
+            if ($birthdate === '') {
+                $birthdate = null;
+            }
+        }
+
+        $contactNumber = null;
+        if ($fillProfile) {
+            $rawContact    = $this->request->getPost('contact_number');
+            $contactNumber = is_string($rawContact) ? trim($rawContact) : null;
+
+            if ($contactNumber !== null
+                && $contactNumber !== ''
+                && ! isset($errors['contact_number'])
+                && ! preg_match('/^[0-9+().\-\s]{7,20}$/', $contactNumber)
+            ) {
+                $errors['contact_number'] = 'Enter a valid contact number (7–20 characters; digits, spaces, +, -, and parentheses only).';
+            }
+
+            if ($contactNumber === '') {
+                $contactNumber = null;
+            }
+        }
+
+        if ($errors !== []) {
+            return $this->registrationErrorResponse($errors);
+        }
+
+        // Privacy: the admin cannot set or learn the password. A random
+        // secret is hashed by UserModel; only the owner can choose a real
+        // password by redeeming the one-time setup code below.
+        $password  = bin2hex(random_bytes(24));
+        $setupCode = strtoupper(implode('-', str_split(bin2hex(random_bytes(6)), 4)));
+
+        // Normalize optional details to null so blank inputs leave no data.
+        $cleanOptional = static function ($value): ?string {
+            $value = trim((string) $value);
+
+            return $value === '' ? null : $value;
+        };
+
+        $firstname = $fillProfile ? $cleanOptional($this->request->getPost('firstname')) : null;
+        $lastname  = $fillProfile ? $cleanOptional($this->request->getPost('lastname')) : null;
+        $middle    = $fillProfile ? $cleanOptional($this->request->getPost('middle_initial')) : null;
+        $address   = $fillProfile ? $cleanOptional($this->request->getPost('address')) : null;
+        $license   = $fillProfile ? $cleanOptional($this->request->getPost('license_number')) : null;
+        $station   = $fillProfile && $role === 'enforcer'
+            ? $cleanOptional($this->request->getPost('assigned_station'))
+            : null;
+
+        $data = [
+            'username'             => $this->uniqueUsernameFromEmail($email),
+            'email'                => $email,
+            'password'             => $password,
+            'role'                 => $role,
+            'status'               => 'active',
+            'firstname'            => $firstname,
+            'lastname'             => $lastname,
+            'middle_initial'       => $middle,
+            'age'                  => $age,
+            'birthdate'            => $birthdate,
+            'address'              => $address,
+            'contact_number'       => $contactNumber,
+            'license_number'       => $license,
+            'assigned_station'     => $station,
+            'recovery_code_hash'   => password_hash($this->normalizeRecoveryCode($setupCode), PASSWORD_DEFAULT),
+            'recovery_code_set_at' => date('Y-m-d H:i:s'),
+        ];
+
+        if (! $this->userModel->save($data)) {
+            return $this->registrationErrorResponse(
+                $this->userModel->errors() ?: ['email' => 'The account could not be created. Please try again.']
+            );
+        }
+
+        $userId   = (int) $this->userModel->getInsertID();
+        $fullName = trim(implode(' ', array_filter([$firstname, $middle, $lastname], static fn ($part) => $part !== null && $part !== '')));
+
+        log_message('info', 'Gmail account {username} ({email}, role {role}) registered by admin {admin} from IP {ip}.', [
+            'username' => $data['username'],
+            'email'    => $email,
+            'role'     => $role,
+            'admin'    => session()->get('id'),
+            'ip'       => $this->request->getIPAddress(),
+        ]);
+
+        // AJAX: the directory modal shows the code once, with copy buttons.
+        // Never let a proxy or the browser cache a one-time credential.
+        if ($this->request->isAJAX()) {
+            $this->response->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+
+            return $this->response->setJSON([
+                'success'   => true,
+                'message'   => 'Gmail account registered.',
+                'user'      => [
+                    'id'        => $userId,
+                    'username'  => $data['username'],
+                    'email'     => $email,
+                    'role'      => $role,
+                    'full_name' => $fullName,
+                ],
+                'setup_code'           => $setupCode,
+                'login_url'            => parse_url(base_url('login'), PHP_URL_PATH) ?: '/login',
+                'forgot_password_url'  => parse_url(base_url('forgot-password'), PHP_URL_PATH) ?: '/forgot-password',
+            ]);
+        }
+
+        // No-JS fallback: reuse the one-time code banner on the directory.
+        session()->setFlashdata('recovery_code_once', [
+            'username' => $data['username'],
+            'code'     => $setupCode,
+        ]);
+
+        $flash = 'Gmail account registered. Hand the one-time setup code to ' . $data['username'] . '.';
+
+        return redirect()->to($this->usersPath() . '?role=' . $role)->with('success', $flash);
+    }
+
+    /**
+     * Live Gmail availability check for the Add New User modal.
+     *
+     * The modal calls this on a debounced keystroke so the admin sees a
+     * duplicate — including a Gmail dot/plus alias of an existing mailbox —
+     * before submitting. registerGmail() remains the source of truth.
+     */
+    public function checkEmail()
+    {
+        $email = strtolower(trim((string) $this->request->getPost('email')));
+
+        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL) || ! $this->isGmailAddress($email)) {
+            return $this->response->setJSON([
+                'success'   => true,
+                'valid'     => false,
+                'available' => false,
+                'message'   => 'Use a Gmail address ending in @gmail.com.',
+            ]);
+        }
+
+        $existing = $this->userModel
+            ->select('id, username, email, role')
+            ->where('email', $email)
+            ->first();
+
+        if (! $existing) {
+            $existing = $this->findGmailAliasOwner($email);
+        }
+
+        if ($existing) {
+            $sameMailbox = strtolower((string) $existing['email']) !== $email;
+
+            return $this->response->setJSON([
+                'success'   => true,
+                'valid'     => true,
+                'available' => false,
+                'message'   => $sameMailbox
+                    ? 'This Gmail address belongs to the same mailbox as an existing account.'
+                    : 'This Gmail address is already registered.',
+                'user'      => [
+                    'id'       => (int) $existing['id'],
+                    'username' => (string) $existing['username'],
+                    'email'    => (string) $existing['email'],
+                    'role'     => (string) $existing['role'],
+                ],
+            ]);
+        }
+
+        return $this->response->setJSON([
+            'success'   => true,
+            'valid'     => true,
+            'available' => true,
+            'message'   => 'Gmail address is available.',
+        ]);
+    }
+
+    /**
+     * Generate a directory-safe username from the Gmail local part
+     * (e.g. juan.dela.cruz@gmail.com → juandelacruz), then add a numeric
+     * suffix only when that handle is already taken.
+     */
+    private function uniqueUsernameFromEmail(string $email): string
+    {
+        $local = (string) strstr($email, '@', true);
+        $base  = strtolower((string) preg_replace('/[^a-z0-9]/i', '', $local));
+
+        if (strlen($base) < 3) {
+            $base = 'user' . $base;
+        }
+
+        $base      = substr($base, 0, 92);
+        $candidate = $base;
+        $suffix    = 1;
+
+        while ($this->userModel->where('username', $candidate)->countAllResults() > 0) {
+            $suffix++;
+            $tail      = (string) $suffix;
+            $candidate = substr($base, 0, 100 - strlen($tail)) . $tail;
+        }
+
+        return $candidate;
+    }
+
+    /**
+     * Whole-year age from a Y-m-d birthdate, or null when the date is
+     * invalid, in the future, or outside the accepted 1–120 range.
+     */
+    private function ageFromBirthdate(string $birthdate): ?int
+    {
+        $birthdate = trim($birthdate);
+        if ($birthdate === '') {
+            return null;
+        }
+
+        $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $birthdate);
+        $last = \DateTimeImmutable::getLastErrors();
+
+        if ($date === false || ($last !== false && ($last['warning_count'] > 0 || $last['error_count'] > 0))) {
+            return null;
+        }
+
+        $today = new \DateTimeImmutable('today');
+        if ($date > $today) {
+            return null;
+        }
+
+        $age = $date->diff($today)->y;
+
+        return ($age >= 1 && $age <= 120) ? $age : null;
+    }
+
+    /**
+     * Validation failures for the registration modal return JSON to the
+     * fetch() call, and the normal redirect + flash pair everywhere else.
+     */
+    private function registrationErrorResponse(array $errors)
+    {
+        if ($this->request->isAJAX()) {
+            $first = reset($errors);
+
+            return $this->response->setStatusCode(422)->setJSON([
+                'success' => false,
+                'message' => is_string($first) ? $first : 'Please check the form and try again.',
+                'errors'  => $errors,
+            ]);
+        }
+
+        return redirect()->back()->withInput()->with('errors', $errors);
+    }
+
     public function create()
     {
         $data = [
@@ -387,6 +724,7 @@ class UserController extends BaseController
             'age'      => 'required|integer|greater_than_equal_to[1]|less_than_equal_to[120]',
             'birthdate'=> 'required|valid_date',
             'address'  => 'required|max_length[255]',
+            'contact_number' => 'permit_empty|max_length[20]',
             'license_number' => 'permit_empty|max_length[50]',
             'email'    => 'required|valid_email|is_unique[users.email]',
             // allow shorter password when default env password is used
@@ -400,6 +738,13 @@ class UserController extends BaseController
 
         if (!$this->validate($rules)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
+        }
+
+        $email = strtolower(trim((string) $this->request->getPost('email')));
+        if (! $this->isGmailAddress($email)) {
+            return redirect()->back()->withInput()->with('errors', [
+                'email' => 'Only Gmail addresses (@gmail.com) can be registered.',
+            ]);
         }
 
         $role = (string) ($this->request->getPost('role') ?: $defaultRole);
@@ -423,7 +768,7 @@ class UserController extends BaseController
         }
 
         if ($this->userModel->save($data)) {
-            return redirect()->to(base_url('users') . ($data['role'] ? '?role=' . $data['role'] : ''))->with('success', 'User created successfully.');
+            return redirect()->to($this->usersPath() . ($data['role'] ? '?role=' . $data['role'] : ''))->with('success', 'User created successfully.');
         } else {
             return redirect()->back()->withInput()->with('errors', $this->userModel->errors());
         }
@@ -434,7 +779,7 @@ class UserController extends BaseController
         $user = $this->userModel->find($id);
 
         if (!$user) {
-            return redirect()->to(base_url('users'))->with('error', 'User not found.');
+            return redirect()->to($this->usersPath())->with('error', 'User not found.');
         }
 
         $data = [
@@ -449,7 +794,7 @@ class UserController extends BaseController
         $user = $this->userModel->find($id);
 
         if (!$user) {
-            return redirect()->to(base_url('users'))->with('error', 'User not found.');
+            return redirect()->to($this->usersPath())->with('error', 'User not found.');
         }
 
         $rules = [
@@ -460,6 +805,7 @@ class UserController extends BaseController
             'age'      => 'required|integer|greater_than_equal_to[1]|less_than_equal_to[120]',
             'birthdate'=> 'required|valid_date',
             'address'  => 'required|max_length[255]',
+            'contact_number' => 'permit_empty|max_length[20]',
             'license_number' => 'permit_empty|max_length[50]',
             'email'    => "required|valid_email|is_unique[users.email,id,{$id}]",
             'role'     => 'required|in_list[admin,driver,enforcer]',
@@ -483,10 +829,41 @@ class UserController extends BaseController
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
         }
 
+        $email = strtolower(trim((string) $this->request->getPost('email')));
+        if (! $this->isGmailAddress($email)) {
+            return redirect()->back()->withInput()->with('errors', [
+                'email' => 'Only Gmail addresses (@gmail.com) can be registered.',
+            ]);
+        }
+
+        $newRole       = (string) $this->request->getPost('role');
+        $newStatus     = (string) $this->request->getPost('status');
+        $currentStatus = strtolower(trim((string) ($user['status'] ?? 'active'))) ?: 'active';
+
+        // An administrator must not be able to lock themselves out by
+        // changing their own role or account status.
+        if ((int) $id === (int) session()->get('id')
+            && ($newRole !== $user['role'] || $newStatus !== $currentStatus)) {
+            return redirect()->back()->withInput()->with('errors', [
+                'role' => 'You cannot change your own role or account status. Ask another administrator.',
+            ]);
+        }
+
+        // Keep at least one active administrator: the last one is the
+        // break-glass account that can restore everyone else.
+        $wasActiveAdmin    = $user['role'] === 'admin' && $currentStatus === 'active';
+        $willBeActiveAdmin = $newRole === 'admin' && $newStatus === 'active';
+
+        if ($wasActiveAdmin && ! $willBeActiveAdmin && $this->activeAdminCount() <= 1) {
+            return redirect()->back()->withInput()->with('errors', [
+                'role' => 'You cannot remove or deactivate the last active administrator.',
+            ]);
+        }
+
         $data = array_merge($this->accountFieldsFromPost(), [
             'id'        => $id,
-            'role'      => $this->request->getPost('role'),
-            'status'    => $this->request->getPost('status'),
+            'role'      => $newRole,
+            'status'    => $newStatus,
         ]);
 
         if ($this->request->getPost('password')) {
@@ -499,7 +876,7 @@ class UserController extends BaseController
         }
 
         if ($this->userModel->save($data)) {
-            return redirect()->to(base_url('users') . ($data['role'] ? '?role=' . $data['role'] : ''))->with('success', 'User updated successfully.');
+            return redirect()->to($this->usersPath() . ($data['role'] ? '?role=' . $data['role'] : ''))->with('success', 'User updated successfully.');
         } else {
             return redirect()->back()->withInput()->with('errors', $this->userModel->errors());
         }
@@ -513,9 +890,18 @@ class UserController extends BaseController
             return redirect()->back()->with('error', 'User not found.');
         }
 
+        if ((int) $id === (int) session()->get('id')) {
+            return redirect()->back()->with('error', 'You cannot delete the account you are signed in with.');
+        }
+
+        $status = strtolower(trim((string) ($user['status'] ?? 'active'))) ?: 'active';
+        if ($user['role'] === 'admin' && $status === 'active' && $this->activeAdminCount() <= 1) {
+            return redirect()->back()->with('error', 'You cannot delete the last active administrator.');
+        }
+
         $role = $user['role'];
         if ($this->userModel->delete($id)) {
-            return redirect()->to(base_url('users') . ($role ? '?role=' . $role : ''))->with('success', 'User deleted successfully.');
+            return redirect()->to($this->usersPath() . ($role ? '?role=' . $role : ''))->with('success', 'User deleted successfully.');
         } else {
             return redirect()->back()->with('error', 'Failed to delete user.');
         }
@@ -540,7 +926,7 @@ class UserController extends BaseController
         }
 
         if ($this->userModel->update($id, ['password' => $newPassword])) {
-            return redirect()->to(base_url('users') . ($user['role'] ? '?role=' . $user['role'] : ''))->with('success', "Password for <strong>{$user['username']}</strong> has been reset successfully.");
+            return redirect()->to($this->usersPath() . ($user['role'] ? '?role=' . $user['role'] : ''))->with('success', "Password for <strong>{$user['username']}</strong> has been reset successfully.");
         } else {
             return redirect()->back()->with('error', 'Failed to reset password.');
         }
@@ -560,7 +946,7 @@ class UserController extends BaseController
             if ($this->request->isAJAX()) {
                 return $this->response->setJSON(['success' => false, 'message' => 'User not found.']);
             }
-            return redirect()->to(base_url('users'))->with('error', 'User not found.');
+            return redirect()->to($this->usersPath())->with('error', 'User not found.');
         }
 
         // 12 hex characters in three readable groups = 48 bits of entropy.
@@ -576,7 +962,7 @@ class UserController extends BaseController
             if ($this->request->isAJAX()) {
                 return $this->response->setJSON(['success' => false, 'message' => 'Failed to generate a recovery code.']);
             }
-            return redirect()->to(base_url('users'))->with('error', 'Failed to generate a recovery code.');
+            return redirect()->to($this->usersPath())->with('error', 'Failed to generate a recovery code.');
         }
 
         log_message('info', 'Recovery code generated for user {id} by admin {admin}.', [
@@ -599,7 +985,7 @@ class UserController extends BaseController
             'code'     => $code,
         ]);
 
-        return redirect()->to(base_url('users') . ($user['role'] ? '?role=' . $user['role'] : ''))
+        return redirect()->to($this->usersPath() . ($user['role'] ? '?role=' . $user['role'] : ''))
             ->with('success', 'A new recovery code was generated for ' . $user['username'] . '. It is shown once on this page.');
     }
 
@@ -612,6 +998,86 @@ class UserController extends BaseController
         return strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $code));
     }
 
+    /**
+     * Access is limited to Gmail accounts. The form validates the address
+     * format, and this check enforces the domain on both create and update.
+     */
+    private function isGmailAddress(string $email): bool
+    {
+        return str_ends_with(strtolower(trim($email)), '@gmail.com');
+    }
+
+    /**
+     * Gmail treats dots in the local part and anything after a plus sign as
+     * the same mailbox. This canonical form is only used for duplicate
+     * checks; the stored address keeps the spelling the admin typed.
+     */
+    private function canonicalGmailAddress(string $email): string
+    {
+        $email = strtolower(trim($email));
+
+        if (! $this->isGmailAddress($email)) {
+            return $email;
+        }
+
+        $local = substr($email, 0, -strlen('@gmail.com'));
+        $local = explode('+', $local, 2)[0];
+        $local = str_replace('.', '', $local);
+
+        return $local . '@gmail.com';
+    }
+
+    /**
+     * Find an account whose Gmail address resolves to the same mailbox.
+     * Exact matches are handled by the unique-email rule; this covers the
+     * dot/plus aliases that MySQL's string comparison treats as different.
+     * The directory has a small admin-managed user base, so scanning Gmail
+     * rows is acceptable for this on-demand check.
+     */
+    private function findGmailAliasOwner(string $email): ?array
+    {
+        $canonical = $this->canonicalGmailAddress($email);
+        if ($canonical === '') {
+            return null;
+        }
+
+        $candidates = $this->userModel
+            ->select('id, username, email, role')
+            ->where('email LIKE', '%@gmail.com')
+            ->findAll();
+
+        foreach ($candidates as $candidate) {
+            if ($this->canonicalGmailAddress((string) ($candidate['email'] ?? '')) === $canonical) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Active administrators currently able to sign in. Used to prevent the
+     * directory from emptying its own break-glass access.
+     */
+    private function activeAdminCount(): int
+    {
+        return $this->userModel
+            ->where('role', 'admin')
+            ->where('status', 'active')
+            ->countAllResults();
+    }
+
+    /**
+     * Origin-relative directory path. Redirects keep the host and port that
+     * served the request instead of the configured baseURL host.
+     */
+    private function usersPath(): string
+    {
+        $path = parse_url(base_url('users'), PHP_URL_PATH);
+
+        return is_string($path) && $path !== '' ? $path : '/users';
+    }
+
     private function accountFieldsFromPost(): array
     {
         return [
@@ -622,8 +1088,9 @@ class UserController extends BaseController
             'age'             => (int) $this->request->getPost('age'),
             'birthdate'       => $this->request->getPost('birthdate'),
             'address'         => trim((string) $this->request->getPost('address')),
+            'contact_number'  => trim((string) $this->request->getPost('contact_number')),
             'license_number'  => trim((string) $this->request->getPost('license_number')),
-            'email'           => trim((string) $this->request->getPost('email')),
+            'email'           => strtolower(trim((string) $this->request->getPost('email'))),
             'assigned_station' => trim((string) $this->request->getPost('assigned_station')),
         ];
     }

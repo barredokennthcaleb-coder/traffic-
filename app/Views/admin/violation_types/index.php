@@ -10,16 +10,19 @@
             <h4 class="mb-0"><i class="bi bi-list-ul me-2 text-primary"></i>Violation Types</h4>
         </div>
         <div class="col-md-5">
+            <label class="visually-hidden" for="searchInput">Search violation types</label>
             <div class="input-group">
-                <span class="input-group-text bg-white border-end-0">
+                <span class="input-group-text bg-white border-end-0" aria-hidden="true">
                     <i class="bi bi-search text-muted"></i>
                 </span>
-                <input type="text" id="searchInput" class="form-control border-start-0 ps-0" placeholder="Search violation types...">
+                <input type="search" id="searchInput" name="search" class="form-control border-start-0 ps-0"
+                       placeholder="Search violation types…"
+                       autocomplete="off" aria-controls="violationTable">
             </div>
         </div>
         <div class="col-md-3 text-end">
-            <button class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#addModal">
-                <i class="bi bi-plus-circle me-1"></i> Add Violation Type
+            <button type="button" class="btn btn-primary shadow-sm" data-bs-toggle="modal" data-bs-target="#addModal">
+                <i class="bi bi-plus-circle me-1" aria-hidden="true"></i> Add Violation Type
             </button>
         </div>
     </div>
@@ -40,6 +43,7 @@
         <div class="card-body p-0">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0" id="violationTable">
+                    <caption class="visually-hidden">Violation types</caption>
                     <thead class="table-light">
                         <tr>
                             <th class="ps-4">Violation Name</th>
@@ -60,25 +64,30 @@
                         <?php else: ?>
                             <?php foreach ($violationTypes as $type): ?>
                             <tr id="row-<?= $type['id'] ?>" class="violation-row">
-                                <td class="ps-4"><strong><?= esc($type['violation_name']) ?></strong></td>
-                                <td class="text-muted small"><?= esc($type['description'] ?? 'N/A') ?></td>
-                                <td><span class="badge bg-success-subtle text-success border border-success-subtle px-3">₱<?= number_format($type['fine_amount'], 2) ?></span></td>
-                                <td>
+                                <td class="ps-4" data-label="Violation Name"><strong><?= esc($type['violation_name']) ?></strong></td>
+                                <td class="text-muted small" data-label="Description"><?= esc($type['description'] ?? 'N/A') ?></td>
+                                <td data-label="Fine Amount"><span class="badge bg-success-subtle text-success border border-success-subtle px-3">₱<?= number_format($type['fine_amount'], 2) ?></span></td>
+                                <td data-label="Status">
                                     <?php if ($type['status'] == 'active'): ?>
                                         <span class="badge bg-success rounded-pill px-3">Active</span>
                                     <?php else: ?>
                                         <span class="badge bg-secondary rounded-pill px-3">Inactive</span>
                                     <?php endif; ?>
                                 </td>
-                                <td class="text-end pe-4">
-                                    <div class="btn-group shadow-sm">
-                                        <button class="btn btn-sm btn-white border btn-edit" 
-                                                data-type="<?= htmlspecialchars(json_encode($type)) ?>" title="Edit">
-                                            <i class="bi bi-pencil text-primary"></i>
+                                <td class="text-end pe-4" data-label="Actions">
+                                    <div class="btn-group shadow-sm" role="group" aria-label="Actions for <?= esc($type['violation_name'], 'attr') ?>">
+                                        <button type="button" class="btn btn-sm btn-white border btn-edit vt-action-btn"
+                                                data-type="<?= htmlspecialchars(json_encode($type)) ?>"
+                                                title="Edit <?= esc($type['violation_name'], 'attr') ?>"
+                                                aria-label="Edit <?= esc($type['violation_name'], 'attr') ?>">
+                                            <i class="bi bi-pencil text-primary" aria-hidden="true"></i>
                                         </button>
-                                        <button class="btn btn-sm btn-white border btn-delete" 
-                                                data-id="<?= $type['id'] ?>" data-name="<?= esc($type['violation_name']) ?>" title="Delete">
-                                            <i class="bi bi-trash text-danger"></i>
+                                        <button type="button" class="btn btn-sm btn-white border btn-delete vt-action-btn"
+                                                data-id="<?= $type['id'] ?>"
+                                                data-name="<?= esc($type['violation_name']) ?>"
+                                                title="Delete <?= esc($type['violation_name'], 'attr') ?>"
+                                                aria-label="Delete <?= esc($type['violation_name'], 'attr') ?>">
+                                            <i class="bi bi-trash text-danger" aria-hidden="true"></i>
                                         </button>
                                     </div>
                                 </td>
@@ -93,34 +102,34 @@
 </div>
 
 <!-- Add Modal -->
-<div class="modal fade" id="addModal" tabindex="-1">
+<div class="modal fade" id="addModal" tabindex="-1" aria-labelledby="addModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title"><i class="bi bi-plus-circle me-2"></i>Add Violation Type</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="addModalTitle"><i class="bi bi-plus-circle me-2" aria-hidden="true"></i>Add Violation Type</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close add violation type dialog"></button>
             </div>
             <form id="addForm">
                 <?= csrf_field() ?>
                 <div class="modal-body p-4">
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Violation Name *</label>
-                        <input type="text" name="violation_name" class="form-control shadow-sm" required placeholder="e.g. Over Speeding">
+                        <label class="form-label fw-bold" for="add_violation_name">Violation Name *</label>
+                        <input type="text" name="violation_name" id="add_violation_name" class="form-control shadow-sm" required placeholder="e.g. Over Speeding">
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Description</label>
-                        <textarea name="description" class="form-control shadow-sm" rows="2" placeholder="Brief description of the violation..."></textarea>
+                        <label class="form-label fw-bold" for="add_description">Description</label>
+                        <textarea name="description" id="add_description" class="form-control shadow-sm" rows="2" placeholder="Brief description of the violation..."></textarea>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Fine Amount (₱) *</label>
+                        <label class="form-label fw-bold" for="add_fine_amount">Fine Amount (₱) *</label>
                         <div class="input-group shadow-sm">
-                            <span class="input-group-text">₱</span>
-                            <input type="number" name="fine_amount" class="form-control" step="0.01" min="0" required>
+                            <span class="input-group-text" aria-hidden="true">₱</span>
+                            <input type="number" name="fine_amount" id="add_fine_amount" class="form-control" step="0.01" min="0" required>
                         </div>
                     </div>
                     <div class="mb-0">
-                        <label class="form-label fw-bold">Status</label>
-                        <select name="status" class="form-select shadow-sm">
+                        <label class="form-label fw-bold" for="add_status">Status</label>
+                        <select name="status" id="add_status" class="form-select shadow-sm">
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
                         </select>
@@ -136,34 +145,34 @@
 </div>
 
 <!-- Edit Modal -->
-<div class="modal fade" id="editModal" tabindex="-1">
+<div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow">
             <div class="modal-header bg-info text-white">
-                <h5 class="modal-title"><i class="bi bi-pencil me-2"></i>Edit Violation Type</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="editModalTitle"><i class="bi bi-pencil me-2" aria-hidden="true"></i>Edit Violation Type</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close edit violation type dialog"></button>
             </div>
             <form id="editForm">
                 <?= csrf_field() ?>
                 <div class="modal-body p-4">
                     <input type="hidden" name="id" id="edit_id">
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Violation Name *</label>
+                        <label class="form-label fw-bold" for="edit_violation_name">Violation Name *</label>
                         <input type="text" name="violation_name" id="edit_violation_name" class="form-control shadow-sm" required>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Description</label>
+                        <label class="form-label fw-bold" for="edit_description">Description</label>
                         <textarea name="description" id="edit_description" class="form-control shadow-sm" rows="2"></textarea>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label fw-bold">Fine Amount (₱) *</label>
+                        <label class="form-label fw-bold" for="edit_fine_amount">Fine Amount (₱) *</label>
                         <div class="input-group shadow-sm">
-                            <span class="input-group-text">₱</span>
+                            <span class="input-group-text" aria-hidden="true">₱</span>
                             <input type="number" name="fine_amount" id="edit_fine_amount" class="form-control" step="0.01" min="0" required>
                         </div>
                     </div>
                     <div class="mb-0">
-                        <label class="form-label fw-bold">Status</label>
+                        <label class="form-label fw-bold" for="edit_status">Status</label>
                         <select name="status" id="edit_status" class="form-select shadow-sm">
                             <option value="active">Active</option>
                             <option value="inactive">Inactive</option>
@@ -180,14 +189,14 @@
 </div>
 
 <!-- Delete Modal -->
-<div class="modal fade" id="deleteModal" tabindex="-1">
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-sm">
         <div class="modal-content border-0 shadow">
             <div class="modal-body p-4 text-center">
                 <div class="mb-3">
-                    <i class="bi bi-exclamation-triangle text-danger fs-1"></i>
+                    <i class="bi bi-exclamation-triangle text-danger fs-1" aria-hidden="true"></i>
                 </div>
-                <h5 class="mb-2">Confirm Delete</h5>
+                <h5 class="mb-2" id="deleteModalTitle">Confirm Delete</h5>
                 <p class="text-muted small">Are you sure you want to delete <strong id="deleteTargetName"></strong>? This action cannot be undone.</p>
                 <div class="d-flex justify-content-center gap-2 mt-4">
                     <button type="button" class="btn btn-light px-4" data-bs-dismiss="modal">Cancel</button>
@@ -199,10 +208,108 @@
 </div>
 
 <style>
-    .violation-row { transition: all 0.3s ease; }
+    .violation-row { transition: background-color 0.3s ease; }
     .violation-row.highlight { background-color: #f0f7ff; }
     .btn-white { background: #fff; }
     .btn-white:hover { background: #f8f9fa; }
+
+    /* Icon-only actions need a real target, not a 28px glyph. */
+    .vt-action-btn {
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--surface-card, #fff);
+    }
+    .vt-action-btn:hover,
+    .vt-action-btn:focus-visible {
+        background: var(--surface-muted, #f8f9fa);
+    }
+
+    :root[data-bs-theme="dark"] .violation-row.highlight {
+        background-color: rgba(59, 130, 246, 0.16);
+    }
+    :root[data-bs-theme="dark"] .btn-white {
+        background: var(--surface-card, #0f172a);
+    }
+    :root[data-bs-theme="dark"] .btn-white:hover {
+        background: var(--surface-muted, #131c2e);
+    }
+
+    @media (max-width: 768px) {
+        #violationTable {
+            display: block;
+            width: 100%;
+            min-width: 0;
+        }
+        #violationTable thead {
+            display: none;
+        }
+        #violationTable tbody {
+            display: block;
+            width: 100%;
+        }
+        #violationTable tbody tr {
+            display: block;
+            margin-bottom: 0.85rem;
+            overflow: hidden;
+            border: 1px solid var(--border-soft, #e2e8f0);
+            border-radius: 12px;
+            background: var(--surface-card, #fff);
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+        }
+        #violationTable tbody td {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.75rem;
+            width: 100%;
+            padding: 0.65rem 1rem;
+            border-bottom: 1px solid var(--border-soft, #f1f5f9);
+            color: var(--text-body, #1e293b);
+            text-align: right;
+            overflow-wrap: anywhere;
+        }
+        #violationTable tbody td:last-child {
+            border-bottom: 0;
+        }
+        #violationTable tbody td::before {
+            content: attr(data-label);
+            flex: 0 0 38%;
+            margin-top: 1px;
+            color: var(--text-muted, #64748b);
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-align: left;
+            text-transform: uppercase;
+        }
+        #violationTable tbody td[data-label="Actions"] {
+            align-items: center;
+            justify-content: flex-end;
+        }
+        #violationTable tbody td[data-label="Actions"]::before {
+            display: none;
+        }
+        #violationTable tbody td > * {
+            min-width: 0;
+            max-width: 100%;
+        }
+        #violationTable tbody td[colspan] {
+            display: block;
+            text-align: center;
+        }
+        #violationTable tbody td[colspan]::before {
+            display: none;
+        }
+        #violationTable .btn-group {
+            flex-wrap: nowrap;
+        }
+    }
 </style>
 
 <?= $this->endSection() ?>
@@ -228,7 +335,7 @@
     // Search Filtering
     const searchInput = document.getElementById('searchInput');
     if (searchInput) {
-        searchInput.addEventListener('keyup', function() {
+        searchInput.addEventListener('input', function() {
             const keyword = this.value.toLowerCase();
             const rows = document.querySelectorAll('.violation-row');
             let hasResults = false;
@@ -278,7 +385,10 @@
                 showToast(result.message);
                 bootstrap.Modal.getInstance(document.getElementById('addModal')).hide();
                 this.reset();
-                setTimeout(() => location.reload(), 1000); // Reload to show new row
+                // Refresh in place right away: the shell (logo, rail, top bar)
+                // stays mounted and the new row appears without a delay or a
+                // document reload.
+                if (window.AppNavigation) window.AppNavigation.refresh('violation-type-created');
             } else {
                 showToast(Object.values(result.errors).join('\n'), 'error');
             }

@@ -36,13 +36,14 @@
                 <input type="hidden" name="enforcer" value="<?= $enforcerId > 0 ? (int) $enforcerId : '' ?>">
                 <div class="vd-search-box">
                     <i class="bi bi-search vd-search-icon"></i>
-                    <input type="text" id="vdSearchInput" name="search"
+                    <input type="search" id="vdSearchInput" name="search"
                            class="vd-search-input"
                            placeholder="Search name, plate or ticket…"
                            value="<?= esc($search) ?>"
-                           autocomplete="off">
+                           autocomplete="off"
+                           aria-label="Search violators by name, plate, or ticket">
                     <?php if ($search !== ''): ?>
-                        <a href="<?= esc($chipUrl($status)) ?>" class="vd-search-clear" title="Clear search">
+                        <a href="<?= esc($chipUrl($status)) ?>" class="vd-search-clear" title="Clear search" aria-label="Clear search">
                             <i class="bi bi-x-circle-fill"></i>
                         </a>
                     <?php endif; ?>
@@ -114,6 +115,8 @@
                 shows only unpaid tickets and amounts, Paid shows only settled ones. Someone
                 with both kinds appears in both sections, each time with only the matching
                 badge. All shows the whole record at once; Cancelled means no live ticket is left.
+                Cancelled citations are void and are excluded from the ticket, offense and
+                amount totals on every row.
             </span>
             <button type="button" class="vd-banner-close" id="vdBannerClose"
                     aria-label="Hide this note" title="Hide this note">
@@ -183,11 +186,13 @@
                                 // ledger reads it: what is still owed, and what was
                                 // already settled. A status section sums only its
                                 // own tickets, so the other amount is zero there and
-                                // its badge is simply not shown.
+                                // its badge is simply not shown. Pending/Paid are
+                                // based on the individual violator's live tickets,
+                                // not on a cancelled ticket's old amount.
                                 $pendingAmount = (float) ($v['balance'] ?? 0);
                                 $paidAmount    = (float) ($v['total_paid'] ?? 0);
-                                $hasPending    = $pendingAmount > 0;
-                                $hasPaid       = $paidAmount > 0;
+                                $hasPending    = (int) ($v['pending_ticket_count'] ?? 0) > 0;
+                                $hasPaid       = (int) ($v['paid_ticket_count'] ?? 0) > 0;
 
                                 // One sanction per apprehension on the whole record — not
                                 // on the slice a section shows — because the three-strike
@@ -197,14 +202,20 @@
                                 $sanctionCount   = (int) ($v['sanction_ticket_count'] ?? $v['attempt_count'] ?? 0);
                                 $isThirdSanction = $sanctionCount >= 3;
 
-                                // Newest offense first, then a count of the others on
-                                // the record, so the row reads "Overloading +2 more".
+                                // Newest offense first, then a count of the other
+                                // offense types on the record, so the row reads
+                                // "Overloading +2 more offense types".
                                 $typeList = array_values(array_unique(array_filter(array_map(
                                     'trim',
                                     explode('||', (string) ($v['violation_type_list'] ?? ''))
                                 ), static fn ($type) => $type !== '')));
                                 $topOffense   = $typeList[0] ?? '';
                                 $moreOffenses = max(0, count($typeList) - 1);
+                                // Infractions are the individual rows on a ticket;
+                                // offense types are what "+N more" summarizes.
+                                // Showing both stops "1 ticket" and "+1 more" from
+                                // looking like two different ticket counts.
+                                $infractionCount = (int) ($v['infraction_count'] ?? 0);
 
                                 $nameWords = array_values(array_filter(preg_split('/\s+/', $name) ?: []));
                                 if ($nameWords === []) {
@@ -219,7 +230,7 @@
                                 }
                             ?>
                             <tr class="vd-row <?= $isThirdSanction ? 'vd-row--alert' : '' ?>"
-                                onclick="window.location='<?= $profileUrl ?>'"
+                                data-nav-href="<?= esc($profileUrl, 'attr') ?>"
                                 tabindex="0"
                                 role="link"
                                 title="Open the record of <?= esc($name) ?>"
@@ -277,7 +288,6 @@
                                                 <?php if ($statusValue === 'Cancelled'): ?>
                                                     <a href="<?= esc($chipUrl('Cancelled')) ?>"
                                                        class="vd-state-chip vd-state-chip--cancelled"
-                                                       onclick="event.stopPropagation();"
                                                        title="Show every record whose tickets were all cancelled">
                                                         <i class="bi bi-slash-circle"></i>Cancelled
                                                     </a>
@@ -285,7 +295,6 @@
                                                 <?php if ($hasPending): ?>
                                                     <a href="<?= esc($chipUrl('Pending')) ?>"
                                                        class="vd-state-chip vd-state-chip--pending"
-                                                       onclick="event.stopPropagation();"
                                                        title="Show everyone who still owes a fine">
                                                         <i class="bi bi-hourglass-split"></i>Pending &#8369;<?= number_format($pendingAmount, 2) ?>
                                                     </a>
@@ -293,7 +302,6 @@
                                                 <?php if ($hasPaid): ?>
                                                     <a href="<?= esc($chipUrl('Paid')) ?>"
                                                        class="vd-state-chip vd-state-chip--paid"
-                                                       onclick="event.stopPropagation();"
                                                        title="Show everyone with at least one settled ticket">
                                                         <i class="bi bi-check-circle-fill"></i>Paid &#8369;<?= number_format($paidAmount, 2) ?>
                                                     </a>
@@ -305,17 +313,29 @@
                                                     <i class="bi bi-exclamation-diamond"></i>
                                                     <span><?= esc($topOffense) ?></span>
                                                     <?php if ($moreOffenses > 0): ?>
-                                                        <span class="vd-more">+<?= $moreOffenses ?> more</span>
+                                                        <span class="vd-more">+<?= $moreOffenses ?> more offense type<?= $moreOffenses === 1 ? '' : 's' ?></span>
                                                     <?php endif; ?>
                                                 </div>
                                             <?php endif; ?>
 
-                                            <!-- How many citations stand in this section.
-                                                 Who recorded them has its own column. -->
+                                            <!-- How many tickets and individual infractions
+                                                 stand in this section. Cancelled tickets are
+                                                 void and are not counted in any section. -->
                                             <div class="vd-row-meta">
-                                                <span title="Tickets in this section">
-                                                    <i class="bi bi-receipt"></i><?= (int) $v['attempt_count'] ?> <?= ((int) $v['attempt_count'] === 1) ? 'ticket' : 'tickets' ?>
-                                                </span>
+                                                <?php if ((int) $v['attempt_count'] > 0): ?>
+                                                    <span title="Tickets in this section">
+                                                        <i class="bi bi-receipt"></i><?= (int) $v['attempt_count'] ?> <?= ((int) $v['attempt_count'] === 1) ? 'ticket' : 'tickets' ?>
+                                                    </span>
+                                                    <?php if ($infractionCount > 0): ?>
+                                                        <span title="Individual infractions in this section">
+                                                            <i class="bi bi-list-check"></i><?= $infractionCount ?> <?= $infractionCount === 1 ? 'infraction' : 'infractions' ?>
+                                                        </span>
+                                                    <?php endif; ?>
+                                                <?php else: ?>
+                                                    <span title="Every citation on this record was cancelled">
+                                                        <i class="bi bi-slash-circle"></i>No active tickets
+                                                    </span>
+                                                <?php endif; ?>
                                             </div>
                                         </div>
 
@@ -344,7 +364,7 @@
                                     </div>
                                 </td>
 
-                                <td data-label="Actions" class="text-end vd-actions-cell" onclick="event.stopPropagation();">
+                                <td data-label="Actions" class="text-end vd-actions-cell">
                                     <a href="<?= $profileUrl ?>"
                                        class="vd-btn-view <?= $isThirdSanction ? 'vd-btn-view--danger' : '' ?>"
                                        title="<?= $isThirdSanction
@@ -375,7 +395,7 @@
         </div>
 
         <?php if (! empty($showPager) && ! empty($pagerLinks)): ?>
-            <!-- Ten people per page, with the search, status and enforcer
+            <!-- Up to fifty people per page, with the search, status and enforcer
                  filters carried on every page link. -->
             <div class="vd-pager">
                 <?= $pagerLinks ?>
@@ -523,7 +543,7 @@
 .vd-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 /* Same build as the enforcer ledger's filter buttons: 20px radius, 600
    weight, a tinted count badge per status, and the small hover lift. The
-   active fills follow this page's emerald palette. */
+   active fills follow this page's blue palette. */
 .vd-chip {
     display: inline-flex; align-items: center; gap: .35rem;
     padding: .35rem .85rem;
@@ -566,8 +586,8 @@
     border: none !important;
 }
 .vd-chip.active:not(.vd-chip-pending):not(.vd-chip-paid):not(.vd-chip-cancelled) {
-    background: linear-gradient(135deg, #059669, #047857);
-    box-shadow: 0 2px 10px rgba(5, 150, 105, .32);
+    background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    box-shadow: 0 2px 10px rgba(37, 99, 235, .32);
 }
 .vd-chip-pending.active {
     background: linear-gradient(135deg, #ef4444, #dc2626);
@@ -803,25 +823,35 @@ a.vd-state-chip:focus-visible {
 [data-bs-theme="dark"] .vd-add-warn { background: #0f172a; border-color: #7f1d1d; }
 .vd-offense {
     display: inline-flex; align-items: center; gap: 5px;
+    flex-wrap: wrap;
     font-size: 0.78rem; color: var(--text-body);
     min-width: 0;
 }
 .vd-offense i { color: #ca8a04; font-size: 0.74rem; }
-.vd-more { color: var(--text-subtle); font-weight: 700; white-space: nowrap; }
+.vd-more { color: var(--text-muted, #64748b); font-weight: 700; white-space: nowrap; }
 /* Tickets, the enforcer who logged them and the date issued: the facts this
    registry has always shown, on one quiet line under the offense. */
 .vd-row-meta {
     display: flex; flex-wrap: wrap; align-items: center;
     gap: 3px 10px;
-    font-size: 0.7rem; color: var(--text-subtle);
+    font-size: 0.76rem; color: var(--text-muted, #64748b);
 }
 /* Each fact stays whole: if the column is too narrow the line breaks between
    facts, never inside "Oct 27, 2026" or a person's name. */
 .vd-row-meta span {
     display: inline-flex; align-items: center; gap: 4px;
     min-width: 0; white-space: nowrap;
+    font-weight: 600;
 }
-.vd-row-meta i { font-size: 0.7rem; opacity: .85; flex-shrink: 0; }
+.vd-row-meta i { font-size: 0.74rem; opacity: .9; flex-shrink: 0; }
+/* Separate the ticket count from the infraction count so the line reads as
+   "1 ticket · 2 infractions" instead of two unrelated numbers. */
+.vd-row-meta span + span::before {
+    content: "·";
+    margin-right: 1px;
+    color: var(--text-subtle);
+    font-weight: 700;
+}
 
 /* Who recorded the citations: a name reads in full, wrapping rather than
    truncating, with the date of the latest one under it. */
@@ -993,7 +1023,9 @@ a.vd-state-chip:focus-visible {
     .vd-row-meta { gap: 2px 10px; }
     .vd-table tbody td.vd-actions-cell { justify-content: flex-end; gap: 8px; }
     .vd-btn-view { padding: .4rem .9rem; }
-    .vd-btn-add { width: 34px; height: 34px; }
+    /* 34px was the smallest primary action in the app — too small to aim at
+       with a thumb. Keep the icon compact but give it a 44px hit area. */
+    .vd-btn-add { width: 44px; height: 44px; min-width: 44px; }
 }
 
 /* ── Dismissible note ────────────────────────────────────────────────
@@ -1003,8 +1035,10 @@ a.vd-state-chip:focus-visible {
     margin-left: auto;
     border: 0; background: transparent;
     color: var(--text-subtle);
-    font-size: 0.72rem; line-height: 1;
-    padding: 2px 4px; border-radius: 6px;
+    font-size: 0.78rem; line-height: 1;
+    min-width: 44px; min-height: 44px;
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 0.35rem; border-radius: 8px;
     cursor: pointer;
     transition: color .18s ease, background .18s ease;
 }
@@ -1152,7 +1186,10 @@ a.vd-state-chip:focus-visible {
             box && box.classList.add('is-searching');
             markBusy(true);
 
-            fetch(url.toString(), { signal: controller.signal })
+            fetch(url.toString(), {
+                signal: controller.signal,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            })
                 .then(function (response) {
                     if (!response.ok) throw new Error('HTTP ' + response.status);
                     return response.text();
@@ -1175,8 +1212,10 @@ a.vd-state-chip:focus-visible {
                     if (nextClear && nowClear) nowClear.setAttribute('href', nextClear.getAttribute('href'));
 
                     if (hits === 0) {
-                        // Login page or an unexpected body: fall back to a real submit.
-                        window.location.assign(url.toString());
+                        // Login page or an unexpected body: let the shared
+                        // engine decide (it falls back to a real load).
+                        if (window.AppNavigation) window.AppNavigation.navigate(url.toString());
+                        else window.location.assign(url.toString());
                         return;
                     }
 
@@ -1200,7 +1239,7 @@ a.vd-state-chip:focus-visible {
 
         input.addEventListener('input', function () {
             clearTimeout(timer);
-            timer = setTimeout(runSearch, 400);
+            timer = setTimeout(runSearch, 120);
         });
 
         input.addEventListener('keydown', function (event) {
@@ -1222,9 +1261,9 @@ a.vd-state-chip:focus-visible {
             });
         }
 
-        window.addEventListener('popstate', function () {
-            window.location.reload();
-        });
+        // Back/forward is handled by the shared navigation engine, which
+        // re-fetches the URL in place. A reload here used to cost a full
+        // document load for every history step after a search.
     }
 
     // Rows are clickable, so they answer the keyboard too: Enter or Space on a
@@ -1310,7 +1349,8 @@ a.vd-state-chip:focus-visible {
                 url.searchParams.delete('enforcer');
             }
 
-            window.location.href = url.toString();
+            if (window.AppNavigation) window.AppNavigation.navigate(url.toString());
+            else window.location.href = url.toString();
         });
     }
 })();

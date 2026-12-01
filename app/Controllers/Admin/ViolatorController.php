@@ -41,10 +41,11 @@ class ViolatorController extends BaseController
 
         $enforcerId = (int) ($this->request->getGet('enforcer') ?? 0);
 
-        // Ten people per page. The filters ride along on every page link, so
-        // narrowing by search or by enforcer and then turning a page never
-        // loses the question that was being asked.
-        $perPage = 10;
+        // Show the whole registry in one view so each status chip's total
+        // matches the rows beneath it. Fifty is enough for the current
+        // population; if the registry outgrows it, the pager returns and the
+        // filters still ride along on every page link.
+        $perPage = 50;
         $page    = max(1, (int) ($this->request->getGet('page') ?? 1));
 
         $result = $this->violators->getViolatorList(
@@ -429,7 +430,7 @@ class ViolatorController extends BaseController
                 $ticketRows[] = [
                     'date'     => $first['date'],
                     'time'     => $first['time'],
-                    'ticket_id'=> (string) $ticketId,
+                    'ticket_id'=> tct_display_ticket_id((string) $ticketId),
                     'violator' => $first['violator_name'],
                     'plate'    => $first['plate'],
                     'offenses' => implode('; ', $types),
@@ -699,7 +700,7 @@ class ViolatorController extends BaseController
                 $ticketRows[] = [
                     'date'      => $first['date'],
                     'time'      => $first['time'],
-                    'ticket_id' => (string) $ticketId,
+                    'ticket_id' => tct_display_ticket_id((string) $ticketId),
                     'violator'  => $first['violator_name'],
                     'plate'     => $first['plate'],
                     'offenses'  => implode('; ', $types),
@@ -806,7 +807,7 @@ class ViolatorController extends BaseController
                 $stamp = strtotime((string) ($entry['violation_date'] ?? $ticket['violation_date'] ?? ''));
 
                 $infractions[] = [
-                    'ticket_id'      => (string) $ticket['ticket_id'],
+                    'ticket_id'      => tct_display_ticket_id((string) $ticket['ticket_id']),
                     'ticket_status'  => (string) ($ticket['status'] ?? 'Pending'),
                     'type'           => (string) ($entry['type'] ?? 'Traffic Infraction'),
                     'status'         => (string) ($entry['status'] ?? 'Pending'),
@@ -927,7 +928,7 @@ class ViolatorController extends BaseController
                 }
 
                 $periodRows[] = [
-                    'ticket_id'   => (string) $ticketId,
+                    'ticket_id'   => tct_display_ticket_id((string) $ticketId),
                     'date'        => $first['date'],
                     'time'        => implode(', ', $times),
                     'offenses'    => $types,

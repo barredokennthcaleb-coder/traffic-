@@ -108,7 +108,13 @@ class Serve extends BaseCommand
         // Call PHP's built-in webserver, making sure to set our
         // base path to the public folder, and to use the rewrite file
         // to ensure our environment is set and it simulates basic mod_rewrite.
-        passthru($php . ' -S ' . $host . ':' . $port . ' -t ' . $docroot . ' ' . $rewrite, $status);
+        // The built-in server uses the CLI SAPI, where OPcache stays off unless
+        // opcache.enable_cli is set. Without it every navigation recompiles the
+        // whole framework on this one-request-at-a-time server, which is a large
+        // part of the delay users feel when moving between screens.
+        $opcache = extension_loaded('Zend OPcache') ? ' -d opcache.enable_cli=1' : '';
+
+        passthru($php . $opcache . ' -S ' . $host . ':' . $port . ' -t ' . $docroot . ' ' . $rewrite, $status);
 
         if ($status !== EXIT_SUCCESS && $this->portOffset < $this->tries) {
             $this->portOffset++;

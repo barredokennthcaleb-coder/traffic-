@@ -53,9 +53,9 @@
 .pag-current {
     display: inline-flex !important; align-items: center !important; justify-content: center !important;
     min-width: 30px; height: 30px; padding: 0 0.55rem; border-radius: 9px !important;
-    background: linear-gradient(135deg, #6366f1, #4f46e5) !important;
+    background: linear-gradient(135deg, #0066ff, #0052cc) !important;
     color: #fff !important; font-size: 0.84rem !important; font-weight: 800 !important;
-    box-shadow: 0 4px 14px rgba(99,102,241,0.35) !important;
+    box-shadow: 0 4px 14px rgba(0,102,255,0.35) !important;
 }
 .pag-total {
     display: inline-flex !important; align-items: center !important; justify-content: center !important;
@@ -94,9 +94,9 @@
 
 /* Active */
 .custom-pagination .page-item.active .pag-btn {
-    background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%) !important;
+    background: linear-gradient(135deg, #0066ff 0%, #0052cc 100%) !important;
     color: #ffffff !important; border-color: transparent !important;
-    box-shadow: 0 5px 18px rgba(99,102,241,0.4) !important;
+    box-shadow: 0 5px 18px rgba(0,102,255,0.4) !important;
     transform: translateY(-3px) scale(1.08) !important;
     pointer-events: none;
     font-weight: 800 !important;
@@ -108,14 +108,32 @@
     box-shadow: none; opacity: 0.55; cursor: not-allowed; pointer-events: none;
 }
 
-/* Mobile */
+/* Dark scheme: the base rules force white surfaces with !important, so they
+   need equally specific overrides or the pager stays a bright strip. */
+[data-bs-theme="dark"] .pag-total {
+    background: #1e293b !important; color: #cbd5e1 !important; border-color: #334155 !important;
+}
+[data-bs-theme="dark"] .custom-pagination .page-item .pag-btn {
+    background: #1e293b !important; border-color: #334155 !important; color: #cbd5e1 !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35) !important;
+}
+[data-bs-theme="dark"] .custom-pagination .page-item:not(.active):not(.disabled) .pag-btn:hover {
+    background: #1e3a8a !important; color: #dbeafe !important; border-color: #3b82f6 !important;
+    box-shadow: 0 8px 20px rgba(0, 102, 255, 0.25) !important;
+}
+[data-bs-theme="dark"] .custom-pagination .page-item.disabled .pag-btn {
+    background: #0f172a !important; color: #475569 !important; border-color: #1e293b !important;
+}
+
+/* Mobile: thumbs, not mice. 34px page taps were easy to miss; keep the
+   buttons at the 44px minimum and let Bootstrap wrap the row if needed. */
 @media (max-width: 576px) {
-    .custom-pagination .page-item .pag-btn { width: 34px !important; height: 34px !important; font-size: 0.80rem !important; border-radius: 9px !important; }
-    .custom-pagination { gap: 3px !important; }
-    .pag-current, .pag-total { min-width: 26px; height: 26px; font-size: 0.78rem !important; }
+    .custom-pagination .page-item .pag-btn { width: 44px !important; height: 44px !important; font-size: 0.84rem !important; border-radius: 11px !important; }
+    .custom-pagination { gap: 4px !important; }
+    .pag-current, .pag-total { min-width: 30px; height: 30px; font-size: 0.78rem !important; }
 }
 @media (max-width: 360px) {
-    .custom-pagination .page-item .pag-btn { width: 30px !important; height: 30px !important; font-size: 0.74rem !important; }
+    .custom-pagination .page-item .pag-btn { width: 40px !important; height: 40px !important; }
 }
 </style>
 </nav>

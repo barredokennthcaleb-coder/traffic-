@@ -6,6 +6,22 @@
 
 <div class="container-fluid py-4 vpr-page">
 
+    <?php
+        // Same letterhead, report number and paper rule as the other reports.
+        // A full year prints on long bond so the month-by-month sheets keep
+        // more rows to a page.
+        $reportDoc = report_document_context(
+            'violator_year',
+            'yearly',
+            sprintf('%04d-01-01', (int) $year),
+            sprintf('%04d-12-31', (int) $year),
+            null,
+            null,
+            [],
+            $search
+        );
+    ?>
+
     <!-- ═══ Toolbar (screen only) ═══ -->
     <div class="vpr-toolbar no-print">
         <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -42,28 +58,8 @@
     <!-- ═══ Printable document ═══ -->
     <div class="report-document-card" id="violatorYearReport">
 
-        <div class="report-header">
-            <div class="report-header-seal">
-                <img src="<?= base_url('img/pic-1.png') ?>" alt="City Logo" class="report-seal-img">
-            </div>
-            <div class="report-header-title">
-                <div class="rep-sub">Republic of the Philippines</div>
-                <div class="rep-office">OFFICE OF THE CITY MAYOR</div>
-                <div class="rep-city">Kabankalan City, Negros Occidental</div>
-                <div class="rep-dept">CITY TRAFFIC MANAGEMENT &amp; TRANSPORT REGULATION OFFICE (CTRAMO)</div>
-
-                <div class="rep-main-title">ANNUAL APPREHENSION &amp; SANCTION REPORT</div>
-                <div class="rep-period">
-                    Full Year: <strong><?= (int) $year ?></strong>
-                    &middot; Monthly Breakdown
-                </div>
-            </div>
-        </div>
-
-        <div class="report-meta-bar">
-            <div><strong>Generated:</strong> <?= date('F d, Y h:i A') ?></div>
-            <div><strong>Prepared By:</strong> System Admin (<?= esc(session()->get('username') ?? 'Admin') ?>)</div>
-        </div>
+        <?php $this->setVar('reportDoc', $reportDoc)->setVar('reportBasis', 'Monthly breakdown'); ?>
+        <?= $this->include('admin/reports/_report_document_head') ?>
 
         <div class="vsum-kpi-grid">
             <div class="vsum-kpi">
@@ -350,8 +346,8 @@
                     </tbody>
                     <tfoot>
                         <tr class="report-total-row">
-                            <td>TOTAL</td>
-                            <td><?= number_format((int) $totals['violators']) ?> violators</td>
+                            <td>TOTAL &middot; <?= number_format((int) $totals['violators']) ?> violator<?= (int) $totals['violators'] === 1 ? '' : 's' ?></td>
+                            <td>&mdash;</td>
                             <td class="text-center"><?= number_format((int) $totals['apprehensions']) ?></td>
                             <td class="text-center"><?= number_format((int) $totals['entries']) ?></td>
                             <td class="text-end">&#8369;<?= number_format((float) $totals['assessed'], 2) ?></td>
@@ -443,15 +439,17 @@
                 <div class="col-6">
                     <div class="sig-container">
                         <div class="sig-line"></div>
-                        <div class="fw-bold">Prepared By</div>
-                        <div class="text-muted small">CTRAMO Records Officer</div>
+                        <div class="sig-caption">Prepared By</div>
+                        <div class="sig-role">CTRAMO Records Officer</div>
+                        <div class="sig-date">Date: ____________________</div>
                     </div>
                 </div>
                 <div class="col-6">
                     <div class="sig-container">
                         <div class="sig-line"></div>
-                        <div class="fw-bold">Verified By</div>
-                        <div class="text-muted small">City Traffic Management Officer</div>
+                        <div class="sig-caption">Approved By</div>
+                        <div class="sig-role">City Traffic Management Officer</div>
+                        <div class="sig-date">Date: ____________________</div>
                     </div>
                 </div>
             </div>
@@ -598,6 +596,9 @@
     .vpr-yearv-table th:nth-child(7), .vpr-yearv-table td:nth-child(7) { width: 12% !important; }
 }
 </style>
+
+<?php $this->setVar('reportDoc', $reportDoc); ?>
+<?= $this->include('admin/reports/_print_standard_css') ?>
 
 <script>
 function printViolatorReportSection(button) {

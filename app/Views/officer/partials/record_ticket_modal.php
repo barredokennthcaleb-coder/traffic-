@@ -102,21 +102,21 @@ if ($officerPrintName === '') {
                                         <div class="flex-1 d-flex flex-column text-center">
                                             <input type="text" name="first_name" id="first_name"
                                                    class="form-control form-control-sm tct-input w-100 fw-bold" style="text-align: center;"
-                                                   placeholder="First" required
+                                                   placeholder="First" aria-label="Driver first name" required
                                                    value="<?= esc($newRecordName['first']) ?>">
                                             <span style="font-size: 0.72rem; font-style: italic; font-family: Arial, sans-serif; color: #64748b; margin-top: 2px;">(First)</span>
                                         </div>
                                         <div class="flex-1 d-flex flex-column text-center">
                                             <input type="text" name="middle_name" id="middle_name"
                                                    class="form-control form-control-sm tct-input w-100 fw-bold" style="text-align: center;"
-                                                   placeholder="Middle"
+                                                   placeholder="Middle" aria-label="Driver middle name"
                                                    value="<?= esc($newRecordName['middle']) ?>">
                                             <span style="font-size: 0.72rem; font-style: italic; font-family: Arial, sans-serif; color: #64748b; margin-top: 2px;">(Middle)</span>
                                         </div>
                                         <div class="d-flex flex-column text-center" style="flex: 1.6; min-width: 0;">
                                             <input type="text" name="last_name" id="last_name"
                                                    class="form-control form-control-sm tct-input w-100 fw-bold" style="text-align: center;"
-                                                   placeholder="Last" required
+                                                   placeholder="Last" aria-label="Driver last name" required
                                                    value="<?= esc($newRecordSuffix['last']) ?>">
                                             <span style="font-size: 0.72rem; font-style: italic; font-family: Arial, sans-serif; color: #64748b; margin-top: 2px;">(Last)</span>
                                         </div>
@@ -134,7 +134,7 @@ if ($officerPrintName === '') {
                                     <span class="tct-bold-label me-2">Address:</span>
                                     <input type="text" name="address" id="address" 
                                            class="form-control form-control-sm tct-input flex-1 fw-bold" 
-                                           placeholder="e.g. Brgy. 1, Kabankalan City" required 
+                                           placeholder="e.g. Brgy. 1, Kabankalan City" aria-label="Driver address" required 
                                            value="<?= esc(old('address', $prefill['address'] ?? '')) ?>">
                                     <input type="hidden" name="age" id="age" value="<?= esc(old('age', $prefill['age'] ?? '25')) ?>">
                                 </div>
@@ -194,7 +194,7 @@ if ($officerPrintName === '') {
                                 <div class="tct-violations-head d-flex justify-content-between align-items-center mb-1 gap-2 flex-wrap">
                                     <div class="tct-sec-heading text-center flex-1">VIOLATIONS</div>
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                                        <span class="badge bg-light text-dark border fw-bold" id="fineBadge" style="font-size: 0.82rem;">Fine: ₱<span id="penalty_amount_display">0.00</span></span>
+                                        <span class="badge bg-light text-dark border fw-bold" id="fineBadge" aria-live="polite" aria-atomic="true" style="font-size: 0.82rem;">Fine: ₱<span id="penalty_amount_display">0.00</span></span>
                                         <button type="button" class="btn btn-xs btn-outline-primary" id="addNewInfractionBtn" title="Add violation">
                                             <i class="bi bi-plus-lg me-1"></i> Add Violation
                                         </button>
@@ -309,7 +309,7 @@ if ($officerPrintName === '') {
                                         <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-2 py-0" data-open-signature="driver">
                                             <i class="bi bi-pen-fill"></i> <span id="driverSigBtnLabel">Sign Here</span>
                                         </button>
-                                        <button type="button" class="btn btn-link text-danger p-0" id="clearDriverSigBtn" style="display: none;" title="Remove Signature">
+                                        <button type="button" class="btn btn-link text-danger p-0" id="clearDriverSigBtn" style="display: none;" title="Remove Signature" aria-label="Remove driver signature">
                                             <i class="bi bi-x-circle-fill"></i>
                                         </button>
                                     </div>
@@ -324,7 +324,7 @@ if ($officerPrintName === '') {
                                             <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-2 py-0" data-open-signature="officer">
                                                 <i class="bi bi-pen-fill"></i> <span id="officerSigBtnLabel">Sign Here</span>
                                             </button>
-                                            <button type="button" class="btn btn-link text-danger p-0" id="clearOfficerSigBtn" style="display: none;" title="Remove Signature">
+                                            <button type="button" class="btn btn-link text-danger p-0" id="clearOfficerSigBtn" style="display: none;" title="Remove Signature" aria-label="Remove officer signature">
                                                 <i class="bi bi-x-circle-fill"></i>
                                             </button>
                                         </div>

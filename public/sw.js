@@ -15,7 +15,7 @@
    every installed device drops the old cache on the next visit.
    ========================================================================== */
 
-const VERSION = 'v3';
+const VERSION = 'v4';
 const STATIC_CACHE = `traffic-static-${VERSION}`;
 const RUNTIME_CACHE = `traffic-runtime-${VERSION}`;
 

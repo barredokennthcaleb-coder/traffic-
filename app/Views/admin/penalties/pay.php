@@ -104,7 +104,7 @@
                                 ?>
                                 <?php if ($receiptLines === []): ?>
                                 <tr>
-                                    <td class="col-nature"><input type="text" class="receipt-input" value="<?= esc($violation['violation_type']) ?> - Ticket #<?= esc($violation['ticket_id']) ?>"></td>
+                                    <td class="col-nature"><textarea rows="2" class="receipt-input receipt-nature" aria-label="Nature of collection and TCT number"><?= esc($violation['violation_type']) ?> - Ticket #<?= esc($violation['ticket_id']) ?></textarea></td>
                                     <td class="col-account"><input type="text" class="receipt-input" style="text-align: center;"></td>
                                     <td class="col-amount">
                                         <div class="d-flex align-items-center justify-content-end">
@@ -117,8 +117,14 @@
                                     <?php foreach ($receiptLines as $index => $line): ?>
                                     <tr>
                                         <td class="col-nature">
-                                            <input type="text" class="receipt-input"
-                                                   value="<?= esc($line['violation_type']) ?><?= $index === 0 ? ' - Ticket #' . esc($line['ticket_id'] ?? $violation['ticket_id']) : '' ?>">
+                                            <?php
+                                                // The TCT number lives on the ticket line; older records
+                                                // kept it only on the parent violation. Show whichever
+                                                // is present so the receipt never prints "Ticket #" blank.
+                                                $ticketNo = trim((string) ($line['ticket_id'] ?? ''));
+                                                if ($ticketNo === '') $ticketNo = trim((string) ($violation['ticket_id'] ?? ''));
+                                            ?>
+                                            <textarea rows="2" class="receipt-input receipt-nature" aria-label="Nature of collection and TCT number"><?= esc($line['violation_type']) ?><?= $index === 0 ? ' - Ticket #' . esc($ticketNo) : '' ?></textarea>
                                         </td>
                                         <td class="col-account"><input type="text" class="receipt-input" style="text-align: center;"></td>
                                         <td class="col-amount">
@@ -579,6 +585,18 @@
 }
 .receipt-input:focus {
     border-bottom: 1px solid #000;
+}
+/* A single-line <input> clipped the TCT number off the right edge of the
+   Nature of Collection cell. A wrapping textarea keeps the whole line visible
+   (violation type + "Ticket #<TCT number>") on screen and on print. */
+.receipt-nature {
+    resize: none;
+    overflow: hidden;
+    line-height: 1.25;
+    font-size: 0.92em;
+    padding: 0;
+    white-space: normal;
+    word-break: break-word;
 }
 .orcr-auto-number {
     width: 155px;

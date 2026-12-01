@@ -1043,8 +1043,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                                             }
 
                                             // The three fields a visitor can search by.
-                                            $rowTicket = (string) ($r['ticket_id'] ?? '');
-                                            $rowTicket = $rowTicket !== '' ? $rowTicket : 'N/A';
+                                            $rowTicket = tct_display_ticket_id($r['ticket_id'] ?? null);
                                             $rowPlate  = strtoupper(trim((string) ($r['license_plate'] ?? '')));
                                             $rowPlate  = $rowPlate !== '' ? $rowPlate : '-';
                                             $rowMtop   = trim((string) ($r['mtop_number'] ?? ''));

@@ -16,12 +16,25 @@
     if ($topDisplayName === '') {
         $topDisplayName = (string) session()->get('username');
     }
+
+    // On phones, the primary destinations live in the drawer opened by the
+    // hamburger button in the top bar (theme/sidebar.php). There is no bottom
+    // tab bar: the same links serve the desktop rail and the phone drawer, so
+    // a URL can never highlight different sections on two screen sizes.
+    // A page fetched by the in-place navigation engine is not a page view:
+    // its flash toasts belong to the next real navigation. Reading them here
+    // would consume them on the background request and silently drop the
+    // message the user was supposed to see.
+    $isAppFetch = service('request')->getHeaderLine('X-App-Navigation') === '1';
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- viewport-fit=cover is required for env(safe-area-inset-*) to report the
+         iPhone notch / home indicator. Android gesture navigation reports its
+         bottom inset the same way, so one set of rules covers both systems. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="color-scheme" content="light dark">
     <?php
         // Paint the saved palette before the first frame. The theme used to be
@@ -83,11 +96,18 @@
     <title><?= $this->renderSection('title', true) ?> - Traffic System</title>
     <link rel="icon" type="image/png" href="<?= base_url('img/pic-1.png') ?>">
     <link rel="shortcut icon" href="<?= base_url('favicon.ico') ?>">
+    <!-- The official seal is the first thing on every report sheet. Fetch it
+         with the shell so it is already decoded when a report is filtered or
+         switched in place, instead of popping in a moment later. -->
+    <link rel="preload" as="image" href="<?= base_url('img/pic-1.png') ?>">
     <?= $this->include('theme/pwa_head') ?>
     <link href="<?= base_url('vendor/bootstrap/bootstrap.min.css') ?>" rel="stylesheet">
     <link rel="stylesheet" href="<?= base_url('vendor/bootstrap-icons/bootstrap-icons.css') ?>">
     <link rel="stylesheet" href="<?= base_url('vendor/sweetalert2/sweetalert2.min.css') ?>">
     <link rel="stylesheet" href="<?= base_url('vendor/inter/inter.css') ?>">
+    <!-- Shared mobile tokens/patterns. Loaded before the shell's inline styles
+         so page-specific rules keep their existing precedence. -->
+    <link rel="stylesheet" href="<?= base_url('css/mobile.css') ?>">
     
     <style>
         /* Mobile: keep form controls at >=16px so iOS Safari does not zoom in
@@ -191,15 +211,101 @@
         }
         .dashboard-notification:hover,
         .mobile-header-icon:hover { color: var(--brand-primary); }
-        .notification-dot {
-            position: absolute;
-            top: 8px;
-            right: 8px;
-            width: 8px;
-            height: 8px;
-            border: 2px solid var(--surface-card);
+        .notification-wrap {
+            position: relative;
+            display: inline-flex;
+        }
+        .notification-menu {
+            width: 320px;
+            max-width: calc(100vw - 2rem);
+            padding: 0;
+            overflow: hidden;
+            border: 1px solid var(--border-soft);
+            border-radius: 14px;
+            background: var(--surface-card);
+            box-shadow: var(--shadow-lg);
+        }
+        .notification-menu__head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            padding: 0.8rem 1rem;
+            background: var(--surface-muted);
+            border-bottom: 1px solid var(--border-soft);
+        }
+        .notification-menu__title {
+            color: var(--text-strong);
+            font-size: 0.82rem;
+            font-weight: 700;
+        }
+        .notification-menu__count {
+            padding: 0.12rem 0.5rem;
+            border: 1px solid var(--border-soft);
+            border-radius: 999px;
+            background: var(--surface-card);
+            color: var(--text-muted);
+            font-size: 0.68rem;
+            font-weight: 700;
+        }
+        .notification-menu__empty {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.7rem;
+            padding: 1rem;
+            color: var(--text-body);
+        }
+        .notification-menu__empty strong {
+            display: block;
+            color: var(--text-strong);
+            font-size: 0.86rem;
+        }
+        .notification-menu__empty div > span {
+            display: block;
+            margin-top: 0.15rem;
+            color: var(--text-muted);
+            font-size: 0.78rem;
+        }
+        .notification-menu__check {
+            display: inline-flex;
+            flex: 0 0 32px;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
             border-radius: 50%;
-            background: #dc2626;
+            background: rgba(16, 185, 129, 0.12);
+            color: #059669;
+            font-size: 0.9rem;
+        }
+        .notification-menu__links {
+            padding: 0.4rem;
+            border-top: 1px solid var(--border-soft);
+        }
+        .notification-menu__links a {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            min-height: 44px;
+            padding: 0.65rem 0.7rem;
+            border-radius: 9px;
+            color: var(--text-body);
+            font-size: 0.83rem;
+            font-weight: 600;
+            text-decoration: none;
+        }
+        .notification-menu__links a:hover,
+        .notification-menu__links a:focus-visible {
+            background: var(--surface-muted);
+            color: var(--text-strong);
+        }
+        .notification-menu__links a > i:first-child {
+            color: var(--brand-primary);
+        }
+        .notification-menu__chevron {
+            margin-left: auto;
+            font-size: 0.65rem;
+            opacity: 0.55;
         }
         .mobile-header-icon { display: none; }
 
@@ -218,8 +324,21 @@
             --shadow-lg: 0 12px 36px rgba(0, 0, 0, 0.6);
         }
         @media (max-width: 768px) {
-            .mobile-header-icon { display: inline-flex; width: 36px; height: 38px; border: 0; }
-            .mobile-header-icon .notification-dot { top: 4px; right: 3px; }
+            .mobile-header-icon {
+                display: inline-flex;
+                width: 44px;
+                height: 44px;
+                border: 0;
+            }
+            .mobile-topbar .notification-menu {
+                position: fixed !important;
+                top: calc(64px + env(safe-area-inset-top)) !important;
+                right: 12px !important;
+                left: 12px !important;
+                width: auto !important;
+                max-width: none;
+                transform: none !important;
+            }
             .dashboard-breadcrumb { display: none; }
             .dashboard-shell-header .user-profile-badge { display: none; }
         }
@@ -236,29 +355,32 @@
             --border-soft: #e2e8f0;
         }
 
-        /* Role identity. The body carries the signed-in role as a class, so each
-           role recolors the brand tokens it renders with: admins read electric
-           blue (the :root defaults), enforcers read violet. The themed
-           selectors are repeated per color scheme so they outrank the
-           :root[data-theme] focus-ring declarations above. */
+        /* Role identity. The body carries the signed-in role as a class. Both
+           roles now read the same electric-blue brand: the enforcer block used
+           to override it with a second accent, which made the same ledger
+           look like two different products depending on who was signed in.
+           Keeping the block
+           (and repeating it per color scheme) lets future role-specific tweaks
+           stay local without reintroducing a second accent color. The focus
+           ring deliberately falls back to the themed :root value so dark mode
+           still gets the lighter blue accent. */
         body.role-enforcer,
         :root[data-theme="dark"] body.role-enforcer,
         :root[data-theme="light"] body.role-enforcer {
-            --brand-primary: #7c3aed;
-            --brand-secondary: #6d28d9;
-            --brand-accent: #8b5cf6;
-            --brand-highlight: #a78bfa;
-            --brand-500: #8b5cf6;
-            --brand-600: #7c3aed;
-            --brand-800: #5b21b6;
-            --brand-900: #4c1d95;
-            --brand-tint-50: #f5f3ff;
-            --brand-tint-100: #ede9fe;
-            --brand-tint-300: #c4b5fd;
-            --brand-tint-400: #a78bfa;
-            --brand-rgb: 124, 58, 237;
-            --brand-500-rgb: 139, 92, 246;
-            --focus-ring: #8b5cf6;
+            --brand-primary: #0066ff;
+            --brand-secondary: #0052cc;
+            --brand-accent: #0080ff;
+            --brand-highlight: #38bdf8;
+            --brand-500: #3b82f6;
+            --brand-600: #2563eb;
+            --brand-800: #1e40af;
+            --brand-900: #1e3a8a;
+            --brand-tint-50: #eff6ff;
+            --brand-tint-100: #dbeafe;
+            --brand-tint-300: #93c5fd;
+            --brand-tint-400: #60a5fa;
+            --brand-rgb: 0, 102, 255;
+            --brand-500-rgb: 59, 130, 246;
         }
 
         * {
@@ -283,7 +405,7 @@
 
         .empty-state i {
             font-size: 2.2rem;
-            color: #98a7cf;
+            color: var(--brand-tint-400, #60a5fa);
             display: block;
             margin-bottom: 0.5rem;
         }
@@ -716,9 +838,10 @@
             border: none;
             color: #ffffff !important;
             box-shadow: var(--shadow-md);
-            /* No idle float: a card that is always moving makes the dashboard
-               feel unstable while charts and numbers are being read. Hover
-               lift below still gives the cards their interactive feedback. */
+            /* The card itself stays still: a card that is always moving makes
+               the dashboard feel unstable while charts and numbers are being
+               read. Its medallion carries the slower gravity drift; the hover
+               lift below still gives the card its interactive feedback. */
             transition: all 0.4s var(--ease-premium);
             animation: none;
         }
@@ -1076,9 +1199,8 @@
             background: var(--surface-card);
             border: 1px solid var(--border-soft);
             border-radius: 16px;
-            /* The bar carries only the theme switch and the profile badge, so
-               it stays a slim control strip instead of a mostly empty band
-               at the top of every screen. */
+            /* The bar stays a slim control strip: breadcrumb on the left,
+               search, notifications, theme and identity on the right. */
             padding: 0.5rem 1rem !important;
             box-shadow: var(--shadow-sm);
             margin-bottom: 1.25rem;
@@ -1205,11 +1327,8 @@
             color: #fca5a5 !important;
         }
 
-        .user-profile-badge:hover {
-            background: var(--surface-card);
-            transform: translateY(-2px);
-            box-shadow: var(--shadow-sm);
-        }
+        /* The profile block is a read-only identity badge. It deliberately has
+           no hover lift, because a lifted card with no action reads as broken. */
 
         .avatar-circle {
             width: 36px;
@@ -1674,7 +1793,28 @@
         /* The bar keeps its controls narrow and a touch shorter than the
            form default, so it reads as a header rather than a form row. */
         @media (max-width: 768px) {
+            /* One compact bar: menu button and theme picker keep their size,
+               the title takes whatever is left and shortens with an ellipsis.
+               Explicit flex-basis stops the select from being squeezed on the
+               narrowest phones, and the safe-area inset keeps the row clear of
+               the status bar / notch. */
+            .mobile-topbar {
+                gap: 0.6rem;
+                padding: 10px 12px;
+                padding-top: calc(10px + env(safe-area-inset-top));
+            }
+            .mobile-topbar #mobileMenuBtn {
+                flex: 0 0 44px;
+                width: 44px;
+                height: 44px;
+                min-height: 44px;
+                padding: 0;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
             .mobile-topbar .theme-select {
+                flex: 0 0 auto;
                 min-width: 0;
                 width: 92px;
                 min-height: 38px;
@@ -1690,6 +1830,13 @@
 
             .mobile-topbar .theme-select {
                 width: 82px;
+            }
+
+            /* Keep the page name readable on the smallest phones. The citation
+               lookup shortcut is supplemental; notifications and the drawer
+               stay available. */
+            .mobile-topbar .mobile-search-shortcut {
+                display: none;
             }
         }
 
@@ -1746,6 +1893,11 @@
                 margin-left: 0 !important;
                 width: 100% !important;
                 padding: 12px;
+                /* Landscape notches sit on the left/right inset, portrait ones
+                   on top/bottom. Using max() keeps the normal 12px gutter when
+                   the inset is zero and clears the cut-out when it is not. */
+                padding-left: max(12px, env(safe-area-inset-left, 0px));
+                padding-right: max(12px, env(safe-area-inset-right, 0px));
             }
 
             .container-fluid {
@@ -1842,6 +1994,19 @@
                 width: calc(100% - 240px);
             }
 
+            /* The header now carries search and notifications too. On a
+               portrait tablet the identity block keeps its avatar but drops
+               the name/role text so the controls never collide. */
+            .desktop-header .user-profile-badge > .d-flex.flex-column {
+                display: none;
+            }
+            .desktop-header .user-profile-badge {
+                padding: 0.35rem 0.55rem;
+            }
+            .desktop-header .dashboard-header-actions {
+                gap: 0.65rem !important;
+            }
+
             .premium-kpi {
                 font-size: 0.95rem;
             }
@@ -1932,16 +2097,9 @@
             scroll-behavior: smooth;
         }
 
-        /* Colour changes cross-fade for the length of a theme switch. The class
-           is only present while switching, so normal rendering stays cheap. */
-        html.theme-switching,
-        html.theme-switching body,
-        html.theme-switching body * {
-            transition: background-color 0.32s var(--ease-premium),
-                        color 0.32s var(--ease-premium),
-                        border-color 0.32s var(--ease-premium),
-                        box-shadow 0.32s var(--ease-premium) !important;
-        }
+        /* Theme changes are applied in the same frame as the select change.
+           The old cross-fade forced a 0.32s transition on every element for
+           380ms, which made switching mode feel like a delayed page reload. */
 
         /* The new screen is delivered by the browser's cross-document view
            transition below. There is deliberately no opacity entrance
@@ -2030,7 +2188,6 @@
         /* Readers who ask for less motion get the same screens, instantly. */
         @media (prefers-reduced-motion: reduce) {
             html { scroll-behavior: auto; }
-            html.theme-switching body * { transition: none !important; }
             .modal.fade .modal-dialog { transition: none !important; transform: none; }
         }
 
@@ -2120,7 +2277,7 @@
             margin: 0.85rem 0 1.25rem !important;
         }
         :root[data-theme="dark"] .swal2-html-container {
-            color: #5c6b80 !important;
+            color: #cbd5e1 !important;
         }
 
         /* Refined Icons with soft pulsing rings */
@@ -2184,17 +2341,19 @@
         }
 
         .swal2-styled {
-            border-radius: 12px !important;
-            padding: 0.65rem 1.4rem !important;
+            border-radius: 14px !important;
+            padding: 0.7rem 1.5rem !important;
             font-weight: 600 !important;
             font-size: 0.92rem !important;
             letter-spacing: 0.01em !important;
+            line-height: 1.2 !important;
             transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
                         box-shadow 0.18s cubic-bezier(0.16, 1, 0.3, 1),
-                        background-color 0.18s ease !important;
+                        background-color 0.18s ease,
+                        filter 0.18s ease !important;
             border: none !important;
             box-shadow: none !important;
-            min-height: 42px !important;
+            min-height: 44px !important;
             /* No !important here: SweetAlert hides the buttons a dialog does not
                use with an inline display:none, and an !important rule would
                force every Confirm/Deny/Cancel button back on screen. */
@@ -2224,34 +2383,91 @@
             }
         }
 
-        /* Confirm button */
+        /* SweetAlert buttons draw their own colour-matched focus ring with
+           box-shadow below; the global blue outline would fight the danger
+           palette. */
+        .swal2-container .swal2-styled:focus-visible {
+            outline: none !important;
+        }
+
+        /* Confirm button — soft inner highlight keeps it from looking flat. */
         .swal2-styled.swal2-confirm {
             background: linear-gradient(135deg, var(--brand-500) 0%, var(--brand-600) 100%) !important;
             color: #ffffff !important;
-            box-shadow: 0 4px 14px rgba(var(--brand-rgb), 0.32) !important;
+            box-shadow: 0 4px 14px rgba(var(--brand-rgb), 0.32),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
         }
         .swal2-styled.swal2-confirm:hover {
-            box-shadow: 0 6px 20px rgba(var(--brand-rgb), 0.44) !important;
+            box-shadow: 0 6px 20px rgba(var(--brand-rgb), 0.44),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+        }
+        .swal2-styled.swal2-confirm:focus-visible {
+            box-shadow: 0 0 0 3px rgba(var(--brand-500-rgb), 0.35),
+                        0 4px 14px rgba(var(--brand-rgb), 0.32) !important;
         }
 
-        /* Dangerous confirmations (deleting a ticket, a record) opt in with
-           customClass: { popup: 'swal-danger' }. The icon, the title and the
-           confirm button turn red so the destructive answer cannot be mistaken
-           for a routine one. */
+        /* Dangerous confirmations (deleting a ticket, a user, a record) opt in
+           with customClass: { popup: 'swal-danger' }. The icon, the title and
+           the confirm button turn red so the destructive answer cannot be
+           mistaken for a routine one. */
         .swal2-popup.swal-danger .swal2-icon.swal2-warning {
             border-color: #dc2626 !important;
             color: #dc2626 !important;
+            animation: swal2ContentIn 0.28s var(--ease-premium) both,
+                       swalDangerPulse 2.6s ease-out 0.5s infinite;
+        }
+        @keyframes swalDangerPulse {
+            0%   { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.22); }
+            70%  { box-shadow: 0 0 0 14px rgba(220, 38, 38, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
         }
         .swal2-popup.swal-danger .swal2-title {
             color: #b91c1c !important;
         }
+        /* Consequence pill under the message (e.g. "This action cannot be
+           undone."), so the warning reads as a deliberate red flag. */
+        .swal-danger-note {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 10px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: #fef2f2;
+            color: #b91c1c;
+            font-size: 0.82rem;
+            font-weight: 600;
+            line-height: 1.3;
+        }
         .swal2-popup.swal-danger .swal2-styled.swal2-confirm {
-            background: linear-gradient(135deg, #e11d48 0%, #be123c 100%) !important;
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important;
             color: #ffffff !important;
-            box-shadow: 0 4px 14px rgba(190, 18, 60, 0.32) !important;
+            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
         }
         .swal2-popup.swal-danger .swal2-styled.swal2-confirm:hover {
-            box-shadow: 0 6px 20px rgba(190, 18, 60, 0.44) !important;
+            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
+            box-shadow: 0 6px 20px rgba(220, 38, 38, 0.46),
+                        inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+        }
+        .swal2-popup.swal-danger .swal2-styled.swal2-confirm:focus-visible {
+            box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.32),
+                        0 4px 14px rgba(220, 38, 38, 0.35) !important;
+        }
+        .swal2-popup.swal-danger .swal2-styled.swal2-confirm:active {
+            background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%) !important;
+            box-shadow: 0 2px 8px rgba(220, 38, 38, 0.32) !important;
+        }
+        :root[data-theme="dark"] .swal2-popup.swal-danger .swal2-title {
+            color: #fca5a5 !important;
+        }
+        :root[data-theme="dark"] .swal2-popup.swal-danger .swal2-icon.swal2-warning {
+            border-color: #f87171 !important;
+            color: #f87171 !important;
+        }
+        :root[data-theme="dark"] .swal-danger-note {
+            background: rgba(239, 68, 68, 0.14);
+            color: #fca5a5;
         }
 
         /* Cancel button */
@@ -2265,6 +2481,9 @@
             color: #1e293b !important;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06) !important;
         }
+        .swal2-styled.swal2-cancel:focus-visible {
+            box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.28) !important;
+        }
         :root[data-theme="dark"] .swal2-styled.swal2-cancel {
             background: #334155 !important;
             color: #e2e8f0 !important;
@@ -2273,6 +2492,9 @@
         :root[data-theme="dark"] .swal2-styled.swal2-cancel:hover {
             background: #475569 !important;
             color: #ffffff !important;
+        }
+        :root[data-theme="dark"] .swal2-styled.swal2-cancel:focus-visible {
+            box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.35) !important;
         }
 
         /* ── TOAST NOTIFICATIONS (SMOOTH SLIDE & GLOW) ── */
@@ -2376,12 +2598,27 @@
                 margin-top: 1rem !important;
                 width: 100% !important;
             }
+            /* Stacked buttons read as a sheet: safe choice first, the
+               destructive answer last and easiest to reach with a thumb. */
+            .swal2-styled.swal2-cancel {
+                order: 1;
+            }
+            .swal2-styled.swal2-confirm,
+            .swal2-styled.swal2-deny {
+                order: 2;
+            }
             .swal2-styled {
                 width: 100% !important;
                 margin: 0 !important;
                 padding: 0.72rem 1rem !important;
                 font-size: 0.94rem !important;
-                min-height: 44px !important;
+                min-height: 46px !important;
+                border-radius: 13px !important;
+            }
+            .swal-danger-note {
+                margin-top: 8px;
+                padding: 5px 10px;
+                font-size: 0.78rem;
             }
             /* Toast positioning on mobile */
             .swal2-container.swal2-top-end,
@@ -2563,7 +2800,8 @@
             .swal2-show .swal2-title,
             .swal2-show .swal2-html-container,
             .swal2-show .swal2-actions,
-            .swal2-show .swal2-icon {
+            .swal2-show .swal2-icon,
+            .swal2-popup.swal-danger .swal2-icon.swal2-warning {
                 animation: none !important;
             }
             .swal2-close:hover {
@@ -2649,7 +2887,7 @@
             white-space: nowrap;
         }
 
-        .premium-kpi .bg-white.bg-opacity-25 {
+        .premium-kpi .kpi-medallion {
             flex-shrink: 0;
         }
 
@@ -2698,15 +2936,18 @@
                 margin-bottom: 0.65rem !important;
             }
 
-            .premium-kpi .bg-white.bg-opacity-25 {
+            .premium-kpi .kpi-medallion {
                 width: 28px !important;
                 height: 28px !important;
-                padding: 0.24rem !important;
                 flex-shrink: 0;
             }
 
-            .premium-kpi .bg-white.bg-opacity-25 i {
-                font-size: 0.85rem !important;
+            .premium-kpi .kpi-medallion--rounded {
+                border-radius: 8px !important;
+            }
+
+            .premium-kpi .kpi-emoji {
+                font-size: 1.15rem !important;
             }
 
             .premium-kpi .mt-4 {
@@ -2739,8 +2980,8 @@
            label and the figure both need the width more than the ornament
            does. Nothing is lost from the card's meaning. */
         @media (max-width: 359.98px) {
-            .premium-kpi .bg-white.bg-opacity-25 {
-                display: none;
+            .premium-kpi .kpi-medallion {
+                display: none !important;
             }
         }
 
@@ -2906,10 +3147,6 @@
         [data-bs-theme="dark"] .mobile-header-icon {
             background: var(--surface-card);
         }
-        .notification-dot {
-            box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
-        }
-
         .theme-select {
             font-variant-numeric: tabular-nums;
         }
@@ -2933,29 +3170,123 @@
         .mobile-topbar .mobile-header-icon {
             border-radius: 10px;
         }
+
+        /* ── In-place navigation progress ──
+           A hairline above the content, not a page-wide overlay. It never
+           changes layout, so the shell and the table behind it stay put while
+           the next screen is fetched. Only transform/opacity move. */
+        .app-nav-progress {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 2000;
+            width: 100%;
+            height: 3px;
+            background: var(--brand-primary);
+            box-shadow: 0 0 10px rgba(var(--brand-rgb), 0.5);
+            transform: scaleX(0);
+            transform-origin: left center;
+            opacity: 0;
+            pointer-events: none;
+            transition: transform 0.18s var(--ease-premium), opacity 0.2s ease;
+        }
+        .app-nav-progress.is-active {
+            transform: scaleX(0.72);
+            opacity: 1;
+        }
+        .app-nav-progress.is-done {
+            transform: scaleX(1);
+            opacity: 0;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .app-nav-progress { transition: none; }
+        }
+
+        /* ── One coordinated transition for every in-place navigation ──
+           The outgoing screen dims while the next one is fetched; the new
+           screen is then revealed as ONE block. There is deliberately no
+           staggered reveal here: two snapshots (or several per-card
+           animations) overlapped and the heading, figures and report seal
+           looked scattered. Only opacity moves, so fixed controls inside the
+           content stay pinned to the viewport and no layout work happens. */
+        #mainContent {
+            transition: margin-left var(--transition-speed) var(--ease-premium),
+                        width var(--transition-speed) var(--ease-premium);
+        }
+        /* Navigation never hides or dims the outgoing screen: the swap itself
+           is the feedback, and the hairline already reports progress. */
+        #mainContent.app-nav-animate {
+            animation: appContentIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        @keyframes appContentIn {
+            from { opacity: 0; }
+            to   { opacity: 1; }
+        }
+
+        /* The clicked control acknowledges the tap while the next screen is
+           prepared. Sidebar links and header buttons survive the swap, so the
+           engine removes this class itself when the move finishes. */
+        .sidebar-nav .nav-link.is-nav-source,
+        [data-nav-href].is-nav-source {
+            background: rgba(var(--brand-rgb), 0.3) !important;
+            box-shadow: 0 0 0 3px rgba(var(--brand-rgb), 0.18) !important;
+        }
+        .btn.is-nav-source,
+        .report-sec-print.is-nav-source {
+            box-shadow: 0 0 0 3px rgba(var(--brand-rgb), 0.22), var(--shadow-sm) !important;
+        }
+
+        /* From the first in-place swap onward, a keyframe that would normally
+           start when the new markup is inserted is already at its last frame.
+           Infinite pulses keep running (their phase just shifts); it is only
+           the finite entrances — the report period box, the count pops, the
+           table "fresh" slide — that must not replay on every visit. */
+        html.app-nav-settled #mainContent *,
+        html.app-nav-settled #mainContent *::before,
+        html.app-nav-settled #mainContent *::after {
+            animation-delay: -10s !important;
+        }
+
+        @media (max-width: 768px) {
+            #mainContent.app-nav-animate { animation-duration: 140ms; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            #mainContent.app-nav-animate { animation: none !important; }
+        }
     </style>
     <?php
-        /* Navigation is intentionally instant. Cross-document view
-           transitions were tried, but a cross-fade stacks the old and new
-           page snapshots on top of each other: headings, figures and table
-           cells appear in two places at once for a moment and look scattered.
-           Hiding the old snapshot instead leaves the content area blank for
-           the length of the reveal, which reads as a delay. There is no
-           JavaScript hold either, so the click navigates immediately and the
-           new page is shown as one settled block as soon as it is painted. */
+        /* Navigation runs in place: the shell stays mounted, only the content
+           block is replaced. Cross-document view transitions were deliberately
+           not used — a cross-fade stacks two snapshots and makes headings and
+           table cells appear in two places at once ("scattered pieces"). The
+           engine swaps settled markup and reveals it with one short fade of
+           the whole block, never a separate animation per piece. */
     ?>
+    <!-- app:page-styles:start -->
     <?= $this->renderSection('styles') ?>
+    <!-- app:page-styles:end -->
     <?php
         // SweetAlert takes concrete colors — it cannot read a CSS variable — so
-        // the signed-in role's accent is handed to JS here and read back through
-        // window.__brand. Keep these in step with the body.role-* block above.
-        $brandJs = $layoutRole === 'enforcer'
-            ? ['primary' => '#7c3aed', 'accent' => '#8b5cf6']
-            : ['primary' => '#0066ff', 'accent' => '#0080ff'];
+        // the shared electric-blue accent is handed to JS here and read back
+        // through window.__brand. Keep these in step with the brand tokens above.
+        $brandJs = ['primary' => '#0066ff', 'accent' => '#0080ff'];
     ?>
     <script>window.__brand = <?= json_encode($brandJs) ?>;</script>
+    <?php
+        // `php spark serve` (PHP's built-in server) answers one request at a
+        // time. Hand that fact to the navigation engine so it never queues
+        // speculative prefetch requests in front of the page the user clicked
+        // — on a serial server those background requests read as a slow reload.
+        $serverSoftware = strtolower((string) ($_SERVER['SERVER_SOFTWARE'] ?? ''));
+        $serialServer   = str_contains($serverSoftware, 'development server');
+    ?>
+    <script>window.__appSerialServer = <?= $serialServer ? 'true' : 'false' ?>;</script>
 </head>
 <body class="role-<?= esc($layoutRole) ?> <?= $isAdminDashboard ? 'dashboard-layout' : '' ?>">
+
+<!-- Navigation progress: a hairline, not an overlay. No reflow on navigation. -->
+<div class="app-nav-progress" id="appNavProgress" aria-hidden="true"></div>
+<div class="visually-hidden" id="appNavAnnouncer" role="status" aria-live="polite" aria-atomic="true"></div>
 
 <div class="d-flex">
     <?= $this->include('theme/sidebar') ?>
@@ -2974,21 +3305,31 @@
     </script>
     <div class="mobile-sidebar-backdrop"></div>
 
+    <a class="skip-link" href="#mainContent">Skip to content</a>
+
     <!-- Main Content -->
-    <div class="main-content">
+    <div class="main-content" id="mainContent">
+        <?php
+            // One readable page label for the phone bar and the desktop breadcrumb.
+            // The raw section title also carries a browser-tab role suffix, which
+            // used to get cut off mid-word ("... -...") in the narrow phone bar.
+            $pageTitleRaw = trim((string) $this->renderSection('title', true));
+            $headerLabel  = app_nav_page_label($pageTitleRaw);
+        ?>
         <div class="mobile-topbar">
-            <button type="button" class="btn btn-outline-primary btn-sm" id="mobileMenuBtn" aria-label="Expand sidebar" aria-expanded="false">
+            <button type="button" class="btn btn-outline-primary btn-sm" id="mobileMenuBtn" aria-label="Expand sidebar" aria-expanded="false" aria-controls="appSidebar">
                 <i class="bi bi-list fs-5" aria-hidden="true"></i>
             </button>
-            <h2 class="page-title"><?= $this->renderSection('title', true) ?></h2>
+            <h2 class="page-title" title="<?= esc($headerLabel, 'attr') ?>"><?= esc($headerLabel) ?></h2>
             <div class="d-flex align-items-center gap-2">
-                <?php if ($isAdminDashboard): ?>
-                    <a class="mobile-header-icon" href="<?= base_url('lookup') ?>" aria-label="Search citations">
+                <?php if ($layoutRole === 'admin'): ?>
+                    <a class="mobile-header-icon mobile-search-shortcut" href="<?= base_url('lookup') ?>" aria-label="Search citations" title="Search citations">
                         <i class="bi bi-search" aria-hidden="true"></i>
                     </a>
-                    <button class="mobile-header-icon" type="button" aria-label="Notifications">
-                        <i class="bi bi-bell" aria-hidden="true"></i><span class="notification-dot" aria-hidden="true"></span>
-                    </button>
+                    <?= view('theme/notification_menu', [
+                        'notificationId' => 'adminNotificationsMobile',
+                        'triggerClass'   => 'mobile-header-icon',
+                    ]) ?>
                 <?php endif; ?>
                 <select class="form-select form-select-sm theme-select" id="themeSelectMobile" aria-label="Theme mode">
                     <option value="auto">Auto</option>
@@ -3008,13 +3349,8 @@
             <?php else: ?>
                 <?php
                     // These pages used to render an empty <span> here, which left
-                    // the desktop header blank. Reuse the view's own title as the
-                    // current-page label: saveData=true keeps it available for
-                    // <title>, the phone bar and this breadcrumb alike. Only the
-                    // trailing role suffix (meant for the browser tab) is trimmed.
-                    $headerTitle = trim((string) $this->renderSection('title', true));
-                    $headerLabel = trim((string) preg_replace('/\s+-\s+(Admin|Driver Portal|Traffic System|Traffic Officer)$/i', '', $headerTitle));
-                    if ($headerLabel === '') $headerLabel = 'Page';
+                    // the desktop header blank. $headerLabel is computed once above
+                    // and shared with the phone bar so both show the same clean label.
 
                     // Each role has its own landing page; "Home" must not send an
                     // enforcer or driver to the admin dashboard.
@@ -3029,10 +3365,14 @@
                 </nav>
             <?php endif; ?>
             <div class="dashboard-header-actions d-flex align-items-center gap-3">
-                <?php if ($isAdminDashboard): ?>
-                    <button class="dashboard-notification" type="button" aria-label="Notifications">
-                        <i class="bi bi-bell" aria-hidden="true"></i><span class="notification-dot" aria-hidden="true"></span>
-                    </button>
+                <?php if ($layoutRole === 'admin'): ?>
+                    <a class="dashboard-notification" href="<?= base_url('lookup') ?>" aria-label="Search citations" title="Search citations">
+                        <i class="bi bi-search" aria-hidden="true"></i>
+                    </a>
+                    <?= view('theme/notification_menu', [
+                        'notificationId' => 'adminNotificationsDesktop',
+                        'triggerClass'   => 'dashboard-notification',
+                    ]) ?>
                 <?php endif; ?>
                 <div class="btn-toolbar d-flex align-items-center gap-2">
                     <div class="position-relative">
@@ -3151,7 +3491,7 @@
         // Skip flash popups when in print mode
         const _isPrintMode = new URLSearchParams(window.location.search).get('print') === '1';
 
-        <?php if (session()->getFlashdata('success')): ?>
+        <?php if (! $isAppFetch && session()->getFlashdata('success')): ?>
             if (!_isPrintMode) {
                 Toast.fire({
                     icon: 'success',
@@ -3160,7 +3500,7 @@
             }
         <?php endif; ?>
 
-        <?php if (session()->getFlashdata('error')): ?>
+        <?php if (! $isAppFetch && session()->getFlashdata('error')): ?>
             if (!_isPrintMode) {
                 Toast.fire({
                     icon: 'error',
@@ -3169,7 +3509,7 @@
             }
         <?php endif; ?>
 
-        <?php if (session()->getFlashdata('errors')): ?>
+        <?php if (! $isAppFetch && session()->getFlashdata('errors')): ?>
             if (!_isPrintMode) {
                 Swal.fire({
                     icon: 'error',
@@ -3214,17 +3554,6 @@
             }
         };
 
-        // Cross-fade the palette during a switch instead of snapping. The class
-        // lives only for the length of the change.
-        let themeSwitchTimer = null;
-        const flashThemeChange = () => {
-            root.classList.add('theme-switching');
-            window.clearTimeout(themeSwitchTimer);
-            themeSwitchTimer = window.setTimeout(function() {
-                root.classList.remove('theme-switching');
-            }, 380);
-        };
-
         const applyTheme = (theme, shouldPersist = false) => {
             const mode = (theme === 'light' || theme === 'dark') ? theme : 'auto';
             if (mode === 'auto') {
@@ -3253,25 +3582,22 @@
         applyTheme(getSavedTheme());
 
         themeSelectDesktop?.addEventListener('change', function() {
-            flashThemeChange();
             applyTheme(this.value, true);
         });
 
         themeSelectMobile?.addEventListener('change', function() {
-            flashThemeChange();
             applyTheme(this.value, true);
         });
 
         darkPreference.addEventListener('change', function() {
-            if (getSavedTheme() === 'auto') {
-                flashThemeChange();
-                applyTheme('auto');
-            }
+            if (getSavedTheme() === 'auto') applyTheme('auto');
         });
 
         const sidebar = document.querySelector('.sidebar');
         const toggle = document.querySelector('.sidebar-toggle');
-        const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+        // The phone top bar is inside #mainContent, so the in-place navigation
+        // engine replaces the button on every swap. Always resolve it fresh.
+        const getMobileMenuBtn = () => document.getElementById('mobileMenuBtn');
         const backdrop = document.querySelector('.mobile-sidebar-backdrop');
         const isMobile = () => window.matchMedia('(max-width: 768px)').matches;
         
@@ -3302,9 +3628,10 @@
             sidebar.classList.remove('active');
             sidebar.classList.remove('collapsed');
             document.body.classList.remove('sidebar-open');
-            if (mobileMenuBtn) {
-                mobileMenuBtn.setAttribute('aria-expanded', 'false');
-                mobileMenuBtn.setAttribute('aria-label', 'Expand sidebar');
+            const menuBtn = getMobileMenuBtn();
+            if (menuBtn) {
+                menuBtn.setAttribute('aria-expanded', 'false');
+                menuBtn.setAttribute('aria-label', 'Expand sidebar');
             }
         };
 
@@ -3314,23 +3641,45 @@
             sidebar.classList.add('active');
             sidebar.classList.remove('collapsed');
             document.body.classList.add('sidebar-open');
-            if (mobileMenuBtn) {
-                mobileMenuBtn.setAttribute('aria-expanded', 'true');
-                mobileMenuBtn.setAttribute('aria-label', 'Collapse sidebar');
+            const menuBtn = getMobileMenuBtn();
+            if (menuBtn) {
+                menuBtn.setAttribute('aria-expanded', 'true');
+                menuBtn.setAttribute('aria-label', 'Collapse sidebar');
             }
         };
 
-        if (mobileMenuBtn) {
-            mobileMenuBtn.addEventListener('click', function() {
-                if (sidebar.classList.contains('active')) {
-                    closeMobileSidebar();
-                } else {
-                    openMobileSidebar();
-                }
-            });
-        }
+        // Delegate from the persistent <body>: binding the button directly dies
+        // the first time the navigation engine swaps the phone top bar out.
+        document.body.addEventListener('click', function (event) {
+            if (!event.target.closest || !event.target.closest('#mobileMenuBtn')) return;
+            if (sidebar.classList.contains('active')) {
+                closeMobileSidebar();
+            } else {
+                openMobileSidebar();
+            }
+        });
 
         backdrop?.addEventListener('click', closeMobileSidebar);
+
+        // A phone navigation swaps only #mainContent, so the drawer and its
+        // backdrop survive the click that opened the new screen. Without this
+        // the new page sits behind a fixed overlay and every button looks dead
+        // until the officer taps twice to dismiss it. Close on the tap itself
+        // so the response is immediate, even while the fetch is in flight.
+        // Delegated from body (not document/window): app-nav records and drops
+        // document/window listeners registered by shell code on every swap.
+        document.body.addEventListener('click', function (event) {
+            if (!isMobile() || !sidebar.classList.contains('active')) return;
+            if (!event.target.closest || !event.target.closest('.sidebar a[href]')) return;
+            var link = event.target.closest('.sidebar a[href]');
+            var href = link.getAttribute('href') || '';
+            // Collapse groups and in-page anchors keep the drawer open.
+            if (href === '' || href === '#' || link.hasAttribute('data-bs-toggle')) return;
+            // Modals are moved to <body>, outside the drawer, when initPage()
+            // runs. Closing would hide the drawer behind the modal backdrop.
+            if (link.closest('.modal')) return;
+            closeMobileSidebar();
+        });
 
         window.addEventListener('resize', function() {
             if (!isMobile()) {
@@ -3347,41 +3696,46 @@
         /* The phone bar lifts off the page as soon as content moves beneath
            it, and settles back at the top. Reads the scroll offset once per
            frame at most, so it stays free on long pages. */
-        const mobileBar = document.querySelector('.mobile-topbar');
+        // The top bar is replaced on every in-place navigation, so look it up
+        // when scrolling rather than capturing the first one forever. The
+        // listener itself is registered from initPage(), which re-runs after a
+        // swap with a fresh page scope.
+        const syncMobileBar = function() {
+            const bar = document.querySelector('.mobile-topbar');
+            if (bar) bar.classList.toggle('is-scrolled', window.scrollY > 4);
+        };
 
-        if (mobileBar) {
-            // One class toggle per scroll event: cheap enough to run inline,
-            // and it settles back the moment the page returns to the top.
-            const syncMobileBar = function() {
-                mobileBar.classList.toggle('is-scrolled', window.scrollY > 4);
-            };
+        // Page-level DOM fixes used to run only on the first document. The
+        // navigation engine calls initPage() again after every in-place swap,
+        // so a newly inserted table or modal gets the same treatment as a
+        // hard-loaded page — no layout scatter between the two paths.
+        const initPage = function (root) {
+            root = root || document;
+            root.querySelectorAll('table').forEach(function(table) {
+                if (!table.closest('.table-responsive')) {
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'table-responsive';
+                    table.parentNode.insertBefore(wrapper, table);
+                    wrapper.appendChild(table);
+                }
+            });
 
+            // Modals must be direct children of body, or their backdrop is
+            // trapped by a container's stacking context.
+            root.querySelectorAll('.modal').forEach(function(modal) {
+                if (modal.parentElement !== document.body) {
+                    document.body.appendChild(modal);
+                }
+            });
+
+            // Re-arm the top-bar scroll effect for the freshly swapped bar.
             window.addEventListener('scroll', syncMobileBar, { passive: true });
             syncMobileBar();
-        }
+        };
 
-        document.querySelectorAll('.main-content table').forEach(function(table) {
-            if (!table.closest('.table-responsive')) {
-                const wrapper = document.createElement('div');
-                wrapper.className = 'table-responsive';
-                table.parentNode.insertBefore(wrapper, table);
-                wrapper.appendChild(table);
-            }
-        });
-
-        // Navigation is deliberately left native. The browser's own
-        // cross-document view transition cross-fades the page area while the
-        // sidebar stays still, so there is no click hold, no exit fade and no
-        // timeout between the click and the next page. Back/forward and KPI
-        // card links get the same treatment automatically.
-
-        // Ensure all modals are direct children of document.body so they are never trapped
-        // by container stacking contexts, keeping the backdrop firmly over all page content.
-        document.querySelectorAll('.modal').forEach(function(modal) {
-            if (modal.parentElement !== document.body) {
-                document.body.appendChild(modal);
-            }
-        });
+        window.AppShell = window.AppShell || {};
+        window.AppShell.initPage = initPage;
+        initPage(document);
 
         // ── One click, one submission ────────────────────────────────────
         // A slow connection made it possible to click "Record Payment" twice
@@ -3429,7 +3783,15 @@
         });
     });
 </script>
+
+<!-- The navigation engine is loaded after the shell's own listeners and before
+     the page scripts. Listeners registered by a page script are recorded and
+     removed when that page is swapped out, so no stale handler survives a
+     section change. Versioned by file time so a cached copy cannot outlive a fix. -->
+<script src="<?= base_url('js/app-nav.js') ?>?v=<?= filemtime(FCPATH . 'js/app-nav.js') ?>"></script>
+<!-- app:page-scripts:start -->
 <?= $this->renderSection('scripts') ?>
+<!-- app:page-scripts:end -->
 <?= $this->include('theme/posthog') ?>
 <?= $this->include('theme/pwa_scripts') ?>
 </body>

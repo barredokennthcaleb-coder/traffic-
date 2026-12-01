@@ -42,11 +42,12 @@
                     <input type="hidden" name="status" value="<?= esc($status) ?>">
                     <div class="modern-search-box position-relative">
                         <i class="bi bi-search search-icon"></i>
-                        <input type="text" id="vlSearchInput" name="search"
+                        <input type="search" id="vlSearchInput" name="search"
                                class="form-control form-control-sm modern-search-input"
-                               placeholder="Search violator name..."
+                               placeholder="Search violator name…"
                                value="<?= esc($search) ?>"
-                               autocomplete="off">
+                               autocomplete="off"
+                               aria-label="Search violators by name">
                     </div>
                 </form>
                 <a href="<?= base_url('officer/violations') ?>"
@@ -120,13 +121,13 @@
                                         $v['driver_name'] ?? ''
                                     ) ?: 'Unknown Violator';
                                 ?>
-                                <tr class="av-row" onclick="window.location='<?= $profileUrl ?>'" title="Open violator history">
+                                <tr class="av-row" data-nav-href="<?= esc($profileUrl, 'attr') ?>" title="Open violator history">
                                     <!-- One row per violator: the name is the whole record on this ledger -->
                                     <td class="ps-4" data-label="Violator">
                                         <div class="driver-name-text fw-semibold lh-sm"><?= esc($name) ?></div>
                                     </td>
 
-                                    <td class="text-end pe-4 av-actions-col" data-label="Actions" onclick="event.stopPropagation();">
+                                    <td class="text-end pe-4 av-actions-col" data-label="Actions">
                                         <div class="d-inline-flex align-items-center gap-2 justify-content-end">
                                             <a href="<?= $profileUrl ?>"
                                                class="btn btn-sm btn-white border shadow-sm"
@@ -135,9 +136,10 @@
                                             </a>
                                             <a href="<?= base_url('officer/violations?violator_id=' . (int) $v['id']) ?>"
                                                class="btn btn-sm btn-primary rounded-circle shadow-sm"
-                                               style="width: 32px; height: 32px;"
-                                               title="Record another violation for <?= esc($name) ?>">
-                                                <i class="bi bi-plus-lg fw-bold"></i>
+                                               style="width: 44px; height: 44px;"
+                                               title="Record another violation for <?= esc($name, 'attr') ?>"
+                                               aria-label="Record another violation for <?= esc($name, 'attr') ?>">
+                                                <i class="bi bi-plus-lg fw-bold" aria-hidden="true"></i>
                                             </a>
                                         </div>
                                     </td>
@@ -297,7 +299,7 @@
     if (form && input) {
         input.addEventListener('input', function () {
             clearTimeout(timer);
-            timer = setTimeout(function () { form.requestSubmit(); }, 550);
+            timer = setTimeout(function () { form.requestSubmit(); }, 120);
         });
 
         input.addEventListener('keydown', function (event) {
@@ -312,7 +314,11 @@
 
     const swapChips = function (url) {
         const results = document.getElementById('avResults');
-        if (!results) { window.location.assign(url.toString()); return; }
+        if (!results) {
+            if (window.AppNavigation) window.AppNavigation.navigate(url.toString(), { skipCache: true });
+            else window.location.assign(url.toString());
+            return;
+        }
 
         if (chipInFlight) chipInFlight.abort();
 
@@ -320,7 +326,10 @@
         chipInFlight         = controller;
         results.classList.add('is-updating');
 
-        fetch(url.toString(), { signal: controller.signal })
+        fetch(url.toString(), {
+            signal: controller.signal,
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+        })
             .then(function (response) {
                 if (!response.ok) throw new Error('HTTP ' + response.status);
                 return response.text();
@@ -339,7 +348,8 @@
             })
             .catch(function (error) {
                 if (error && error.name === 'AbortError') return;
-                window.location.assign(url.toString());
+                if (window.AppNavigation) window.AppNavigation.navigate(url.toString(), { skipCache: true });
+                else window.location.assign(url.toString());
             })
             .finally(function () {
                 if (chipInFlight === controller) chipInFlight = null;

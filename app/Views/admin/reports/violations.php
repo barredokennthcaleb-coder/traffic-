@@ -6,6 +6,20 @@
 
 <div class="container-fluid py-4">
 
+    <?php
+        // The same document context the revenue report uses: one letterhead,
+        // one report number and one paper rule across both summary reports.
+        $reportDoc = report_document_context(
+            'violations',
+            $period_type !== '' ? $period_type : 'yearly',
+            $start_date,
+            $end_date,
+            $status_filter,
+            $type_filter,
+            $all_types
+        );
+    ?>
+
     <!-- Screen Filter Toolbar (Hidden on Print) -->
     <div class="card border-0 shadow-sm mb-4 no-print premium-reveal" style="--reveal-delay: 0s;">
         <div class="rpt-toolbar-header d-flex justify-content-between align-items-center flex-wrap gap-3">
@@ -196,6 +210,13 @@
 
             </form>
 
+            <p class="rpt-print-hint mb-0 mt-2">
+                <i class="bi bi-printer me-1"></i>
+                Prints on <strong><?= esc($reportDoc['paper']['label']) ?> &middot; Portrait &middot; 100%</strong> from this computer &mdash;
+                no scale change needed. In the print dialog, switch off <em>Headers and footers</em> &mdash; the sheet
+                already prints its own report number and <em>Page X of Y</em> footer.
+            </p>
+
         </div>
     </div>
 
@@ -222,29 +243,9 @@
     <!-- Printable Official Report Document -->
     <div class="report-document-card premium-reveal<?= empty($awaiting_filter) ? '' : ' d-none' ?>" id="reportDocument" style="--reveal-delay: 0.15s;">
 
-        <!-- Header Section -->
-        <div class="report-header">
-            <div class="report-header-seal">
-                <img src="<?= base_url('img/pic-1.png') ?>" alt="City Logo" class="report-seal-img">
-            </div>
-            <div class="report-header-title">
-                <div class="rep-sub">Republic of the Philippines</div>
-                <div class="rep-office">OFFICE OF THE CITY MAYOR</div>
-                <div class="rep-city">Kabankalan City, Negros Occidental</div>
-                <div class="rep-dept">CITY TRAFFIC MANAGEMENT &amp; TRANSPORT REGULATION OFFICE (CTRAMO)</div>
-                <h2 class="rep-main-title">TRAFFIC VIOLATIONS SUMMARY REPORT</h2>
-                <div class="rep-period">
-                    Covered Period: <strong><?= date('M d, Y', strtotime($start_date)) ?> &ndash; <?= date('M d, Y', strtotime($end_date)) ?></strong>
-                    (<?= ($period_type === 'yearly') ? "Annual Summary CY " . esc($year) : ucfirst($period_type) . " Summary" ?>)
-                </div>
-            </div>
-        </div>
-
-        <!-- Meta info bar -->
-        <div class="report-meta-bar d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div><strong>Generated:</strong> <?= date('F d, Y h:i A') ?></div>
-            <div><strong>Prepared By:</strong> System Admin (<?= esc(session()->get('username') ?? 'Admin') ?>)</div>
-        </div>
+        <!-- Official letterhead, document control number and period line -->
+        <?php $this->setVar('reportDoc', $reportDoc); ?>
+        <?= $this->include('admin/reports/_report_document_head') ?>
 
         <?php
         // ── The three units this report counts ────────────────────────────
@@ -543,12 +544,13 @@
         <div class="report-sign-block mt-5 pt-3">
             <div class="row">
                 <div class="col-6 text-center">
-                    <div class="sig-container position-relative d-inline-block" style="width: 240px; min-height: 70px;">
-                        <img id="imgPreparedSig" src="" alt="Prepared E-Signature" class="report-sig-img" style="display: none; max-height: 65px; position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 2;">
-                        <div class="sig-line mx-auto" style="margin-top: 50px;"></div>
+                    <div class="sig-container position-relative d-inline-block">
+                        <img id="imgPreparedSig" src="" alt="Prepared E-Signature" class="report-sig-img" style="display: none; max-height: 45px;">
+                        <div class="sig-line mx-auto"></div>
+                        <div class="sig-caption">Prepared By</div>
+                        <div class="sig-role">CTRAMO Records Officer</div>
+                        <div class="sig-date">Date: ____________________</div>
                     </div>
-                    <div class="fw-bold mt-1">Prepared By</div>
-                    <div class="text-muted small">Traffic System Administrator</div>
                     <div class="no-print mt-2">
                         <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1" onclick="openSignatureModal('prepared')">
                             <i class="bi bi-pen-fill me-1"></i> <span id="btnPreparedLabel">Sign Prepared By</span>
@@ -559,12 +561,13 @@
                     </div>
                 </div>
                 <div class="col-6 text-center">
-                    <div class="sig-container position-relative d-inline-block" style="width: 240px; min-height: 70px;">
-                        <img id="imgApprovedSig" src="" alt="Approved E-Signature" class="report-sig-img" style="display: none; max-height: 65px; position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); z-index: 2;">
-                        <div class="sig-line mx-auto" style="margin-top: 50px;"></div>
+                    <div class="sig-container position-relative d-inline-block">
+                        <img id="imgApprovedSig" src="" alt="Approved E-Signature" class="report-sig-img" style="display: none; max-height: 45px;">
+                        <div class="sig-line mx-auto"></div>
+                        <div class="sig-caption">Approved By</div>
+                        <div class="sig-role">City Traffic Management Officer</div>
+                        <div class="sig-date">Date: ____________________</div>
                     </div>
-                    <div class="fw-bold mt-1">Approved By</div>
-                    <div class="text-muted small">Head, CTRAMO Department</div>
                     <div class="no-print mt-2">
                         <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 py-1" onclick="openSignatureModal('approved')">
                             <i class="bi bi-pen-fill me-1"></i> <span id="btnApprovedLabel">Sign Approved By</span>
@@ -1377,6 +1380,11 @@
     }
 </style>
 
+<?php if (empty($awaiting_filter)): ?>
+<?php $this->setVar('reportDoc', $reportDoc); ?>
+<?= $this->include('admin/reports/_print_standard_css') ?>
+<?php endif; ?>
+
 <script>
     function updateMonthBadge() {
         const mSelect = document.getElementById('monthSelect');
@@ -1670,44 +1678,43 @@
             if (refreshSpinner) refreshSpinner.classList.add('spin-animation');
             if (liveSyncStatus && !auto) liveSyncStatus.textContent = 'Checking CTRAMO server...';
 
-            fetch(summaryUrl)
+            fetch(summaryUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                 .then(function (r) { return r.json(); })
                 .then(function (data) {
-                    setTimeout(function () {
-                        if (refreshSpinner) refreshSpinner.classList.remove('spin-animation');
-                        if (!data || data.status !== 'ok') return;
+                    if (refreshSpinner) refreshSpinner.classList.remove('spin-animation');
+                    if (!data || data.status !== 'ok') return;
 
-                        const timeStr = data.updated_at ? data.updated_at.split(' ')[1] : 'Just now';
-                        if (liveSyncStatus) liveSyncStatus.textContent = 'Live Synced (' + timeStr + ')';
+                    const timeStr = data.updated_at ? data.updated_at.split(' ')[1] : 'Just now';
+                    if (liveSyncStatus) liveSyncStatus.textContent = 'Live Synced (' + timeStr + ')';
 
-                        if (Number(data.total) === currentTotal) return;
+                    if (Number(data.total) === currentTotal) return;
 
-                        if (liveSyncStatus) {
-                            liveSyncStatus.innerHTML = '<span class="text-danger fw-bold">' + Math.abs(data.total - currentTotal) + ' changes detected!</span>';
-                        }
+                    if (liveSyncStatus) {
+                        liveSyncStatus.innerHTML = '<span class="text-danger fw-bold">' + Math.abs(data.total - currentTotal) + ' changes detected!</span>';
+                    }
 
-                        if (auto) {
-                            // Auto mode: quietly reload so the sheets always
-                            // match the dashboard the moment data changes.
-                            setTimeout(function () { window.location.reload(); }, 1200);
-                            return;
-                        }
+                    if (auto) {
+                        // Refresh in place as soon as the change is confirmed.
+                        // The old 400ms status hold + 1200ms reload delay made
+                        // the report feel like it reloaded twice, slowly.
+                        if (window.AppNavigation) window.AppNavigation.reloadInPlace();
+                        return;
+                    }
 
-                        if (typeof Swal !== 'undefined') {
-                            Swal.fire({
-                                icon: 'info',
-                                title: 'Real-Time Update Detected',
-                                text: 'New traffic citation entries were recorded (' + data.total + ' total). Would you like to reload the report?',
-                                showCancelButton: true,
-                                confirmButtonText: 'Reload Report',
-                                confirmButtonColor: '#ef4444'
-                            }).then(function (res) {
-                                if (res.isConfirmed) {
-                                    window.location.reload();
-                                }
-                            });
-                        }
-                    }, 400);
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({
+                            icon: 'info',
+                            title: 'Real-Time Update Detected',
+                            text: 'New traffic citation entries were recorded (' + data.total + ' total). Would you like to reload the report?',
+                            showCancelButton: true,
+                            confirmButtonText: 'Reload Report',
+                            confirmButtonColor: '#ef4444'
+                        }).then(function (res) {
+                            if (res.isConfirmed && window.AppNavigation) {
+                                window.AppNavigation.reloadInPlace();
+                            }
+                        });
+                    }
                 })
                 .catch(function () {
                     if (refreshSpinner) refreshSpinner.classList.remove('spin-animation');
@@ -1761,7 +1768,7 @@
     $jsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
 ?>
 
-<script src="<?= base_url('vendor/chart.js/chart.umd.min.js') ?>"></script>
+<script src="<?= base_url('vendor/chart.js/chart.umd.min.js') ?>" data-app-nav-once></script>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
         if (typeof Chart === 'undefined') return;

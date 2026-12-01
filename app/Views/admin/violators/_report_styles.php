@@ -52,7 +52,7 @@
 
     .vpr-page .vsum-kpi { border-radius: 12px; padding: 12px 14px; }
     .vpr-page .vsum-kpi:nth-child(1) { background: #eff6ff; border-color: #dbeafe; border-left: 3px solid #2563eb; }
-    .vpr-page .vsum-kpi:nth-child(2) { background: #f5f3ff; border-color: #ede9fe; border-left: 3px solid #7c3aed; }
+    .vpr-page .vsum-kpi:nth-child(2) { background: #eff6ff; border-color: #dbeafe; border-left: 3px solid #0066ff; }
     .vpr-page .vsum-kpi:nth-child(3) { background: #ecfdf5; border-color: #d1fae5; border-left: 3px solid #0d9488; }
     .vpr-page .vsum-kpi:nth-child(4) { background: #fffbeb; border-color: #fef3c7; border-left: 3px solid #d97706; }
     .vpr-page .vsum-kpi-label,
@@ -477,7 +477,7 @@
 }
 .vpr-scroll-progress > span {
     display: block; height: 100%; width: 0;
-    background: linear-gradient(90deg, #2563eb, #7c3aed);
+    background: linear-gradient(90deg, #2563eb, #0066ff);
     transition: width .12s linear;
 }
 .vpr-jump {
