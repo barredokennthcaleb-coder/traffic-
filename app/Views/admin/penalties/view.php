@@ -21,6 +21,30 @@
     // fallback all live in tct_helper.php, so the enforcer, print, admin and
     // driver layouts can never drift apart.
     $standardViolations = tct_standard_violations();
+
+    // A cancelled ticket keeps its reason in the violations.remarks column.
+    // Collect every distinct reason from the ticket rows so the detail page
+    // explains the cancellation even if an old record carries more than one.
+    $isCancelled          = strcasecmp((string) ($violation['status'] ?? ''), 'Cancelled') === 0;
+    $cancellationReasons  = [];
+    $cancelledAt          = '';
+    if ($isCancelled) {
+        foreach ($vList as $cancelledViolation) {
+            $cancellationReason = trim((string) ($cancelledViolation['remarks'] ?? ''));
+            if ($cancellationReason !== '') {
+                $cancellationReasons[$cancellationReason] = true;
+            }
+
+            $cancelledStamp = trim((string) ($cancelledViolation['updated_at'] ?? ''));
+            if ($cancelledStamp !== '' && ($cancelledAt === '' || strtotime($cancelledStamp) > strtotime($cancelledAt))) {
+                $cancelledAt = $cancelledStamp;
+            }
+        }
+
+        $cancellationReasons = array_keys($cancellationReasons);
+    }
+
+    $cancelledAtLabel = $cancelledAt !== '' ? date('M d, Y, g:i A', strtotime($cancelledAt)) : '';
 ?>
 
 <!-- Screen toolbar (hidden on print) -->
@@ -52,6 +76,59 @@
 
 <!-- TCT Official Document Wrapper -->
 <div class="container-fluid pb-4">
+    <?php if ($isCancelled): ?>
+        <section class="tct-cancellation no-print"
+                 id="cancellation-details"
+                 aria-labelledby="cancellation-title">
+            <span class="tct-cancellation__icon" aria-hidden="true">
+                <i class="bi bi-x-octagon-fill"></i>
+            </span>
+            <div class="tct-cancellation__content">
+                <div class="tct-cancellation__head">
+                    <div>
+                        <p class="tct-cancellation__eyebrow">Cancellation record</p>
+                        <h2 class="tct-cancellation__title" id="cancellation-title">This ticket was cancelled</h2>
+                    </div>
+                    <span class="tct-cancellation__badge">Cancelled</span>
+                </div>
+
+                <div class="tct-cancellation__meta">
+                    <span>
+                        <i class="bi bi-ticket-perforated" aria-hidden="true"></i>
+                        <?= esc(tct_display_ticket_id($violation['ticket_id'] ?? null, 'TCT Ticket')) ?>
+                    </span>
+                    <?php if ($cancelledAtLabel !== ''): ?>
+                        <span>
+                            <i class="bi bi-clock-history" aria-hidden="true"></i>
+                            <?= esc($cancelledAtLabel) ?>
+                        </span>
+                    <?php endif; ?>
+                    <span>
+                        <i class="bi bi-list-check" aria-hidden="true"></i>
+                        <?= count($vList) ?> violation<?= count($vList) === 1 ? '' : 's' ?> on this citation
+                    </span>
+                </div>
+
+                <div class="tct-cancellation__reasons">
+                    <span class="tct-cancellation__reasons-label">
+                        Reason<?= count($cancellationReasons) > 1 ? 's' : '' ?> for cancellation
+                    </span>
+                    <?php if ($cancellationReasons === []): ?>
+                        <p class="tct-cancellation__reason">No reason was recorded for this cancellation.</p>
+                    <?php elseif (count($cancellationReasons) === 1): ?>
+                        <p class="tct-cancellation__reason"><?= esc($cancellationReasons[0]) ?></p>
+                    <?php else: ?>
+                        <ul class="tct-cancellation__reason-list">
+                            <?php foreach ($cancellationReasons as $cancellationReason): ?>
+                                <li><?= esc($cancellationReason) ?></li>
+                            <?php endforeach; ?>
+                        </ul>
+                    <?php endif; ?>
+                </div>
+            </div>
+        </section>
+    <?php endif; ?>
+
     <div class="tct-official-card" id="tctCard">
 
         <!-- Header -->
@@ -288,6 +365,150 @@
     .tct-toolbar .btn i {
         font-size: 1rem;
         line-height: 1;
+    }
+
+    /* ── Cancellation record ──────────────────────────────────────────
+       The notification feed links a cancelled ticket here. Keep the
+       reason above the citation so it is the first thing an admin sees
+       after opening the alert, without changing the printable ticket. */
+    .tct-cancellation {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.9rem;
+        width: min(720px, 100%);
+        margin: 0 auto 1rem;
+        padding: 1rem 1.1rem;
+        border: 1px solid rgba(185, 28, 28, 0.24);
+        border-left: 4px solid #dc3545;
+        border-radius: 0.8rem;
+        background: linear-gradient(135deg, #fff7f7 0%, #fff 100%);
+        color: #3f1d1d;
+        box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+        scroll-margin-top: 96px;
+        font-family: Arial, sans-serif;
+    }
+    .tct-cancellation__icon {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        background: #fee2e2;
+        color: #b91c1c;
+        font-size: 1.1rem;
+        line-height: 1;
+    }
+    .tct-cancellation__content {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+    .tct-cancellation__head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 1rem;
+    }
+    .tct-cancellation__eyebrow {
+        margin: 0 0 0.15rem;
+        color: #b91c1c;
+        font-size: 0.65rem;
+        font-weight: 800;
+        letter-spacing: 0.11em;
+        line-height: 1.4;
+        text-transform: uppercase;
+    }
+    .tct-cancellation__title {
+        margin: 0;
+        color: #7f1d1d;
+        font-size: 1rem;
+        font-weight: 800;
+        line-height: 1.35;
+    }
+    .tct-cancellation__badge {
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        padding: 0.18rem 0.55rem;
+        border-radius: 999px;
+        background: #dc3545;
+        color: #fff;
+        font-size: 0.64rem;
+        font-weight: 800;
+        letter-spacing: 0.05em;
+        line-height: 1.5;
+        text-transform: uppercase;
+    }
+    .tct-cancellation__meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem 0.9rem;
+        margin-top: 0.55rem;
+        color: #7f1d1d;
+        font-size: 0.74rem;
+        font-weight: 600;
+        line-height: 1.45;
+    }
+    .tct-cancellation__meta span {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+    }
+    .tct-cancellation__reasons {
+        margin-top: 0.8rem;
+        padding-top: 0.75rem;
+        border-top: 1px solid rgba(185, 28, 28, 0.16);
+    }
+    .tct-cancellation__reasons-label {
+        display: block;
+        margin-bottom: 0.3rem;
+        color: #7f1d1d;
+        font-size: 0.68rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        line-height: 1.45;
+        text-transform: uppercase;
+    }
+    .tct-cancellation__reason,
+    .tct-cancellation__reason-list {
+        margin: 0;
+        color: #3f1d1d;
+        font-size: 0.88rem;
+        line-height: 1.55;
+        white-space: pre-line;
+    }
+    .tct-cancellation__reason-list {
+        display: grid;
+        gap: 0.3rem;
+        padding-left: 1.15rem;
+    }
+    .tct-cancellation__reason-list li::marker {
+        color: #dc3545;
+    }
+    [data-bs-theme="dark"] .tct-cancellation {
+        border-color: rgba(248, 113, 113, 0.26);
+        border-left-color: #f87171;
+        background: linear-gradient(135deg, rgba(127, 29, 29, 0.2) 0%, rgba(30, 41, 59, 0.45) 100%);
+        color: #fecaca;
+        box-shadow: none;
+    }
+    [data-bs-theme="dark"] .tct-cancellation__icon {
+        background: rgba(248, 113, 113, 0.16);
+        color: #fca5a5;
+    }
+    [data-bs-theme="dark"] .tct-cancellation__eyebrow,
+    [data-bs-theme="dark"] .tct-cancellation__meta,
+    [data-bs-theme="dark"] .tct-cancellation__reasons-label {
+        color: #fca5a5;
+    }
+    [data-bs-theme="dark"] .tct-cancellation__title,
+    [data-bs-theme="dark"] .tct-cancellation__reason,
+    [data-bs-theme="dark"] .tct-cancellation__reason-list {
+        color: #fee2e2;
+    }
+    [data-bs-theme="dark"] .tct-cancellation__reasons {
+        border-top-color: rgba(248, 113, 113, 0.2);
     }
 
     .tct-official-card {
@@ -556,6 +777,24 @@
            row instead of sitting alone in half of it. */
         .tct-toolbar-actions .btn:last-child:nth-child(odd) {
             grid-column: 1 / -1;
+        }
+
+        .tct-cancellation {
+            gap: 0.65rem;
+            padding: 0.85rem;
+            scroll-margin-top: 76px;
+        }
+        .tct-cancellation__icon {
+            width: 34px;
+            height: 34px;
+            font-size: 0.95rem;
+        }
+        .tct-cancellation__head {
+            flex-direction: column;
+            gap: 0.45rem;
+        }
+        .tct-cancellation__badge {
+            align-self: flex-start;
         }
 
         .tct-official-card {

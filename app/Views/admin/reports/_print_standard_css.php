@@ -262,6 +262,18 @@ $headerRight = report_css_content($runningTitle . ' - Traffic System');
        link. On paper both must go: the link was a flex item that pushed
        the whole report ~95px right and clipped its right edge, and the
        grey canvas printed on any page the document did not fill. */
+
+    /* The install/update prompt is a fixed screen overlay. Chrome repeats a
+       fixed element on every printed sheet, where it covered the bottom of
+       the charts and the last table rows. It is screen furniture, never part
+       of the official copy. */
+    .pwa-notice-stack,
+    .pwa-install-banner,
+    .pwa-dialog,
+    .pwa-banner {
+        display: none !important;
+    }
+
     html,
     body,
     .main-content,
@@ -493,7 +505,12 @@ $headerRight = report_css_content($runningTitle . ' - Traffic System');
         word-break: keep-all !important;
     }
     .report-document-card .report-table td {
-        overflow-wrap: normal !important;
+        /* Offense names and locations often carry slash-separated office
+           shorthand ("Suspended/Revoked/Expired"). Normal wrapping leaves
+           that whole token on one line, where it runs over the next column.
+           break-word only splits a word when it cannot fit its own cell, so
+           ordinary place names still wrap at their spaces. */
+        overflow-wrap: break-word !important;
         word-break: normal !important;
     }
     .report-document-card .report-table .vpr-time,
@@ -521,16 +538,34 @@ $headerRight = report_css_content($runningTitle . ' - Traffic System');
         page-break-after: avoid !important;
         break-after: avoid-page !important;
     }
+    /* Keep the explanatory line with the table or chart that follows it, so
+       a section heading and its note are not stranded at the foot of a
+       sheet while the table begins on the next one. */
+    .report-document-card .vsum-sec-note {
+        page-break-after: avoid !important;
+        break-after: avoid-page !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
     /* Short summary sections stay whole; a heading must never be left at
-       the foot of a sheet with its table on the next one. */
+       the foot of a sheet with its table on the next one. The offense
+       section is different: its chart must stay whole, but its 18-row table
+       is allowed to flow onto the next sheet (with its column headings
+       repeated) instead of pushing the sign-off onto a sheet of its own. */
     #secSummary,
     #secCategories,
-    #topOffenseSection {
+    #yearViolatorSummarySection,
+    #yearRevenueSummarySection,
+    #periodViolatorSummarySection {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+    #topOffenseSection .vsum-chart-box {
         page-break-inside: avoid !important;
         break-inside: avoid !important;
     }
     .report-sign-block {
-        margin-top: 5mm !important;
+        margin-top: 3mm !important;
         padding-top: 0 !important;
         page-break-inside: avoid !important;
         break-inside: avoid !important;
@@ -542,13 +577,13 @@ $headerRight = report_css_content($runningTitle . ' - Traffic System');
     .report-sign-block .sig-container {
         width: 70mm !important;
         max-width: 100% !important;
-        min-height: 20mm !important;
+        min-height: 18mm !important;
         margin: 0 auto !important;
         text-align: center !important;
     }
     .report-sign-block .sig-line {
         width: 60mm !important;
-        margin: 9mm auto 1.5mm !important;
+        margin: 8mm auto 1.5mm !important;
         border-bottom: 1px solid #000 !important;
     }
     .report-sign-block .sig-caption {

@@ -14,7 +14,7 @@
             $period_type !== '' ? $period_type : 'yearly',
             $start_date,
             $end_date,
-            $status_filter,
+            ! empty($status_filter) ? $status_filter : 'All Active (Cancelled excluded)',
             $type_filter,
             $all_types
         );
@@ -183,7 +183,7 @@
                 <div class="col-xl-2 col-lg-2 col-md-2 col-sm-6 col-12">
                     <label for="status" class="form-label filter-label">Citation Status</label>
                     <select name="status" id="status" class="form-select form-select-sm">
-                        <option value="">All Statuses</option>
+                        <option value="">All Active (Paid &amp; Pending)</option>
                         <option value="Paid"      <?= ($status_filter === 'Paid')      ? 'selected' : '' ?>>Paid only</option>
                         <option value="Pending"   <?= ($status_filter === 'Pending')   ? 'selected' : '' ?>>Pending</option>
                         <option value="Cancelled" <?= ($status_filter === 'Cancelled') ? 'selected' : '' ?>>Cancelled</option>
@@ -521,7 +521,7 @@
                                 <td class="text-center"><?= $offNo++ ?></td>
                                 <td>
                                     <span class="vsum-offense-dot" style="background: <?= esc($nbColor) ?>;"></span>
-                                    <?= esc($nb['violation_type']) ?>
+                                    <?= str_replace('/', '/<wbr>', esc($nb['violation_type'])) ?>
                                 </td>
                                 <td class="text-center fw-bold"><?= number_format((int) $nb['count']) ?></td>
                             </tr>
@@ -1169,7 +1169,7 @@
             print-color-adjust: exact !important;
         }
         .report-table td {
-            padding: 8px 10px !important;
+            padding: 6px 10px !important;
             font-size: 0.85rem !important;
             line-height: 1.3 !important;
             border: 1.5px solid #000 !important;
@@ -1327,7 +1327,7 @@
            spent a page's worth of height on air. These keep both charts
            readable and let the document end on one sheet fewer. */
         .vsum-chart-box { height: 200px !important; }
-        #topOffenseSection .vsum-chart-box { height: 300px !important; }
+        #topOffenseSection .vsum-chart-box { height: 260px !important; }
         /* Slightly tighter section spacing, as the revenue sheet prints it. */
         .report-section { margin-bottom: 14px !important; }
 

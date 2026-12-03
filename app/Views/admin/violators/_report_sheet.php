@@ -210,7 +210,7 @@
                                 <td><?= esc($row['date']) ?></td>
                                 <td><?= esc($row['time']) ?></td>
                                 <td class="vpr-mono"><?= esc($row['ticket_id']) ?></td>
-                                <td><?= esc(implode('; ', $row['offenses'])) ?></td>
+                                <td><?= str_replace('/', '/<wbr>', esc(implode('; ', $row['offenses']))) ?></td>
                                 <td class="<?= $row['has_location'] ? '' : 'vpr-none' ?>"><?= esc($row['location']) ?></td>
                                 <td><?= esc($row['officer']) ?></td>
                                 <td class="text-end">&#8369;<?= number_format((float) $row['amount'], 2) ?></td>
@@ -287,7 +287,7 @@
             <?php if ($infractions === []): ?>
                 <div class="vpr-empty"><i class="bi bi-inbox"></i> No violations on record.</div>
             <?php else: ?>
-                <table class="table table-bordered table-sm report-table vpr-record-table">
+                <table class="table table-bordered table-sm report-table vpr-record-table vpr-infraction-table<?= count($infractions) <= 6 ? ' vpr-infraction-table--keep' : '' ?>">
                     <colgroup>
                         <col><col><col><col><col><col><col><col>
                     </colgroup>

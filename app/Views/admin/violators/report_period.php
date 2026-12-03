@@ -257,7 +257,7 @@
                                         <td><span class="vpr-time"><?= esc($record['time']) ?></span></td>
                                         <td><strong><?= esc($record['violator']) ?></strong></td>
                                         <td><?= $record['plate'] !== '' ? esc(strtoupper($record['plate'])) : '&mdash;' ?></td>
-                                        <td><?= esc($record['offenses']) ?></td>
+                                        <td><?= str_replace('/', '/<wbr>', esc($record['offenses'])) ?></td>
                                         <td><?= esc($record['location']) ?></td>
                                         <td><?= esc($record['officer']) ?></td>
                                         <td class="text-end">&#8369;<?= number_format((float) $record['amount'], 2) ?></td>
@@ -427,10 +427,22 @@
     .vpp-day-group-name { font-size: 10pt !important; color: #000 !important; }
     .vpp-day-group-meta { font-size: 8pt !important; color: #000 !important; }
 
-    /* The daily summary: seven columns that must not squeeze their headings. */
+    /* The daily summary: seven columns that must not squeeze their headings.
+       The paper copy uses a 2px cell so all 30 days, the ticket tables and
+       the sign-off fit on three A4 sheets instead of spilling the signature
+       onto a fourth, otherwise blank sheet. */
     .vpp-day-table { table-layout: fixed !important; }
-    .vpp-day-table th { font-size: 7.5pt !important; padding: 3px 4px !important; }
+    .vpp-day-table th { font-size: 7.5pt !important; padding: 2px 4px !important; }
+    .vpp-day-table td { padding: 2px 4px !important; }
     .vpp-day-table th, .vpp-day-table td { white-space: nowrap !important; }
+    .vpp-day-group { margin-bottom: 10px !important; }
+    .vpp-record-table td { padding: 2px 4px !important; }
+    .vpp-summary-table td { padding: 2px 4px !important; }
+    /* A table footer is repeated at the foot of every printed fragment in
+       Chrome. On a 30-day table that printed a misleading TOTAL after the
+       first 24 days and again at the real end. Treat the total row as an
+       ordinary final row so it appears exactly once. */
+    .vpp-day-table tfoot { display: table-row-group !important; }
     .vpp-day-table th:nth-child(1), .vpp-day-table td:nth-child(1) { width: 14% !important; }
     .vpp-day-table th:nth-child(2), .vpp-day-table td:nth-child(2) { width: 8% !important; }
     .vpp-day-table th:nth-child(3), .vpp-day-table td:nth-child(3) { width: 14% !important; }

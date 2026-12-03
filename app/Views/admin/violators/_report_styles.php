@@ -444,13 +444,40 @@
     .vpr-record-table th:nth-child(7), .vpr-record-table td:nth-child(7) { width: 8% !important; }
     .vpr-record-table th:nth-child(8), .vpr-record-table td:nth-child(8) { width: 15% !important; }
 
-    .vpr-month-table th:nth-child(1), .vpr-month-table td:nth-child(1) { width: 12% !important; }
-    .vpr-month-table th:nth-child(2), .vpr-month-table td:nth-child(2) { width: 10% !important; }
+    /* This seven-column table has no slash or space to break the long
+       "APPREHENSIONS" and "OUTSTANDING" headings. Give those columns the
+       width the 7pt word needs instead of letting the heading run into the
+       next one or off the right edge of the sheet. */
+    .vpr-month-table th:nth-child(1), .vpr-month-table td:nth-child(1) { width: 11% !important; }
+    .vpr-month-table td:first-child { white-space: nowrap !important; }
+    .vpr-month-table th:nth-child(2), .vpr-month-table td:nth-child(2) { width: 15% !important; }
     .vpr-month-table th:nth-child(3), .vpr-month-table td:nth-child(3) { width: 9% !important; }
-    .vpr-month-table th:nth-child(4), .vpr-month-table td:nth-child(4) { width: 33% !important; }
-    .vpr-month-table th:nth-child(5), .vpr-month-table td:nth-child(5) { width: 16% !important; }
-    .vpr-month-table th:nth-child(6), .vpr-month-table td:nth-child(6) { width: 10% !important; }
-    .vpr-month-table th:nth-child(7), .vpr-month-table td:nth-child(7) { width: 10% !important; }
+    .vpr-month-table th:nth-child(4), .vpr-month-table td:nth-child(4) { width: 25% !important; }
+    .vpr-month-table th:nth-child(5), .vpr-month-table td:nth-child(5) { width: 14% !important; }
+    .vpr-month-table th:nth-child(6), .vpr-month-table td:nth-child(6) { width: 13% !important; }
+    .vpr-month-table th:nth-child(7), .vpr-month-table td:nth-child(7) { width: 13% !important; }
+
+    /* Single-violator sheet: the eight columns are # / date / ticket /
+       violation / place / officer / fine / sanction. The yearly detail
+       widths do not fit this shape, which split "₱1,000.00" over two lines
+       and squeezed the sanction note. */
+    .vpr-infraction-table th:nth-child(1), .vpr-infraction-table td:nth-child(1) { width: 4% !important; }
+    .vpr-infraction-table th:nth-child(2), .vpr-infraction-table td:nth-child(2) { width: 14% !important; }
+    .vpr-infraction-table th:nth-child(3), .vpr-infraction-table td:nth-child(3) { width: 14% !important; }
+    .vpr-infraction-table th:nth-child(4), .vpr-infraction-table td:nth-child(4) { width: 24% !important; }
+    .vpr-infraction-table th:nth-child(5), .vpr-infraction-table td:nth-child(5) { width: 14% !important; }
+    .vpr-infraction-table th:nth-child(6), .vpr-infraction-table td:nth-child(6) { width: 10% !important; }
+    .vpr-infraction-table th:nth-child(7), .vpr-infraction-table td:nth-child(7) { width: 9% !important; white-space: nowrap !important; }
+    .vpr-infraction-table th:nth-child(8), .vpr-infraction-table td:nth-child(8) { width: 11% !important; }
+    .vpr-infraction-table tfoot td:nth-child(3),
+    .vpr-infraction-table tfoot td:nth-child(4) { white-space: nowrap !important; }
+    /* A short infraction list fits whole on the following sheet. Keeping it
+       together avoids leaving one row at the foot of page one and the
+       remaining two rows plus the sign-off on page two. */
+    .vpr-infraction-table--keep {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
 
     .vpr-sanction-table th:nth-child(1), .vpr-sanction-table td:nth-child(1) { width: 16% !important; }
     .vpr-sanction-table th:nth-child(2), .vpr-sanction-table td:nth-child(2) { width: 10% !important; }

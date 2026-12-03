@@ -530,6 +530,21 @@ class UserController extends BaseController
             'ip'       => $this->request->getIPAddress(),
         ]);
 
+        $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
+        app_notification_record_system_event(
+            'account-created',
+            'New account created',
+            $adminName . ' created a ' . $role . ' account for ' . $email . '.',
+            [
+                'user_id' => $userId,
+                'email'   => $email,
+                'role'    => $role,
+                'url'     => base_url('users?role=' . rawurlencode($role)),
+                'icon'    => 'bi-person-plus-fill',
+                'details' => ['source' => 'gmail-registration'],
+            ]
+        );
+
         // AJAX: the directory modal shows the code once, with copy buttons.
         // Never let a proxy or the browser cache a one-time credential.
         if ($this->request->isAJAX()) {
@@ -768,6 +783,21 @@ class UserController extends BaseController
         }
 
         if ($this->userModel->save($data)) {
+            $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
+            app_notification_record_system_event(
+                'account-created',
+                'New account created',
+                $adminName . ' created a ' . $data['role'] . ' account for ' . $data['email'] . '.',
+                [
+                    'user_id' => (int) $this->userModel->getInsertID(),
+                    'email'   => (string) $data['email'],
+                    'role'    => (string) $data['role'],
+                    'url'     => base_url('users?role=' . rawurlencode((string) $data['role'])),
+                    'icon'    => 'bi-person-plus-fill',
+                    'details' => ['source' => 'user-management'],
+                ]
+            );
+
             return redirect()->to($this->usersPath() . ($data['role'] ? '?role=' . $data['role'] : ''))->with('success', 'User created successfully.');
         } else {
             return redirect()->back()->withInput()->with('errors', $this->userModel->errors());
@@ -875,7 +905,45 @@ class UserController extends BaseController
             $data['backup_password_set_at'] = date('Y-m-d H:i:s');
         }
 
+        $changes = [];
+        if ((string) ($user['role'] ?? '') !== $newRole) {
+            $changes[] = 'role ' . ($user['role'] ?? 'unknown') . ' to ' . $newRole;
+        }
+        if ($currentStatus !== $newStatus) {
+            $changes[] = 'status ' . $currentStatus . ' to ' . $newStatus;
+        }
+        if ($this->request->getPost('password')) {
+            $changes[] = 'password reset';
+        }
+        if ($this->request->getPost('backup_password')) {
+            $changes[] = 'backup password updated';
+        }
+
         if ($this->userModel->save($data)) {
+            if ($changes !== []) {
+                $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
+                app_notification_record_security_event(
+                    'account-access-changed',
+                    'Account access changed',
+                    $adminName . ' updated ' . $user['username'] . ' (' . $email . '): ' . implode(', ', $changes) . '.',
+                    [
+                        'user_id' => (int) $id,
+                        'email'   => $email,
+                        'role'    => $newRole,
+                        'url'     => base_url('users/edit/' . (int) $id),
+                        'icon'    => 'bi-person-gear',
+                        'details' => [
+                            'old_role'   => $user['role'] ?? null,
+                            'new_role'   => $newRole,
+                            'old_status' => $currentStatus,
+                            'new_status' => $newStatus,
+                            'changes'    => $changes,
+                        ],
+                    ],
+                    'warning'
+                );
+            }
+
             return redirect()->to($this->usersPath() . ($data['role'] ? '?role=' . $data['role'] : ''))->with('success', 'User updated successfully.');
         } else {
             return redirect()->back()->withInput()->with('errors', $this->userModel->errors());
@@ -901,6 +969,22 @@ class UserController extends BaseController
 
         $role = $user['role'];
         if ($this->userModel->delete($id)) {
+            $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
+            app_notification_record_security_event(
+                'account-deleted',
+                'Account deleted',
+                $adminName . ' deleted the ' . $role . ' account ' . $user['username'] . ' (' . $user['email'] . ').',
+                [
+                    'user_id' => (int) $id,
+                    'email'   => (string) $user['email'],
+                    'role'    => (string) $role,
+                    'url'     => base_url('users?role=' . rawurlencode((string) $role)),
+                    'icon'    => 'bi-person-dash-fill',
+                    'details' => ['deleted_username' => $user['username']],
+                ],
+                'warning'
+            );
+
             return redirect()->to($this->usersPath() . ($role ? '?role=' . $role : ''))->with('success', 'User deleted successfully.');
         } else {
             return redirect()->back()->with('error', 'Failed to delete user.');
@@ -926,6 +1010,22 @@ class UserController extends BaseController
         }
 
         if ($this->userModel->update($id, ['password' => $newPassword])) {
+            $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
+            app_notification_record_security_event(
+                'admin-password-reset',
+                'Password reset by administrator',
+                $adminName . ' reset the password for ' . $user['username'] . ' (' . $user['email'] . ').',
+                [
+                    'user_id' => (int) $id,
+                    'email'   => (string) $user['email'],
+                    'role'    => (string) ($user['role'] ?? ''),
+                    'url'     => base_url('users/edit/' . (int) $id),
+                    'icon'    => 'bi-key-fill',
+                    'details' => ['action' => 'admin-password-reset'],
+                ],
+                'warning'
+            );
+
             return redirect()->to($this->usersPath() . ($user['role'] ? '?role=' . $user['role'] : ''))->with('success', "Password for <strong>{$user['username']}</strong> has been reset successfully.");
         } else {
             return redirect()->back()->with('error', 'Failed to reset password.');
@@ -969,6 +1069,22 @@ class UserController extends BaseController
             'id'    => $user['id'],
             'admin' => session()->get('id'),
         ]);
+
+        $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
+        app_notification_record_security_event(
+            'recovery-code-generated',
+            'Recovery code generated',
+            $adminName . ' generated a new one-time recovery code for ' . $user['username'] . ' (' . $user['email'] . ').',
+            [
+                'user_id' => (int) $user['id'],
+                'email'   => (string) $user['email'],
+                'role'    => (string) ($user['role'] ?? ''),
+                'url'     => base_url('users/edit/' . (int) $user['id']),
+                'icon'    => 'bi-life-preserver',
+                'details' => ['action' => 'recovery-code-generated'],
+            ],
+            'warning'
+        );
 
         // AJAX: return the code directly in the response (shown in-modal).
         if ($this->request->isAJAX()) {

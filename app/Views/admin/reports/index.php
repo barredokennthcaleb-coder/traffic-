@@ -2,852 +2,25 @@
 
 <?= $this->section('title') ?>Generated Traffic Violation Report<?= $this->endSection() ?>
 
-<?= $this->section('content') ?>
+<?php
+    // One shared document context keeps the letterhead, report number,
+    // covered period and paper rule identical to the other report screens.
+    $reportDoc = report_document_context(
+        'revenue',
+        $period_type !== '' ? $period_type : 'yearly',
+        $start_date,
+        $end_date,
+        ! empty($status_filter) ? $status_filter : 'All Active (Cancelled excluded)',
+        $type_filter,
+        $all_types
+    );
+    $reportBasis = ! empty($daily_sheets) ? 'Month sheet: ' . $daily_sheets['label'] : '';
+?>
 
-<div class="container-fluid py-4">
-
-    <?php
-        // One shared document context keeps the letterhead, report number,
-        // covered period and paper rule identical to the other report screens.
-        $reportDoc = report_document_context(
-            'revenue',
-            $period_type !== '' ? $period_type : 'yearly',
-            $start_date,
-            $end_date,
-            $status_filter,
-            $type_filter,
-            $all_types
-        );
-        $reportBasis = ! empty($daily_sheets) ? 'Month sheet: ' . $daily_sheets['label'] : '';
-    ?>
-
-    <!-- Screen Filter Toolbar (Hidden on Print) -->
-    <div class="card border-0 shadow-sm mb-4 no-print premium-reveal" style="--reveal-delay: 0s;">
-        <div class="rpt-toolbar-header d-flex justify-content-between align-items-center flex-wrap gap-3">
-            <div class="d-flex align-items-center gap-3">
-                <div class="rpt-icon-wrap" title="Generate Reports">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                        <polyline points="14 2 14 8 20 8"></polyline>
-                        <path d="M8 17v-3"></path>
-                        <path d="M12 17v-6"></path>
-                        <path d="M16 17v-8"></path>
-                    </svg>
-                </div>
-                <div>
-                    <h5 class="mb-0 fw-bold" style="color: var(--text-strong);">Generate Reports</h5>
-                    <p class="mb-0 text-muted small">Filter by period, type, or status then print or export</p>
-                </div>
-            </div>
-
-            <!-- Report Mode Switcher & Period Quick Tabs -->
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <!-- Mode Switcher -->
-                <div class="btn-group btn-group-sm shadow-sm" role="group">
-                    <a href="<?= base_url('reports') ?>" class="btn btn-primary active fw-bold" title="Currently viewing Citation & Revenue Report">
-                        <i class="bi bi-currency-dollar me-1"></i> Revenue Report
-                    </a>
-                    <a href="<?= base_url('reports/violations') ?>" class="btn btn-outline-danger fw-semibold" title="Switch to Violations Summary Only">
-                        <i class="bi bi-shield-exclamation me-1"></i> Violations Only
-                    </a>
-                    <a href="<?= base_url('reports/violators') ?>" class="btn btn-outline-primary fw-semibold" title="Open the apprehension and sanction report of one violator">
-                        <i class="bi bi-person-vcard me-1"></i> Violator Reports
-                    </a>
-                </div>
-
-            </div>
-
-            <?php if (empty($awaiting_filter)): ?>
-            <div class="d-flex gap-2 flex-wrap align-items-center">
-                <a href="<?= base_url('reports/export-csv?' . http_build_query($_GET)) ?>" class="btn btn-outline-success btn-sm fw-semibold d-flex align-items-center gap-2 px-3">
-                    <i class="bi bi-file-earmark-excel-fill"></i> Export CSV
-                </a>
-                <button onclick="window.print()" class="btn btn-primary btn-sm fw-semibold d-flex align-items-center gap-2 px-3 shadow-sm"
-                        title="Prints on A4 portrait at 100% — the sheet is already scaled to the paper">
-                    <i class="bi bi-printer-fill"></i> Print / Save PDF
-                </button>
-            </div>
-            <?php endif; ?>
-        </div>
-        <div class="card-body bg-transparent pt-0 pb-3 px-4 rpt-toolbar-body">
-            <div class="text-end mb-3 pb-2 border-bottom">
-                <div class="text-muted small" style="font-size: 0.74rem;">
-                    <?php if (empty($awaiting_filter)): ?>
-                        <i class="bi bi-info-circle me-1 text-primary"></i>Report Period: <strong><?= date('M d, Y', strtotime($start_date)) ?> &ndash; <?= date('M d, Y', strtotime($end_date)) ?></strong>
-                    <?php else: ?>
-                        <i class="bi bi-info-circle me-1 text-primary"></i>No period selected yet &mdash; pick a report type below.
-                    <?php endif; ?>
-                </div>
-            </div>
-
-            <!-- Responsive Filter Form -->
-            <form method="GET" action="<?= base_url('reports') ?>" id="reportFilterForm" class="row g-2 align-items-end">
-
-                <!-- Report Type Dropdown -->
-                <div class="col-xl-2 col-lg-2 col-md-2 col-sm-6 col-12">
-                    <label for="period_type" class="form-label filter-label">Report Type</label>
-                    <select name="period_type" id="period_type" class="form-select form-select-sm" onchange="togglePeriodInputs(this.value, true)">
-                        <?php /* Choosing a type only reveals its controls; the
-                                 report is built when Filter is pressed. */ ?>
-                        <?php if (! empty($awaiting_filter)): ?>
-                        <option value="" selected disabled>— Choose report type —</option>
-                        <?php endif; ?>
-                        <option value="daily"   <?= ($period_type === 'daily')   ? 'selected' : '' ?>>🗓️ Daily Report</option>
-                        <option value="weekly"  <?= ($period_type === 'weekly')  ? 'selected' : '' ?>>📅 Weekly Report</option>
-                        <option value="monthly" <?= ($period_type === 'monthly') ? 'selected' : '' ?>>📆 Monthly Report</option>
-                        <option value="yearly"  <?= ($period_type === 'yearly')  ? 'selected' : '' ?>>📊 Full Year Report</option>
-                        <option value="custom"  <?= ($period_type === 'custom')  ? 'selected' : '' ?>>🎯 Custom Range</option>
-                    </select>
-                </div>
-
-                <!-- Daily Selector: the day supplies the detail, the month
-                     supplies the day-by-day sheet printed above it. -->
-                <div class="col-xl-4 col-lg-4 col-md-4 col-sm-6 col-12 period-box" id="dailyBox" style="<?= ($period_type === 'daily') ? '' : 'display:none;' ?>">
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <label for="report_date" class="form-label filter-label">Report Date</label>
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text bg-white text-primary border-end-0"><i class="bi bi-calendar-day"></i></span>
-                                <input type="date" name="report_date" id="report_date" class="form-control form-control-sm border-start-0" value="<?= esc($period_type === 'daily' ? $start_date : date('Y-m-d')) ?>" <?= ($period_type === 'daily') ? '' : 'disabled' ?>>
-                            </div>
-                        </div>
-                        <div class="col-6">
-                            <label for="report_month" class="form-label filter-label">Month Sheet</label>
-                            <div class="input-group input-group-sm">
-                                <span class="input-group-text bg-white text-primary border-end-0"><i class="bi bi-calendar3"></i></span>
-                                <input type="month" name="report_month" id="report_month" class="form-control form-control-sm border-start-0"
-                                       value="<?= esc(! empty($daily_sheets['month_value']) ? $daily_sheets['month_value'] : ($period_type === 'daily' ? date('Y-m', strtotime($start_date)) : date('Y-m'))) ?>"
-                                       <?= ($period_type === 'daily') ? '' : 'disabled' ?> title="Month shown on the day-by-day sheets">
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Weekly Selector -->
-                <div class="col-xl-3 col-lg-3 col-md-3 col-sm-6 col-12 period-box" id="weeklyBox" style="<?= ($period_type === 'weekly') ? '' : 'display:none;' ?>">
-                    <label for="start_date_week" class="form-label filter-label">Week Starting Date</label>
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-white text-primary border-end-0"><i class="bi bi-calendar-week"></i></span>
-                        <input type="date" name="start_date" id="start_date_week" class="form-control form-control-sm border-start-0" value="<?= esc($start_date) ?>" <?= ($period_type === 'weekly') ? '' : 'disabled' ?>>
-                    </div>
-                </div>
-
-                <!-- Monthly Selector (Dropdown to Choose Specific Months & Year) -->
-                <div class="col-xl-3 col-lg-3 col-md-3 col-sm-6 col-12 period-box" id="monthlyBox" style="<?= ($period_type === 'monthly') ? '' : 'display:none;' ?>">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label for="monthSelect" class="form-label filter-label mb-0">Choose Month &amp; Year</label>
-                        <span class="badge bg-primary-subtle text-primary fw-semibold px-1.5 py-0.5" style="font-size:0.65rem;" id="monthBadgeText">
-                            <?= date('M Y', strtotime("$year-$month-01")) ?>
-                        </span>
-                    </div>
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-white text-primary border-end-0 px-2"><i class="bi bi-calendar-month"></i></span>
-                        <select name="month" id="monthSelect" class="form-select form-select-sm border-start-0 fw-semibold" onchange="updateMonthBadge()" <?= ($period_type === 'monthly') ? '' : 'disabled' ?>>
-                            <?php
-                            $monthList = [
-                                '01' => 'January',   '02' => 'February', '03' => 'March',     '04' => 'April',
-                                '05' => 'May',       '06' => 'June',     '07' => 'July',      '08' => 'August',
-                                '09' => 'September', '10' => 'October',  '11' => 'November',  '12' => 'December'
-                            ];
-                            $selectedMonth = (int)$month;
-                            foreach($monthList as $mCode => $mTitle):
-                                $mVal = sprintf('%02d', (int)$mCode);
-                            ?>
-                                <option value="<?= $mVal ?>" <?= ($selectedMonth === (int)$mCode) ? 'selected' : '' ?>><?= $mTitle ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <select name="year" id="monthYearSelect" class="form-select form-select-sm px-1" style="max-width: 80px;" onchange="updateMonthBadge()" <?= ($period_type === 'monthly') ? '' : 'disabled' ?>>
-                            <?php $curY = date('Y'); for($y = $curY; $y >= $curY - 5; $y--): ?>
-                                <option value="<?= $y ?>" <?= ($year == $y) ? 'selected' : '' ?>><?= $y ?></option>
-                            <?php endfor; ?>
-                        </select>
-                    </div>
-                </div>
-
-                <!-- Yearly Selector -->
-                <div class="col-xl-3 col-lg-3 col-md-3 col-sm-6 col-12 period-box" id="yearlyBox" style="<?= ($period_type === 'yearly') ? '' : 'display:none;' ?>">
-                    <label for="year_yearly" class="form-label filter-label">Calendar Year</label>
-                    <div class="input-group input-group-sm">
-                        <span class="input-group-text bg-white text-primary border-end-0"><i class="bi bi-calendar3"></i></span>
-                        <select name="year" id="year_yearly" class="form-select form-select-sm border-start-0" <?= ($period_type === 'yearly') ? '' : 'disabled' ?>>
-                            <?php $cYear = date('Y'); for($y = $cYear; $y >= $cYear - 5; $y--): ?>
-                                <option value="<?= $y ?>" <?= ($year == $y) ? 'selected' : '' ?>>CY <?= $y ?></option>
-                            <?php endfor; ?>
-                        </select>
-                    </div>
-                </div>
-
-                <!-- Custom Range -->
-                <div class="col-xl-3 col-lg-3 col-md-3 col-sm-6 col-12 period-box" id="customBox" style="<?= ($period_type === 'custom') ? '' : 'display:none;' ?>">
-                    <label class="form-label filter-label">Date Range (From &ndash; To)</label>
-                    <div class="input-group input-group-sm">
-                        <input type="date" name="start_date" id="start_date_custom" class="form-control form-control-sm px-1 text-center" value="<?= esc($start_date) ?>" <?= ($period_type === 'custom') ? '' : 'disabled' ?>>
-                        <span class="input-group-text bg-light text-muted px-1.5">&ndash;</span>
-                        <input type="date" name="end_date" id="end_date_custom" class="form-control form-control-sm px-1 text-center" value="<?= esc($end_date) ?>" <?= ($period_type === 'custom') ? '' : 'disabled' ?>>
-                    </div>
-                </div>
-
-                <!-- Status Filter -->
-                <div class="col-xl-2 col-lg-2 col-md-2 col-sm-6 col-12">
-                    <label for="status" class="form-label filter-label">Citation Status</label>
-                    <select name="status" id="status" class="form-select form-select-sm">
-                        <option value="">All Statuses</option>
-                        <option value="Paid"      <?= ($status_filter === 'Paid')      ? 'selected' : '' ?>>Paid only</option>
-                        <option value="Pending"   <?= ($status_filter === 'Pending')   ? 'selected' : '' ?>>Pending</option>
-                        <option value="Cancelled" <?= ($status_filter === 'Cancelled') ? 'selected' : '' ?>>Cancelled</option>
-                    </select>
-                </div>
-
-                <!-- Violation Type Filter -->
-                <div class="col-xl-3 col-lg-3 col-md-3 col-sm-6 col-12">
-                    <label for="violation_type_id" class="form-label filter-label">Violation Offense</label>
-                    <select name="violation_type_id" id="violation_type_id" class="form-select form-select-sm">
-                        <option value="">All Offenses</option>
-                        <?php foreach($all_types as $t): ?>
-                            <option value="<?= $t['id'] ?>" <?= ($type_filter == $t['id']) ? 'selected' : '' ?>><?= esc($t['violation_name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
-
-                <!-- Submit Button -->
-                <div class="col-xl-2 col-lg-2 col-md-2 col-sm-12 col-12">
-                    <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold d-flex align-items-center justify-content-center gap-1.5 py-1.5 shadow-2xs">
-                        <i class="bi bi-funnel-fill"></i> Filter
-                    </button>
-                </div>
-
-            </form>
-
-            <!-- Printing happens on the office PC through the browser's own
-                 print dialog; this states the settings the sheet was laid
-                 out for so nobody has to guess. -->
-            <p class="rpt-print-hint mb-0 mt-2">
-                <i class="bi bi-printer me-1"></i>
-                Prints on <strong><?= esc($reportDoc['paper']['label']) ?> &middot; Portrait &middot; 100%</strong> from this computer &mdash;
-                no scale change needed. In the print dialog, switch off <em>Headers and footers</em> &mdash; the sheet
-                already prints its own report number and <em>Page X of Y</em> footer. Use <strong>Print this part</strong> to print the
-                summary (Parts I&ndash;II) or the detailed records on its own.
-            </p>
-        </div>
-    </div>
-
-    <?php if (! empty($awaiting_filter)): ?>
-    <!-- Nothing is built before a period is chosen: the page opens on this
-         prompt instead of a full-year document that looks unfiltered. -->
-    <div class="card border-0 shadow-sm premium-reveal no-print" id="reportEmptyState" style="--reveal-delay: 0.1s;">
-        <div class="card-body text-center py-5 px-4">
-            <div class="mx-auto mb-3 d-flex align-items-center justify-content-center" style="width:56px;height:56px;border-radius:16px;background:rgba(37,99,235,0.1);color:#2563eb;font-size:1.5rem;">
-                <i class="bi bi-funnel"></i>
-            </div>
-            <h5 class="fw-bold mb-1" style="color: var(--text-strong);">Choose a report period</h5>
-            <p class="text-muted small mb-4">The report is built only from the period you ask for — daily, weekly, monthly or full year.</p>
-            <div class="d-flex justify-content-center gap-2 flex-wrap">
-                <button type="button" onclick="pickPeriod('daily')" class="btn btn-outline-primary btn-sm fw-semibold px-3"><i class="bi bi-calendar-day me-1"></i>Daily</button>
-                <button type="button" onclick="pickPeriod('weekly')" class="btn btn-outline-primary btn-sm fw-semibold px-3"><i class="bi bi-calendar-week me-1"></i>Weekly</button>
-                <button type="button" onclick="pickPeriod('monthly')" class="btn btn-outline-primary btn-sm fw-semibold px-3"><i class="bi bi-calendar-month me-1"></i>Monthly</button>
-                <button type="button" onclick="pickPeriod('yearly')" class="btn btn-outline-primary btn-sm fw-semibold px-3"><i class="bi bi-calendar3 me-1"></i>Full Year</button>
-            </div>
-            <p class="text-muted small mt-3 mb-0" id="pickHint">Pick a period, then press <strong>Filter</strong> to build the report.</p>
-        </div>
-    </div>
-
-    <!-- Pressing Ctrl+P on this screen must not hand out a sheet of controls:
-         it states why there is nothing to print instead. -->
-    <div class="print-only-note">
-        <div class="pon-office">CITY TRAFFIC MANAGEMENT &amp; TRANSPORT REGULATION OFFICE (CTRAMO)</div>
-        <h4 class="pon-title">Traffic Citation &amp; Revenue Summary Report</h4>
-        <p>No report period has been selected yet, so there is nothing to print.
-           Choose <strong>Weekly</strong>, <strong>Monthly</strong> or <strong>Full Year</strong>,
-           press <strong>Filter</strong>, then print again.</p>
-    </div>
-    <?php endif; ?>
-
-    <?php
-        // Which period is on the sheet decides how tightly it prints: a single
-        // week fits on a page or two, a full year can run to many. This class
-        // selects that print scale in the rules at the foot of this view.
-        $printPeriodClass = 'print-period-' . ($period_type !== '' ? $period_type : 'custom');
-    ?>
-
-    <!-- Printable Official Report Document -->
-    <div class="report-document-card premium-reveal <?= esc($printPeriodClass) ?><?= empty($awaiting_filter) ? '' : ' d-none' ?>" id="reportDocument" data-print-period="<?= esc($period_type) ?>" style="--reveal-delay: 0.15s;">
-
-        <!-- Official letterhead, document control number and period line -->
-        <?php $this->setVar('reportDoc', $reportDoc)->setVar('reportBasis', $reportBasis); ?>
-        <?= $this->include('admin/reports/_report_document_head') ?>
-
-        <!-- Summary KPI Cards -->
-        <div class="report-kpi-grid">
-            <div class="report-kpi-box">
-                <div class="kpi-label">Tickets Issued</div>
-                <div class="kpi-val"><?= number_format($summary['total_tickets']) ?></div>
-                <div class="kpi-sub"><?= number_format($summary['total_violations']) ?> Total Offenses</div>
-            </div>
-            <div class="report-kpi-box">
-                <div class="kpi-label">Total Fines</div>
-                <div class="kpi-val">₱<?= number_format($summary['total_assessed'], 2) ?></div>
-                <div class="kpi-sub">Gross Citation Value</div>
-            </div>
-            <div class="report-kpi-box success">
-                <div class="kpi-label">Revenue Collected</div>
-                <div class="kpi-val text-success">₱<?= number_format($summary['total_paid'], 2) ?></div>
-                <div class="kpi-sub"><?= number_format($summary['paid_tickets']) ?> Settled Tickets</div>
-            </div>
-            <div class="report-kpi-box warning">
-                <div class="kpi-label">Collection Rate</div>
-                <div class="kpi-val text-primary"><?= $summary['collection_rate'] ?>%</div>
-                <div class="kpi-sub">Pending: ₱<?= number_format($summary['total_pending'], 2) ?></div>
-            </div>
-        </div>
-
-        <?php
-            // Offense status split for the period — the same bar the Violations
-            // Summary Report carries, so both reports state the status mix the
-            // same way. Counts cover every recorded offense; cancelled is void.
-            $statusPaid      = (int) ($status_counts['Paid'] ?? 0);
-            $statusPending   = (int) ($status_counts['Pending'] ?? 0);
-            $statusCancelled = (int) ($status_counts['Cancelled'] ?? 0);
-            $statusTotal     = $statusPaid + $statusPending + $statusCancelled;
-
-            $statusPaidPct      = $statusTotal > 0 ? round(($statusPaid / $statusTotal) * 100, 2) : 0.0;
-            $statusPendingPct   = $statusTotal > 0 ? round(($statusPending / $statusTotal) * 100, 2) : 0.0;
-            $statusCancelledPct = $statusTotal > 0 ? round(($statusCancelled / $statusTotal) * 100, 2) : 0.0;
-
-            // Exact shares for the plotted widths (they must add up to 100%);
-            // the printed labels use the rounded figures above.
-            $statusPaidWidth      = $statusTotal > 0 ? $statusPaid / $statusTotal * 100 : 0.0;
-            $statusPendingWidth   = $statusTotal > 0 ? $statusPending / $statusTotal * 100 : 0.0;
-            $statusCancelledWidth = $statusTotal > 0 ? $statusCancelled / $statusTotal * 100 : 0.0;
-        ?>
-
-        <!-- Offense status distribution: how the period's offenses stand,
-             shown beneath the KPI cards. -->
-        <?php if ($statusTotal > 0): ?>
-        <div class="status-mix-card" role="group" aria-label="Offense status distribution">
-            <div class="status-mix-head">
-                <span class="status-mix-title"><i class="bi bi-pie-chart-fill me-1"></i>Offense Status Distribution</span>
-                <span class="status-mix-total"><?= number_format($statusTotal) ?> <?= $statusTotal === 1 ? 'offense' : 'offenses' ?> total</span>
-            </div>
-            <div class="status-mix-bar" role="img"
-                 aria-label="Settled <?= number_format($statusPaidPct, 2) ?> percent, pending <?= number_format($statusPendingPct, 2) ?> percent, cancelled <?= number_format($statusCancelledPct, 2) ?> percent">
-                <?php if ($statusPaid > 0): ?>
-                    <span class="status-mix-seg seg-paid" style="width: <?= number_format($statusPaidWidth, 4, '.', '') ?>%;"></span>
-                <?php endif; ?>
-                <?php if ($statusPending > 0): ?>
-                    <span class="status-mix-seg seg-pending" style="width: <?= number_format($statusPendingWidth, 4, '.', '') ?>%;"></span>
-                <?php endif; ?>
-                <?php if ($statusCancelled > 0): ?>
-                    <span class="status-mix-seg seg-cancelled" style="width: <?= number_format($statusCancelledWidth, 4, '.', '') ?>%;"></span>
-                <?php endif; ?>
-            </div>
-            <div class="status-mix-legend">
-                <?php if ($statusPaid > 0): ?>
-                    <span class="status-mix-item"><span class="status-mix-dot dot-paid"></span>Paid <strong><?= number_format($statusPaid) ?></strong> <span class="status-mix-pct">(<?= number_format($statusPaidPct, 2) ?>%)</span></span>
-                <?php endif; ?>
-                <?php if ($statusPending > 0): ?>
-                    <span class="status-mix-item"><span class="status-mix-dot dot-pending"></span>Pending <strong><?= number_format($statusPending) ?></strong> <span class="status-mix-pct">(<?= number_format($statusPendingPct, 2) ?>%)</span></span>
-                <?php endif; ?>
-                <?php if ($statusCancelled > 0): ?>
-                    <span class="status-mix-item"><span class="status-mix-dot dot-cancelled"></span>Cancelled <strong><?= number_format($statusCancelled) ?></strong> <span class="status-mix-pct">(<?= number_format($statusCancelledPct, 2) ?>%)</span></span>
-                <?php endif; ?>
-            </div>
-        </div>
-        <?php endif; ?>
-
-        <?php if (! empty($daily_sheets)): ?>
-        <?php
-            // The Daily Report's month sheet: three single-page tallies, all
-            // read from one month record set so the grid footers, the day's
-            // detail and the dashboard quote the same figures.
-            $sheetDefs = [
-                [
-                    'no'    => 1,
-                    'title' => 'Daily Traffic Apprehension Record',
-                    'note'  => 'One mark per apprehension (ticket) recorded on each day. Cancelled (void) citations are excluded, and a ticket with several offenses counts once.',
-                    'key'   => 'tickets',
-                    'total' => (int) $daily_sheets['tickets_total'],
-                    'foot'  => 'Column total = apprehensions recorded in ' . $daily_sheets['label'] . '.',
-                    'money' => false,
-                ],
-                [
-                    'no'    => 2,
-                    'title' => 'Daily Revenue Collected',
-                    'note'  => 'Money actually collected each day (Paid citations only), counted on the citation date the same way the dashboard revenue line counts it.',
-                    'key'   => 'revenue',
-                    'total' => (float) $daily_sheets['revenue_total'],
-                    'foot'  => 'Pending fines stay in the period summary; this sheet counts money received.',
-                    'money' => true,
-                ],
-                [
-                    'no'    => 3,
-                    'title' => 'Daily Violators Apprehended',
-                    'note'  => 'Distinct people apprehended each day. A driver caught twice in the month appears on both days but counts once in the month total.',
-                    'key'   => 'people',
-                    'total' => (int) $daily_sheets['people_total'],
-                    'foot'  => 'Month total counts unique people, not day marks.',
-                    'money' => false,
-                ],
-            ];
-        ?>
-        <div class="dly-sheet-summary">
-            <span class="dly-sheet-summary-title"><?= esc($daily_sheets['label']) ?> &mdash; month totals</span>
-            <span><strong><?= number_format($daily_sheets['tickets_total']) ?></strong> citations</span>
-            <span><strong>₱<?= number_format($daily_sheets['revenue_total'], 2) ?></strong> collected</span>
-            <span><strong><?= number_format($daily_sheets['people_total']) ?></strong> violators</span>
-            <span class="dly-sheet-summary-note">The KPI cards above describe the selected day; these sheets describe the month.</span>
-        </div>
-
-        <div class="dly-sheet-stack" id="secDailySheets">
-            <?php foreach ($sheetDefs as $sheet): ?>
-                <?php $values = $daily_sheets[$sheet['key']]; ?>
-                <section class="dly-sheet" data-print-sheet="<?= (int) $sheet['no'] ?>">
-                    <div class="dly-sheet-head">
-                        <div class="dly-sheet-head-text">
-                            <div class="dly-sheet-kicker">Sheet <?= (int) $sheet['no'] ?> of 3</div>
-                            <h6 class="dly-sheet-title">
-                                <?= (int) $sheet['no'] ?>. <?= esc($sheet['title']) ?> &mdash; <?= esc($daily_sheets['label']) ?>
-                            </h6>
-                            <div class="dly-sheet-office">CTRAMO &middot; Kabankalan City &middot; Traffic Citation Report</div>
-                            <p class="dly-sheet-note"><?= esc($sheet['note']) ?></p>
-                        </div>
-                        <button type="button" class="report-sec-print no-print dly-sheet-print"
-                                onclick="printDailySheet(<?= (int) $sheet['no'] ?>)"
-                                title="Prints only sheet <?= (int) $sheet['no'] ?>, on its own page">
-                            <i class="bi bi-printer-fill"></i><span>Print sheet <?= (int) $sheet['no'] ?></span>
-                        </button>
-                    </div>
-
-                    <table class="dly-table">
-                        <thead>
-                            <tr>
-                                <th class="dly-lbl">MONTH</th>
-                                <?php for ($day = 1; $day <= 31; $day++): ?>
-                                    <th class="<?= $day > $daily_sheets['days'] ? 'dly-off' : '' ?>"><?= $day ?></th>
-                                <?php endfor; ?>
-                                <th class="dly-total">TOTAL</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr>
-                                <td class="dly-lbl"><?= esc($daily_sheets['short_label']) ?></td>
-                                <?php for ($day = 1; $day <= 31; $day++): ?>
-                                    <?php
-                                        $value   = $day <= $daily_sheets['days'] ? (float) ($values[$day] ?? 0) : 0.0;
-                                        $hasMark = $value > 0;
-                                        $shown   = ! $hasMark ? '' : ($sheet['money']
-                                            ? number_format($value, 0)
-                                            : (string) (int) $value);
-                                    ?>
-                                    <td class="<?= $day > $daily_sheets['days'] ? 'dly-off' : '' ?><?= $hasMark ? ' dly-hit' : '' ?><?= $sheet['money'] ? ' dly-money' : '' ?>"><?= $shown ?></td>
-                                <?php endfor; ?>
-                                <td class="dly-total"><?= $sheet['money'] ? '₱' . number_format($sheet['total'], 2) : number_format($sheet['total']) ?></td>
-                            </tr>
-                        </tbody>
-                        <tfoot>
-                            <tr>
-                                <td class="dly-lbl">TOTAL</td>
-                                <?php for ($day = 1; $day <= 31; $day++): ?>
-                                    <?php
-                                        $value = $day <= $daily_sheets['days'] ? (float) ($values[$day] ?? 0) : 0.0;
-                                    ?>
-                                    <td class="<?= $day > $daily_sheets['days'] ? 'dly-off' : '' ?>"><?= $value > 0
-                                        ? ($sheet['money'] ? number_format($value, 0) : (string) (int) $value)
-                                        : '' ?></td>
-                                <?php endfor; ?>
-                                <td class="dly-total"><?= $sheet['money'] ? '₱' . number_format($sheet['total'], 2) : number_format($sheet['total']) ?></td>
-                            </tr>
-                        </tfoot>
-                    </table>
-
-                    <p class="dly-sheet-foot"><i class="bi bi-info-circle me-1"></i><?= esc($sheet['foot']) ?></p>
-                </section>
-            <?php endforeach; ?>
-        </div>
-        <?php endif; ?>
-
-        <!-- Section 1: Officer Activity -->
-        <div class="report-section mb-4" id="secSummary">
-            <h5 class="report-sec-title report-sec-title--split">
-                <span><i class="bi bi-shield-check me-2"></i>I. Enforcer / Officer Activity Summary</span>
-                <button type="button" class="report-sec-print no-print"
-                        onclick="printReportPart('summary', 'A4 portrait')"
-                        title="Prints Parts I and II on A4">
-                    <i class="bi bi-printer-fill"></i><span>Print this part</span>
-                </button>
-            </h5>
-            <div class="table-responsive report-table-scroll">
-            <table class="table table-bordered table-sm report-table">
-                <thead>
-                    <tr>
-                        <th style="width:50px;">#</th>
-                        <th>Apprehending Officer</th>
-                        <th class="text-center">Citations Issued</th>
-                        <th class="text-end">Total Fine Amount (₱)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (empty($officer_breakdown)): ?>
-                        <tr><td colspan="4" class="text-center text-muted">No officer citations found.</td></tr>
-                    <?php else: ?>
-                        <?php $i=1; foreach($officer_breakdown as $ob): ?>
-                        <tr>
-                            <td class="text-center"><?= $i++ ?></td>
-                            <td class="fw-bold"><?= esc($ob['officer_name']) ?></td>
-                            <td class="text-center fw-bold"><?= number_format($ob['count']) ?></td>
-                            <td class="text-end font-monospace">₱<?= number_format($ob['amount'], 2) ?></td>
-                        </tr>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-            </div>
-            <p class="text-muted small mb-0 mt-2"><i class="bi bi-info-circle me-1"></i>Cancelled (void) citations are not counted in this summary.</p>
-        </div>
-
-        <!-- Section 2: Nature of Violations Breakdown. It travels with the
-             enforcer summary on paper, so it carries no print action of its
-             own. -->
-        <div class="report-section mb-4" id="secCategories">
-            <h5 class="report-sec-title"><i class="bi bi-bar-chart-steps me-2"></i>II. Offense Category Breakdown</h5>
-            <div class="report-scroll-hint"><i class="bi bi-arrows-move"></i> Swipe the table sideways to see every column</div>
-            <div class="table-responsive report-table-scroll">
-            <table class="table table-bordered table-sm report-table report-table-scrollable">
-                <thead>
-                    <tr>
-                        <th style="width:50px;">#</th>
-                        <th>Violation / Offense Nature</th>
-                        <th class="text-center">Total Incidents</th>
-                        <th class="text-end">Fine Amount (₱)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (empty($nature_breakdown)): ?>
-                        <tr><td colspan="4" class="text-center text-muted">No offenses recorded during this period.</td></tr>
-                    <?php else: ?>
-                        <?php
-                            // Column totals so the section states its own whole:
-                            // every offense's incidents and every fine added up.
-                            // Summed from the rows above, so the total always
-                            // equals what the reader can count themselves.
-                            $natureIncidentTotal = 0;
-                            $natureAmountTotal   = 0.0;
-
-                            foreach ($nature_breakdown as $nb) {
-                                $natureIncidentTotal += (int) ($nb['count'] ?? 0);
-                                $natureAmountTotal   += (float) ($nb['amount'] ?? 0);
-                            }
-                        ?>
-                        <?php $i=1; foreach($nature_breakdown as $nb): ?>
-                        <tr>
-                            <td class="text-center"><?= $i++ ?></td>
-                            <td class="fw-bold"><?= esc($nb['violation_type']) ?></td>
-                            <td class="text-center fw-bold"><?= number_format($nb['count']) ?></td>
-                            <td class="text-end font-monospace">₱<?= number_format($nb['amount'], 2) ?></td>
-                        </tr>
-                        <?php endforeach; ?>
-                        <tr class="report-total-row">
-                            <td></td>
-                            <td>Total</td>
-                            <td class="text-center"><?= number_format($natureIncidentTotal) ?></td>
-                            <td class="text-end font-monospace">₱<?= number_format($natureAmountTotal, 2) ?></td>
-                        </tr>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-            </div>
-        </div>
-
-        <!-- Section 3: Detailed Ticket Records -->
-        <div class="report-section mb-4" id="secCitations">
-            <h5 class="report-sec-title report-sec-title--split">
-                <span><i class="bi bi-list-check me-2"></i>III. Detailed Citation Records</span>
-                <button type="button" class="report-sec-print no-print"
-                        onclick="printReportPart('citations')"
-                        title="Print only Part III on the report's own paper size">
-                    <i class="bi bi-printer-fill"></i><span>Print this part</span>
-                </button>
-            </h5>
-            <div class="report-scroll-hint report-scroll-hint--citations"><i class="bi bi-arrows-move"></i> Swipe the table sideways to see every column</div>
-            <div class="table-responsive report-table-scroll report-citations-desktop">
-            <table class="table table-bordered table-sm report-table report-table-wide report-citations-table">
-                <!-- Widths are set for the printed sheet: the ticket number needs
-                     enough room to stay on one line, so it takes a little from
-                     the offense and officer columns. -->
-                <colgroup>
-                    <col style="width: 13%;">
-                    <col style="width: 18%;">
-                    <col style="width: 8%;">
-                    <col style="width: 21%;">
-                    <col style="width: 9%;">
-                    <col style="width: 9%;">
-                    <col style="width: 12%;">
-                    <col style="width: 10%;">
-                </colgroup>
-                <thead>
-                    <tr>
-                        <th title="Traffic Citation Ticket (TCT) number">TCT NO.</th>
-                        <th>DRIVER</th>
-                        <th class="text-center" title="Official Receipt (OR) number issued when the citation is paid">OR NO.</th>
-                        <th>VIOLATION</th>
-                        <th class="text-end">AMOUNT</th>
-                        <th class="text-center">STATUS</th>
-                        <th>DATE / TIME</th>
-                        <th>OFFICER</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php if (empty($citation_groups)): ?>
-                        <tr><td colspan="8" class="text-center py-4 text-muted">No detailed citation records found for the selected criteria.</td></tr>
-                    <?php else: ?>
-                        <?php /* One organized block per violator: the driver cell spans
-                                 every offense the person is listed for, and each ticket
-                                 spans its own offenses, so a violator with multiple
-                                 violations reads as one record. Every offense keeps its
-                                 own fine, its own status and the date it was paid — no
-                                 merged "Paid ×N" counts. */ ?>
-                        <?php foreach($citation_groups as $groupIndex => $group): ?>
-                            <?php
-                                $groupSpans    = max(1, (int) $group['violation_count']);
-                                $isFirstRow    = true;
-                                $groupRowClass = 'citation-group-' . ($groupIndex % 2 === 0 ? 'even' : 'odd');
-                            ?>
-                            <?php foreach($group['tickets'] as $ticket): ?>
-                                <?php
-                                    $ticketSpans   = max(1, count($ticket['violations']));
-                                    $isTicketStart = true;
-                                ?>
-                                <?php foreach($ticket['violations'] as $offense): ?>
-                                    <?php
-                                        $statusClass = $offense['status'] === 'Paid'
-                                            ? 'bg-success'
-                                            : ($offense['status'] === 'Pending' ? 'bg-warning text-dark' : 'bg-secondary');
-                                    ?>
-                                    <tr class="<?= $groupRowClass ?><?= $isFirstRow ? ' citation-group-start' : '' ?>">
-                                        <?php if ($isTicketStart): ?>
-                                            <td class="citation-tct font-monospace fw-bold text-danger" rowspan="<?= $ticketSpans ?>"><?= esc($ticket['ticket_id'] !== '' ? $ticket['ticket_id'] : '—') ?></td>
-                                        <?php endif; ?>
-                                        <?php if ($isFirstRow): ?>
-                                            <td class="citation-driver" rowspan="<?= $groupSpans ?>">
-                                                <div class="citation-driver-name"><?= esc($group['driver_name']) ?></div>
-                                                <?php if($group['license_number'] !== ''): ?>
-                                                    <div class="citation-driver-meta">DL: <?= esc($group['license_number']) ?></div>
-                                                <?php endif; ?>
-                                                <?php if($group['license_plate'] !== ''): ?>
-                                                    <div class="citation-driver-plate">Plate: <?= esc($group['license_plate']) ?></div>
-                                                <?php endif; ?>
-                                            </td>
-                                        <?php endif; ?>
-                                        <?php if ($isTicketStart): ?>
-                                            <?php /* The OR column carries the receipt number only;
-                                                     payment state reads on the offense status
-                                                     badges and on the paid date in Date & Time. */ ?>
-                                            <td class="citation-payment text-center font-monospace" rowspan="<?= $ticketSpans ?>">
-                                                <?php if ($ticket['receipt_number'] !== ''): ?>
-                                                    <span class="or-receipt-number"><?= esc($ticket['receipt_number']) ?></span>
-                                                <?php else: ?>
-                                                    <span class="or-receipt-missing"><?= !empty($ticket['status_counts']['Paid']) ? 'Not recorded' : '—' ?></span>
-                                                <?php endif; ?>
-                                            </td>
-                                        <?php endif; ?>
-                                        <td class="citation-offenses">
-                                            <div class="citation-offense-item"><?= esc($offense['name']) ?></div>
-                                        </td>
-                                        <td class="citation-amount text-end font-monospace fw-bold">₱<?= number_format((float) $offense['amount'], 2) ?></td>
-                                        <td class="text-center citation-status-cell">
-                                            <span class="badge <?= $statusClass ?> citation-status-badge"><?= esc($offense['status']) ?></span>
-                                        </td>
-                                        <?php if ($isTicketStart): ?>
-                                            <td class="citation-datetime" rowspan="<?= $ticketSpans ?>">
-                                                <?php if (!empty($ticket['violation_date'])): ?>
-                                                    <span class="citation-date"><?= date('M d, Y', strtotime($ticket['violation_date'])) ?></span>
-                                                    <span class="citation-time"><?= date('h:i A', strtotime($ticket['violation_date'])) ?></span>
-                                                <?php endif; ?>
-                                                <?php if (!empty($ticket['paid_date'])): ?>
-                                                    <span class="citation-paid-date">
-                                                        <i class="bi bi-check-circle-fill" aria-hidden="true"></i>Paid
-                                                        <span class="citation-paid-day"><?= date('M d, Y', strtotime($ticket['paid_date'])) ?></span>
-                                                        <span class="citation-paid-time"><?= date('h:i A', strtotime($ticket['paid_date'])) ?></span>
-                                                    </span>
-                                                <?php endif; ?>
-                                            </td>
-                                            <td class="citation-officer small" rowspan="<?= $ticketSpans ?>"><?= esc($ticket['officer_name'] !== '' ? $ticket['officer_name'] : 'System') ?></td>
-                                        <?php endif; ?>
-                                    </tr>
-                                    <?php $isFirstRow = false; $isTicketStart = false; ?>
-                                <?php endforeach; ?>
-                            <?php endforeach; ?>
-                        <?php endforeach; ?>
-                    <?php endif; ?>
-                </tbody>
-            </table>
-            </div>
-
-            <p class="report-table-legend">
-                <strong>TCT</strong> &mdash; Traffic Citation Ticket
-                &nbsp;&middot;&nbsp; <strong>OR</strong> &mdash; Official Receipt
-                &nbsp;&middot;&nbsp; <strong>DL</strong> &mdash; Driver's License
-            </p>
-
-            <!-- Phone view: the same records as cards — the OR and DL meanings
-                 are spelled out and nothing needs sideways swiping. Hidden
-                 from tablet up and in print (the table is used there). -->
-            <div class="report-citations-mobile">
-                <?php if (empty($citation_groups)): ?>
-                    <div class="rcm-empty">No detailed citation records found for the selected criteria.</div>
-                <?php else: ?>
-                    <?php foreach($citation_groups as $group): ?>
-                        <div class="rcm-card">
-                            <div class="rcm-head">
-                                <div class="rcm-name"><?= esc($group['driver_name']) ?></div>
-                                <?php if($group['license_number'] !== '' || $group['license_plate'] !== ''): ?>
-                                    <div class="rcm-meta">
-                                        <?php if($group['license_number'] !== ''): ?>
-                                            <span>Driver's License (DL): <span class="rcm-mono"><?= esc($group['license_number']) ?></span></span>
-                                        <?php endif; ?>
-                                        <?php if($group['license_plate'] !== ''): ?>
-                                            <span>Plate: <span class="rcm-mono"><?= esc($group['license_plate']) ?></span></span>
-                                        <?php endif; ?>
-                                    </div>
-                                <?php endif; ?>
-                            </div>
-                            <?php foreach($group['tickets'] as $ticket): ?>
-                                <div class="rcm-ticket">
-                                    <div class="rcm-ticket-head">
-                                        <span class="rcm-tct"><?= esc($ticket['ticket_id'] !== '' ? $ticket['ticket_id'] : '—') ?></span>
-                                        <span class="rcm-or<?= $ticket['receipt_number'] === '' ? ' is-missing' : '' ?>">
-                                            OR (Official Receipt): <?= $ticket['receipt_number'] !== '' ? esc($ticket['receipt_number']) : (!empty($ticket['status_counts']['Paid']) ? 'Not recorded' : '—') ?>
-                                        </span>
-                                    </div>
-                                    <?php foreach($ticket['violations'] as $offense): ?>
-                                        <?php $statusClass = $offense['status'] === 'Paid'
-                                            ? 'bg-success'
-                                            : ($offense['status'] === 'Pending' ? 'bg-warning text-dark' : 'bg-secondary'); ?>
-                                        <div class="rcm-offense">
-                                            <span class="rcm-offense-name"><?= esc($offense['name']) ?></span>
-                                            <span class="rcm-offense-right">
-                                                <span class="rcm-amount">₱<?= number_format((float) $offense['amount'], 2) ?></span>
-                                                <span class="badge <?= $statusClass ?> rcm-badge"><?= esc($offense['status']) ?></span>
-                                            </span>
-                                        </div>
-                                    <?php endforeach; ?>
-                                    <div class="rcm-foot">
-                                        <?php if (!empty($ticket['violation_date'])): ?>
-                                            <div><span class="rcm-foot-label">Date &amp; Time:</span> <?= date('M d, Y', strtotime($ticket['violation_date'])) ?> · <?= date('h:i A', strtotime($ticket['violation_date'])) ?></div>
-                                        <?php endif; ?>
-                                        <?php if (!empty($ticket['paid_date'])): ?>
-                                            <div class="rcm-paid"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Paid <?= date('M d, Y', strtotime($ticket['paid_date'])) ?> · <?= date('h:i A', strtotime($ticket['paid_date'])) ?></div>
-                                        <?php endif; ?>
-                                        <div><span class="rcm-foot-label">Officer:</span> <?= esc($ticket['officer_name'] !== '' ? $ticket['officer_name'] : 'System') ?></div>
-                                    </div>
-                                </div>
-                            <?php endforeach; ?>
-                        </div>
-                    <?php endforeach; ?>
-                <?php endif; ?>
-            </div>
-        </div>
-
-        <!-- Sign-off Block with E-Signature Support -->
-        <div class="report-sign-block mt-5 pt-3">
-            <div class="row">
-                <div class="col-6 text-center">
-                    <div class="sig-container position-relative d-inline-block">
-                        <img id="imgPreparedSig" src="" alt="Prepared E-Signature" class="report-sig-img" style="display: none; max-height: 45px;">
-                        <div class="sig-line mx-auto"></div>
-                        <div class="sig-caption">Prepared By</div>
-                        <div class="sig-role">CTRAMO Records Officer</div>
-                        <div class="sig-date">Date: ____________________</div>
-                    </div>
-                    <div class="no-print mt-2">
-                        <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1" onclick="openSignatureModal('prepared')">
-                            <i class="bi bi-pen-fill me-1"></i> <span id="btnPreparedLabel">Sign Prepared By</span>
-                        </button>
-                        <button type="button" class="btn btn-link text-danger btn-sm p-0 ms-1 align-middle" id="btnClearPrepared" style="display:none;" onclick="clearSignature('prepared')" title="Remove Signature">
-                            <i class="bi bi-x-circle-fill fs-5"></i>
-                        </button>
-                    </div>
-                </div>
-                <div class="col-6 text-center">
-                    <div class="sig-container position-relative d-inline-block">
-                        <img id="imgApprovedSig" src="" alt="Approved E-Signature" class="report-sig-img" style="display: none; max-height: 45px;">
-                        <div class="sig-line mx-auto"></div>
-                        <div class="sig-caption">Approved By</div>
-                        <div class="sig-role">City Traffic Management Officer</div>
-                        <div class="sig-date">Date: ____________________</div>
-                    </div>
-                    <div class="no-print mt-2">
-                        <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 py-1" onclick="openSignatureModal('approved')">
-                            <i class="bi bi-pen-fill me-1"></i> <span id="btnApprovedLabel">Sign Approved By</span>
-                        </button>
-                        <button type="button" class="btn btn-link text-danger btn-sm p-0 ms-1 align-middle" id="btnClearApproved" style="display:none;" onclick="clearSignature('approved')" title="Remove Signature">
-                            <i class="bi bi-x-circle-fill fs-5"></i>
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-    </div>
-
-</div>
-
-<!-- E-Signature Modal (Touch & Mouse Pad + Image Upload) -->
-<div class="modal fade" id="reportSignatureModal" tabindex="-1" aria-labelledby="reportSignatureModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content shadow border-0 rounded-4">
-            <div class="modal-header border-0 pb-0">
-                <h5 class="modal-title fw-bold" id="reportSignatureModalLabel">
-                    <i class="bi bi-pen-fill text-primary me-2"></i>Apply Digital E-Signature
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body p-4">
-                <ul class="nav nav-pills nav-justified mb-3" id="sigTab" role="tablist">
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link active fw-bold" id="draw-tab" data-bs-toggle="tab" data-bs-target="#draw-panel" type="button" role="tab">
-                            <i class="bi bi-fingerprint me-1"></i> Draw Signature
-                        </button>
-                    </li>
-                    <li class="nav-item" role="presentation">
-                        <button class="nav-link fw-bold" id="upload-tab" data-bs-toggle="tab" data-bs-target="#upload-panel" type="button" role="tab">
-                            <i class="bi bi-upload me-1"></i> Upload Image
-                        </button>
-                    </li>
-                </ul>
-                <div class="tab-content" id="sigTabContent">
-                    <!-- Draw Panel -->
-                    <div class="tab-pane fade show active" id="draw-panel" role="tabpanel">
-                        <p class="text-muted small mb-2">Use your mouse, touch pen, or finger to draw your signature inside the pad below:</p>
-                        <div class="border rounded-3 p-2 bg-light text-center position-relative">
-                            <canvas id="reportSigCanvas" width="420" height="170" style="touch-action: none; cursor: crosshair; background: #fff; border: 1px dashed #cbd5e1; border-radius: 8px; width: 100%; max-width: 420px; height: 170px;"></canvas>
-                        </div>
-                        <div class="d-flex justify-content-between align-items-center mt-2">
-                            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnCanvasClear">
-                                <i class="bi bi-eraser-fill me-1"></i> Clear Pad
-                            </button>
-                            <span class="text-muted small"><i class="bi bi-info-circle me-1"></i>Smooth Digital Ink</span>
-                        </div>
-                    </div>
-                    <!-- Upload Panel -->
-                    <div class="tab-pane fade" id="upload-panel" role="tabpanel">
-                        <p class="text-muted small mb-2">Select a transparent PNG or JPG image of your signature:</p>
-                        <input type="file" id="sigFileInput" class="form-control" accept="image/png, image/jpeg, image/webp">
-                        <div class="text-center mt-3 p-3 border rounded-3 bg-light" id="uploadPreviewBox" style="display:none;">
-                            <img id="uploadPreviewImg" src="" alt="Preview" style="max-height: 100px;">
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer border-0 pt-0">
-                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-primary fw-bold px-4" id="btnApplyReportSig">
-                    <i class="bi bi-check-circle-fill me-1"></i> Apply Signature
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
-
+<?= $this->section('styles') ?>
+<!-- Page CSS belongs in the head: when these rules lived after the report
+     markup, the sheet painted full-width for a frame and snapped to its
+     960px column on reload. Keeping it here makes the first paint final. -->
 <!-- Styles -->
 <style>
     /* Toolbar Header */
@@ -1511,6 +684,16 @@
     }
     .rpt-print-hint strong { color: #334155; font-weight: 700; }
 
+    /* Print-layout menu: the short descriptions must wrap instead of making
+       a very wide dropdown. */
+    .rpt-print-menu { min-width: 21rem; }
+    .rpt-print-menu .dropdown-item { white-space: normal; }
+    .rpt-print-menu .dropdown-item .small { line-height: 1.3; }
+
+    /* The toolbar card lifts on hover, which creates a stacking context. Raise
+       it while the print menu is open so the menu stays above the report sheet. */
+    .card.rpt-menu-open { z-index: 10; }
+
     /* Print Styling — the paper follows the period. A week or a month fits
        A4; the full-year report carries a year of citations, so it prints on
        long bond (8.5in × 13in) where the extra height keeps more rows to a
@@ -2134,7 +1317,1409 @@
 <?php if (empty($awaiting_filter)): ?>
 <?php $this->setVar('reportDoc', $reportDoc); ?>
 <?= $this->include('admin/reports/_print_standard_css') ?>
+
+<style>
+/* ═══ Revenue report print layout — signed summary + Annex A ═════════
+   The screen keeps the grouped citation table and the signature after the
+   detail. On paper the signature belongs to page 1, so the summary sheet is
+   complete and signable, and the detailed records print as an annex on the
+   following sheets. These rules are scoped to this view; the shared report
+   standard above is left untouched for the other report screens. */
+.report-annex-note,
+.report-annex-print { display: none; }
+
+<?php if ($period_type === 'yearly'): ?>
+@page {
+    size: 8.5in 13in;
+    margin: 10mm 9mm 13mm;
+}
+<?php else: ?>
+@page {
+    size: A4 portrait;
+    margin: 10mm 9mm 13mm;
+}
 <?php endif; ?>
+
+@media print {
+    /* The install prompt is a fixed screen overlay; keep it off the paper. */
+    .pwa-notice-stack,
+    .pwa-install-banner,
+    .pwa-dialog,
+    .pwa-banner {
+        display: none !important;
+    }
+
+    /* ── Page 1: letterhead, control block and KPIs ─────────────────── */
+    .report-document-card .report-header {
+        padding: 0 78px 2.5mm !important;
+        margin-bottom: 3mm !important;
+    }
+    .report-document-card .report-seal-img {
+        width: 56px !important;
+        height: 56px !important;
+    }
+    .report-document-card .rep-sub,
+    .report-document-card .rep-province,
+    .report-document-card .rep-city {
+        font-size: 8.5pt !important;
+        line-height: 1.25 !important;
+    }
+    .report-document-card .rep-office {
+        font-size: 10pt !important;
+        line-height: 1.25 !important;
+    }
+    .report-document-card .rep-dept {
+        font-size: 8.5pt !important;
+        line-height: 1.25 !important;
+        margin-top: 0.6mm !important;
+    }
+    .report-document-card .rep-main-title {
+        font-size: 12.5pt !important;
+        margin: 2.5mm 0 1mm !important;
+    }
+    .report-document-card .rep-period { font-size: 8.5pt !important; }
+
+    .report-document-card .report-control-band {
+        margin-bottom: 2mm !important;
+    }
+    .report-document-card .report-control-band .rcb-cell {
+        padding: 1mm 1.8mm !important;
+    }
+    .report-document-card .report-control-band .rcb-label { font-size: 6.2pt !important; }
+    .report-document-card .report-control-band .rcb-value { font-size: 8pt !important; }
+
+    /* Paper size is a screen hint, not part of the official record. */
+    .report-document-card .report-meta-bar--official {
+        grid-template-columns: 1fr 1fr !important;
+        gap: 1mm 4mm !important;
+        padding: 1.2mm 2mm !important;
+        margin-bottom: 2mm !important;
+    }
+    .report-document-card .report-meta-bar--official .rmb-item:nth-child(3) {
+        display: none !important;
+    }
+    .report-document-card .report-meta-bar--official .rmb-label { font-size: 6.2pt !important; }
+    .report-document-card .report-meta-bar--official .rmb-value { font-size: 7.5pt !important; }
+
+    .report-document-card .report-kpi-grid {
+        gap: 2.5mm !important;
+        margin-bottom: 3mm !important;
+    }
+    .report-document-card .report-kpi-box {
+        padding: 1.4mm 2mm !important;
+        border: 0.6pt solid #cbd5e1 !important;
+        border-radius: 0 !important;
+        background: #fafafa !important;
+        box-shadow: none !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .report-document-card .report-kpi-box.success {
+        border-color: #10b981 !important;
+        background: #f0fdf4 !important;
+    }
+    .report-document-card .report-kpi-box.warning {
+        border-color: #eab308 !important;
+        background: #fef9c3 !important;
+    }
+    .report-document-card .kpi-label { font-size: 6.5pt !important; }
+    .report-document-card .kpi-val { font-size: 11pt !important; margin: 0.4mm 0 !important; }
+    .report-document-card .kpi-sub { font-size: 6.5pt !important; }
+
+    .report-document-card .status-mix-card {
+        padding: 1.5mm 2.5mm !important;
+        margin-bottom: 2.5mm !important;
+        border: 0.6pt solid #000 !important;
+        border-radius: 0 !important;
+        background: #fff !important;
+    }
+    .report-document-card .status-mix-title { font-size: 7pt !important; }
+    .report-document-card .status-mix-total,
+    .report-document-card .status-mix-item { font-size: 6.8pt !important; }
+    .report-document-card .status-mix-bar { height: 3mm !important; }
+
+    /* ── Summary sections I and II ──────────────────────────────────── */
+    .report-document-card .report-sec-title {
+        font-size: 8.5pt !important;
+        margin-bottom: 2mm !important;
+        padding-bottom: 1mm !important;
+    }
+    .report-document-card .report-table { margin-bottom: 3mm !important; }
+    .report-document-card .report-table thead th {
+        font-size: 6.8pt !important;
+        padding: 1.2mm 1mm !important;
+    }
+    .report-document-card .report-table td {
+        font-size: 7.2pt !important;
+        padding: 0.9mm 1.2mm !important;
+        line-height: 1.25 !important;
+    }
+
+    /* ── Page 1 ends after the signed summary ───────────────────────── */
+    .report-document-card #secCitations {
+        page-break-before: always !important;
+        break-before: page !important;
+    }
+    body.print-scope-citations .report-document-card #secCitations {
+        page-break-before: auto !important;
+        break-before: auto !important;
+    }
+
+    /* The grouped screen table is replaced on paper by one row per ticket. */
+    .report-document-card .report-citations-screen,
+    .report-document-card .report-citations-legend,
+    .report-document-card .report-citations-mobile {
+        display: none !important;
+    }
+    .report-document-card .report-annex-note,
+    .report-document-card .report-annex-print { display: block !important; }
+
+    .report-document-card .report-annex-note {
+        margin: 0 0 2mm !important;
+        font-size: 7pt !important;
+        line-height: 1.35 !important;
+        color: #000 !important;
+    }
+
+    /* ── Annex A: one row per ticket, readable at print resolution ───── */
+    .report-document-card .report-annex-table {
+        width: 100% !important;
+        table-layout: fixed !important;
+        border-collapse: collapse !important;
+        border: 0.8pt solid #000 !important;
+        margin: 0 !important;
+    }
+    .report-document-card .report-annex-table thead {
+        display: table-header-group !important;
+    }
+    .report-document-card .report-annex-table thead th {
+        padding: 1.2mm 1mm !important;
+        font-size: 6.6pt !important;
+        line-height: 1.15 !important;
+        font-weight: 700 !important;
+        text-align: center !important;
+        vertical-align: middle !important;
+        color: #000 !important;
+        background: #e2e8f0 !important;
+        border: 0.6pt solid #000 !important;
+        white-space: normal !important;
+        overflow-wrap: normal !important;
+        word-break: keep-all !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .report-document-card .report-annex-table td {
+        padding: 1.1mm 1.2mm !important;
+        font-size: 6.9pt !important;
+        line-height: 1.2 !important;
+        vertical-align: top !important;
+        color: #000 !important;
+        border: 0.6pt solid #000 !important;
+    }
+    .report-document-card .report-annex-table tbody tr:nth-child(even) > td {
+        background: #f8fafc !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .report-document-card .report-annex-table tbody tr {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+    .report-document-card .report-annex-table .report-annex-total > td {
+        font-weight: 700 !important;
+        background: #e2e8f0 !important;
+        border-top: 1.2pt solid #000 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .report-document-card .report-annex-tct,
+    .report-document-card .report-annex-or,
+    .report-document-card .report-annex-amount,
+    .report-document-card .report-annex-status,
+    .report-document-card .report-annex-date,
+    .report-document-card .report-annex-time {
+        white-space: nowrap !important;
+    }
+    .report-document-card .report-annex-paid {
+        white-space: normal !important;
+    }
+    .report-document-card .report-annex-table td.report-annex-tct { font-weight: 700 !important; color: #b42318 !important; }
+    .report-document-card .report-annex-table td.report-annex-or { font-weight: 700 !important; color: #b42318 !important; }
+    .report-document-card .report-annex-table td.report-annex-tct.is-missing,
+    .report-document-card .report-annex-table td.report-annex-or.is-missing {
+        color: #64748b !important;
+        font-weight: 400 !important;
+    }
+    .report-document-card .report-annex-driver-name { font-weight: 700 !important; }
+    .report-document-card .report-annex-driver-meta { font-size: 6.2pt !important; }
+    .report-document-card .report-annex-offense {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        gap: 0.5mm 1.2mm;
+        align-items: baseline;
+    }
+    .report-document-card .report-annex-offense + .report-annex-offense {
+        margin-top: 0.6mm !important;
+        padding-top: 0.6mm !important;
+        border-top: 0.4pt dotted #777 !important;
+    }
+    .report-document-card .report-annex-offense-status,
+    .report-document-card .report-annex-status {
+        font-weight: 700 !important;
+        text-transform: uppercase !important;
+    }
+    /* The screen report colours the status words: green for paid, amber for
+       pending and grey for cancelled. Paper carries the same semantic cues,
+       with a pale tint in the ticket STATUS cell so the colour reads at a
+       glance without relying on the tint alone. */
+    .report-document-card .report-annex-offense-status.is-paid { color: #047857 !important; }
+    .report-document-card .report-annex-offense-status.is-pending { color: #b45309 !important; }
+    .report-document-card .report-annex-offense-status.is-cancelled { color: #4b5563 !important; }
+    .report-document-card .report-annex-offense-status.is-mixed { color: #6d28d9 !important; }
+    .report-document-card .report-annex-table tbody tr > td.report-annex-status {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .report-document-card .report-annex-table tbody tr > td.report-annex-status.is-paid {
+        background: #e7f6ee !important;
+        color: #065f46 !important;
+    }
+    .report-document-card .report-annex-table tbody tr > td.report-annex-status.is-pending {
+        background: #fdf3d7 !important;
+        color: #7a4a06 !important;
+    }
+    .report-document-card .report-annex-table tbody tr > td.report-annex-status.is-cancelled {
+        background: #eef1f5 !important;
+        color: #374151 !important;
+    }
+    .report-document-card .report-annex-table tbody tr > td.report-annex-status.is-mixed {
+        background: #f3e8ff !important;
+        color: #6b21a8 !important;
+    }
+    .report-document-card .report-annex-amount { font-weight: 700 !important; }
+    .report-document-card .report-annex-paid {
+        color: #047857 !important;
+        font-weight: 700 !important;
+    }
+    .report-document-card .report-annex-legend {
+        margin-top: 1.2mm !important;
+        font-size: 6.6pt !important;
+        color: #000 !important;
+    }
+
+    /* The sign-off belongs to the summary sheet. A detail-only print omits it
+       so Annex A starts cleanly after the letterhead. */
+    .report-document-card .report-sign-block { margin-top: 4mm !important; }
+    body.print-scope-citations .report-document-card .report-sign-block {
+        display: none !important;
+    }
+
+    /* The summary-only print is a one-sheet A4 handout. It has no annex, so
+       it gets a slightly tighter header, table and signature area; without
+       this the sign-off is pushed onto an otherwise empty second sheet. */
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-header {
+        margin-bottom: 2mm !important;
+        padding-bottom: 1.5mm !important;
+    }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-seal-img {
+        width: 48px !important;
+        height: 48px !important;
+    }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .rep-main-title {
+        font-size: 11.5pt !important;
+        margin: 2mm 0 0.8mm !important;
+    }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .rep-office { font-size: 9.5pt !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .rep-sub,
+    body:is(.print-scope-summary, .print-compact) .report-document-card .rep-province,
+    body:is(.print-scope-summary, .print-compact) .report-document-card .rep-city,
+    body:is(.print-scope-summary, .print-compact) .report-document-card .rep-dept,
+    body:is(.print-scope-summary, .print-compact) .report-document-card .rep-period { font-size: 8pt !important; }
+
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-control-band { margin-bottom: 1.5mm !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-control-band .rcb-cell { padding: 0.8mm 1.6mm !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-control-band .rcb-label { font-size: 6pt !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-control-band .rcb-value { font-size: 7.6pt !important; }
+
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-meta-bar--official {
+        gap: 0.8mm 4mm !important;
+        padding: 1mm 2mm !important;
+        margin-bottom: 1.5mm !important;
+    }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-meta-bar--official .rmb-label { font-size: 6pt !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-meta-bar--official .rmb-value { font-size: 7.2pt !important; }
+
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-kpi-grid {
+        gap: 2mm !important;
+        margin-bottom: 2mm !important;
+    }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-kpi-box { padding: 1mm 1.8mm !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .kpi-label { font-size: 6.2pt !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .kpi-val { font-size: 10.5pt !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .kpi-sub { font-size: 6.2pt !important; }
+
+    body:is(.print-scope-summary, .print-compact) .report-document-card .status-mix-card {
+        padding: 1mm 2mm !important;
+        margin-bottom: 2mm !important;
+    }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .status-mix-title { font-size: 6.6pt !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .status-mix-total,
+    body:is(.print-scope-summary, .print-compact) .report-document-card .status-mix-item { font-size: 6.4pt !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .status-mix-bar { height: 2.5mm !important; }
+
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-sec-title {
+        font-size: 8pt !important;
+        margin-bottom: 1.2mm !important;
+        padding-bottom: 0.8mm !important;
+    }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-table { margin-bottom: 2mm !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-table thead th {
+        font-size: 6.2pt !important;
+        padding: 0.6mm 0.8mm !important;
+    }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-table td {
+        font-size: 6.4pt !important;
+        padding: 0.45mm 0.8mm !important;
+        line-height: 1.2 !important;
+    }
+
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-sign-block { margin-top: 2mm !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-sign-block .sig-container { min-height: 12mm !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-sign-block .sig-line {
+        width: 50mm !important;
+        margin: 4.5mm auto 1mm !important;
+    }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-sign-block .sig-caption { font-size: 8pt !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-sign-block .sig-role { font-size: 7pt !important; }
+    body:is(.print-scope-summary, .print-compact) .report-document-card .report-sign-block .sig-date {
+        margin-top: 1mm !important;
+        font-size: 6.8pt !important;
+    }
+
+    /* ── Compact A4 / Executive print ─────────────────────────────────
+       This is the same full report on a smaller sheet. The summary keeps the
+       one-sheet compaction above; only the annex needs an extra step so the
+       narrower sheet also prints at 100% instead of being shrunk. */
+
+    /* Annex A: a narrow sheet needs tighter columns as well as tighter rows. */
+    body.print-compact .report-document-card .report-annex-note {
+        margin-bottom: 1.2mm !important;
+        font-size: 6.2pt !important;
+        line-height: 1.3 !important;
+    }
+    body.print-compact .report-document-card .report-annex-table thead th {
+        padding: 0.7mm 0.6mm !important;
+        font-size: 5.9pt !important;
+        line-height: 1.1 !important;
+    }
+    body.print-compact .report-document-card .report-annex-table td {
+        padding: 0.7mm 0.8mm !important;
+        font-size: 6.2pt !important;
+        line-height: 1.16 !important;
+    }
+    body.print-compact .report-document-card .report-annex-driver-meta { font-size: 5.6pt !important; }
+    body.print-compact .report-document-card .report-annex-offense { gap: 0.3mm 0.9mm; }
+    body.print-compact .report-document-card .report-annex-legend {
+        margin-top: 0.8mm !important;
+        font-size: 5.9pt !important;
+    }
+}
+</style>
+<?php endif; ?>
+
+<?= $this->endSection() ?>
+
+<?= $this->section('content') ?>
+
+<div class="container-fluid py-4">
+
+
+    <!-- Screen Filter Toolbar (Hidden on Print) -->
+    <div class="card border-0 shadow-sm mb-4 no-print premium-reveal" style="--reveal-delay: 0s;">
+        <div class="rpt-toolbar-header d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rpt-icon-wrap" title="Generate Reports">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <path d="M8 17v-3"></path>
+                        <path d="M12 17v-6"></path>
+                        <path d="M16 17v-8"></path>
+                    </svg>
+                </div>
+                <div>
+                    <h5 class="mb-0 fw-bold" style="color: var(--text-strong);">Generate Reports</h5>
+                    <p class="mb-0 text-muted small">Filter by period, type, or status then print or export</p>
+                </div>
+            </div>
+
+            <!-- Report Mode Switcher & Period Quick Tabs -->
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <!-- Mode Switcher -->
+                <div class="btn-group btn-group-sm shadow-sm" role="group">
+                    <a href="<?= base_url('reports') ?>" class="btn btn-primary active fw-bold" title="Currently viewing Citation & Revenue Report">
+                        <i class="bi bi-currency-dollar me-1"></i> Revenue Report
+                    </a>
+                    <a href="<?= base_url('reports/violations') ?>" class="btn btn-outline-danger fw-semibold" title="Switch to Violations Summary Only">
+                        <i class="bi bi-shield-exclamation me-1"></i> Violations Only
+                    </a>
+                    <a href="<?= base_url('reports/violators') ?>" class="btn btn-outline-primary fw-semibold" title="Open the apprehension and sanction report of one violator">
+                        <i class="bi bi-person-vcard me-1"></i> Violator Reports
+                    </a>
+                </div>
+
+            </div>
+
+            <?php if (empty($awaiting_filter)): ?>
+            <div class="d-flex gap-2 flex-wrap align-items-center">
+                <a href="<?= base_url('reports/export-csv?' . http_build_query($_GET)) ?>" class="btn btn-outline-success btn-sm fw-semibold d-flex align-items-center gap-2 px-3">
+                    <i class="bi bi-file-earmark-excel-fill"></i> Export CSV
+                </a>
+                <div class="btn-group shadow-sm" role="group" aria-label="Print options">
+                    <button type="button" onclick="printReportStandard()" class="btn btn-primary btn-sm fw-semibold d-flex align-items-center gap-2 px-3"
+                            title="Prints on the report's standard paper: Long Bond 8.5×13 in for a full year; A4 for shorter periods.">
+                        <i class="bi bi-printer-fill"></i> Print / Save PDF
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm dropdown-toggle dropdown-toggle-split"
+                            data-bs-toggle="dropdown" aria-expanded="false" title="Choose a print layout">
+                        <span class="visually-hidden">Print options</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end shadow rpt-print-menu">
+                        <li><h6 class="dropdown-header">Print layout</h6></li>
+                        <li>
+                            <button type="button" class="dropdown-item" onclick="printReportStandard()">
+                                <i class="bi bi-file-earmark-text me-2"></i><span class="fw-semibold">Standard paper</span>
+                                <span class="d-block small text-muted ps-4">Long Bond 8.5×13 for a full year &middot; A4 for shorter periods</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item" onclick="printReportCompact('a4')">
+                                <i class="bi bi-arrows-angle-contract me-2"></i><span class="fw-semibold">Compact &mdash; A4</span>
+                                <span class="d-block small text-muted ps-4">Full report at 100% on A4 paper</span>
+                            </button>
+                        </li>
+                        <li>
+                            <button type="button" class="dropdown-item" onclick="printReportCompact('executive')">
+                                <i class="bi bi-arrows-angle-contract me-2"></i><span class="fw-semibold">Compact &mdash; Executive</span>
+                                <span class="d-block small text-muted ps-4">Full report at 100% on Executive (7.25 &times; 10.5 in)</span>
+                            </button>
+                        </li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><span class="dropdown-item-text small text-muted"><i class="bi bi-info-circle me-1"></i>Keep Scale at 100% and turn on Background graphics for colour.</span></li>
+                    </ul>
+                </div>
+            </div>
+            <?php endif; ?>
+        </div>
+        <div class="card-body bg-transparent pt-0 pb-3 px-4 rpt-toolbar-body">
+            <div class="text-end mb-3 pb-2 border-bottom">
+                <div class="text-muted small" style="font-size: 0.74rem;">
+                    <?php if (empty($awaiting_filter)): ?>
+                        <i class="bi bi-info-circle me-1 text-primary"></i>Report Period: <strong><?= date('M d, Y', strtotime($start_date)) ?> &ndash; <?= date('M d, Y', strtotime($end_date)) ?></strong>
+                    <?php else: ?>
+                        <i class="bi bi-info-circle me-1 text-primary"></i>No period selected yet &mdash; pick a report type below.
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <!-- Responsive Filter Form -->
+            <form method="GET" action="<?= base_url('reports') ?>" id="reportFilterForm" class="row g-2 align-items-end">
+
+                <!-- Report Type Dropdown -->
+                <div class="col-xl-2 col-lg-2 col-md-2 col-sm-6 col-12">
+                    <label for="period_type" class="form-label filter-label">Report Type</label>
+                    <select name="period_type" id="period_type" class="form-select form-select-sm" onchange="togglePeriodInputs(this.value, true)">
+                        <?php /* Choosing a type only reveals its controls; the
+                                 report is built when Filter is pressed. */ ?>
+                        <?php if (! empty($awaiting_filter)): ?>
+                        <option value="" selected disabled>— Choose report type —</option>
+                        <?php endif; ?>
+                        <option value="daily"   <?= ($period_type === 'daily')   ? 'selected' : '' ?>>🗓️ Daily Report</option>
+                        <option value="weekly"  <?= ($period_type === 'weekly')  ? 'selected' : '' ?>>📅 Weekly Report</option>
+                        <option value="monthly" <?= ($period_type === 'monthly') ? 'selected' : '' ?>>📆 Monthly Report</option>
+                        <option value="yearly"  <?= ($period_type === 'yearly')  ? 'selected' : '' ?>>📊 Full Year Report</option>
+                        <option value="custom"  <?= ($period_type === 'custom')  ? 'selected' : '' ?>>🎯 Custom Range</option>
+                    </select>
+                </div>
+
+                <!-- Daily Selector: the day supplies the detail, the month
+                     supplies the day-by-day sheet printed above it. -->
+                <div class="col-xl-4 col-lg-4 col-md-4 col-sm-6 col-12 period-box" id="dailyBox" style="<?= ($period_type === 'daily') ? '' : 'display:none;' ?>">
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label for="report_date" class="form-label filter-label">Report Date</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white text-primary border-end-0"><i class="bi bi-calendar-day"></i></span>
+                                <input type="date" name="report_date" id="report_date" class="form-control form-control-sm border-start-0" value="<?= esc($period_type === 'daily' ? $start_date : date('Y-m-d')) ?>" <?= ($period_type === 'daily') ? '' : 'disabled' ?>>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <label for="report_month" class="form-label filter-label">Month Sheet</label>
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-white text-primary border-end-0"><i class="bi bi-calendar3"></i></span>
+                                <input type="month" name="report_month" id="report_month" class="form-control form-control-sm border-start-0"
+                                       value="<?= esc(! empty($daily_sheets['month_value']) ? $daily_sheets['month_value'] : ($period_type === 'daily' ? date('Y-m', strtotime($start_date)) : date('Y-m'))) ?>"
+                                       <?= ($period_type === 'daily') ? '' : 'disabled' ?> title="Month shown on the day-by-day sheets">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Weekly Selector -->
+                <div class="col-xl-3 col-lg-3 col-md-3 col-sm-6 col-12 period-box" id="weeklyBox" style="<?= ($period_type === 'weekly') ? '' : 'display:none;' ?>">
+                    <label for="start_date_week" class="form-label filter-label">Week Starting Date</label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white text-primary border-end-0"><i class="bi bi-calendar-week"></i></span>
+                        <input type="date" name="start_date" id="start_date_week" class="form-control form-control-sm border-start-0" value="<?= esc($start_date) ?>" <?= ($period_type === 'weekly') ? '' : 'disabled' ?>>
+                    </div>
+                </div>
+
+                <!-- Monthly Selector (Dropdown to Choose Specific Months & Year) -->
+                <div class="col-xl-3 col-lg-3 col-md-3 col-sm-6 col-12 period-box" id="monthlyBox" style="<?= ($period_type === 'monthly') ? '' : 'display:none;' ?>">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label for="monthSelect" class="form-label filter-label mb-0">Choose Month &amp; Year</label>
+                        <span class="badge bg-primary-subtle text-primary fw-semibold px-1.5 py-0.5" style="font-size:0.65rem;" id="monthBadgeText">
+                            <?= date('M Y', strtotime("$year-$month-01")) ?>
+                        </span>
+                    </div>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white text-primary border-end-0 px-2"><i class="bi bi-calendar-month"></i></span>
+                        <select name="month" id="monthSelect" class="form-select form-select-sm border-start-0 fw-semibold" onchange="updateMonthBadge()" <?= ($period_type === 'monthly') ? '' : 'disabled' ?>>
+                            <?php
+                            $monthList = [
+                                '01' => 'January',   '02' => 'February', '03' => 'March',     '04' => 'April',
+                                '05' => 'May',       '06' => 'June',     '07' => 'July',      '08' => 'August',
+                                '09' => 'September', '10' => 'October',  '11' => 'November',  '12' => 'December'
+                            ];
+                            $selectedMonth = (int)$month;
+                            foreach($monthList as $mCode => $mTitle):
+                                $mVal = sprintf('%02d', (int)$mCode);
+                            ?>
+                                <option value="<?= $mVal ?>" <?= ($selectedMonth === (int)$mCode) ? 'selected' : '' ?>><?= $mTitle ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <select name="year" id="monthYearSelect" class="form-select form-select-sm px-1" style="max-width: 80px;" onchange="updateMonthBadge()" <?= ($period_type === 'monthly') ? '' : 'disabled' ?>>
+                            <?php $curY = date('Y'); for($y = $curY; $y >= $curY - 5; $y--): ?>
+                                <option value="<?= $y ?>" <?= ($year == $y) ? 'selected' : '' ?>><?= $y ?></option>
+                            <?php endfor; ?>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Yearly Selector -->
+                <div class="col-xl-3 col-lg-3 col-md-3 col-sm-6 col-12 period-box" id="yearlyBox" style="<?= ($period_type === 'yearly') ? '' : 'display:none;' ?>">
+                    <label for="year_yearly" class="form-label filter-label">Calendar Year</label>
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-white text-primary border-end-0"><i class="bi bi-calendar3"></i></span>
+                        <select name="year" id="year_yearly" class="form-select form-select-sm border-start-0" <?= ($period_type === 'yearly') ? '' : 'disabled' ?>>
+                            <?php $cYear = date('Y'); for($y = $cYear; $y >= $cYear - 5; $y--): ?>
+                                <option value="<?= $y ?>" <?= ($year == $y) ? 'selected' : '' ?>>CY <?= $y ?></option>
+                            <?php endfor; ?>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Custom Range -->
+                <div class="col-xl-3 col-lg-3 col-md-3 col-sm-6 col-12 period-box" id="customBox" style="<?= ($period_type === 'custom') ? '' : 'display:none;' ?>">
+                    <label class="form-label filter-label">Date Range (From &ndash; To)</label>
+                    <div class="input-group input-group-sm">
+                        <input type="date" name="start_date" id="start_date_custom" class="form-control form-control-sm px-1 text-center" value="<?= esc($start_date) ?>" <?= ($period_type === 'custom') ? '' : 'disabled' ?>>
+                        <span class="input-group-text bg-light text-muted px-1.5">&ndash;</span>
+                        <input type="date" name="end_date" id="end_date_custom" class="form-control form-control-sm px-1 text-center" value="<?= esc($end_date) ?>" <?= ($period_type === 'custom') ? '' : 'disabled' ?>>
+                    </div>
+                </div>
+
+                <!-- Status Filter -->
+                <div class="col-xl-2 col-lg-2 col-md-2 col-sm-6 col-12">
+                    <label for="status" class="form-label filter-label">Citation Status</label>
+                    <select name="status" id="status" class="form-select form-select-sm">
+                        <option value="">All Active (Paid &amp; Pending)</option>
+                        <option value="Paid"      <?= ($status_filter === 'Paid')      ? 'selected' : '' ?>>Paid only</option>
+                        <option value="Pending"   <?= ($status_filter === 'Pending')   ? 'selected' : '' ?>>Pending</option>
+                        <option value="Cancelled" <?= ($status_filter === 'Cancelled') ? 'selected' : '' ?>>Cancelled</option>
+                    </select>
+                </div>
+
+                <!-- Violation Type Filter -->
+                <div class="col-xl-3 col-lg-3 col-md-3 col-sm-6 col-12">
+                    <label for="violation_type_id" class="form-label filter-label">Violation Offense</label>
+                    <select name="violation_type_id" id="violation_type_id" class="form-select form-select-sm">
+                        <option value="">All Offenses</option>
+                        <?php foreach($all_types as $t): ?>
+                            <option value="<?= $t['id'] ?>" <?= ($type_filter == $t['id']) ? 'selected' : '' ?>><?= esc($t['violation_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <!-- Submit Button -->
+                <div class="col-xl-2 col-lg-2 col-md-2 col-sm-12 col-12">
+                    <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold d-flex align-items-center justify-content-center gap-1.5 py-1.5 shadow-2xs">
+                        <i class="bi bi-funnel-fill"></i> Filter
+                    </button>
+                </div>
+
+            </form>
+
+            <!-- Printing happens on the office PC through the browser's own
+                 print dialog; this states the settings the sheet was laid
+                 out for so nobody has to guess. -->
+            <p class="rpt-print-hint mb-0 mt-2">
+                <i class="bi bi-printer me-1"></i>
+                Standard print: <strong><?= esc($reportDoc['paper']['label']) ?> &middot; Portrait &middot; 100%</strong> &mdash;
+                no scale change needed. If your printer only offers A4 or Executive, choose the matching
+                <strong>Compact</strong> layout from the print menu and keep Scale at 100%. In the print dialog,
+                turn on <strong>Background graphics</strong> for the coloured headers, KPI tints and status cells,
+                then switch off <em>Headers and footers</em> &mdash; the sheet already prints its own report number and
+                <em>Page X of Y</em> footer. Use <strong>Print this part</strong> to print the summary (Parts I&ndash;II)
+                or the detailed records on its own.
+            </p>
+        </div>
+    </div>
+
+    <?php if (! empty($awaiting_filter)): ?>
+    <!-- Nothing is built before a period is chosen: the page opens on this
+         prompt instead of a full-year document that looks unfiltered. -->
+    <div class="card border-0 shadow-sm premium-reveal no-print" id="reportEmptyState" style="--reveal-delay: 0.1s;">
+        <div class="card-body text-center py-5 px-4">
+            <div class="mx-auto mb-3 d-flex align-items-center justify-content-center" style="width:56px;height:56px;border-radius:16px;background:rgba(37,99,235,0.1);color:#2563eb;font-size:1.5rem;">
+                <i class="bi bi-funnel"></i>
+            </div>
+            <h5 class="fw-bold mb-1" style="color: var(--text-strong);">Choose a report period</h5>
+            <p class="text-muted small mb-4">The report is built only from the period you ask for — daily, weekly, monthly or full year.</p>
+            <div class="d-flex justify-content-center gap-2 flex-wrap">
+                <button type="button" onclick="pickPeriod('daily')" class="btn btn-outline-primary btn-sm fw-semibold px-3"><i class="bi bi-calendar-day me-1"></i>Daily</button>
+                <button type="button" onclick="pickPeriod('weekly')" class="btn btn-outline-primary btn-sm fw-semibold px-3"><i class="bi bi-calendar-week me-1"></i>Weekly</button>
+                <button type="button" onclick="pickPeriod('monthly')" class="btn btn-outline-primary btn-sm fw-semibold px-3"><i class="bi bi-calendar-month me-1"></i>Monthly</button>
+                <button type="button" onclick="pickPeriod('yearly')" class="btn btn-outline-primary btn-sm fw-semibold px-3"><i class="bi bi-calendar3 me-1"></i>Full Year</button>
+            </div>
+            <p class="text-muted small mt-3 mb-0" id="pickHint">Pick a period, then press <strong>Filter</strong> to build the report.</p>
+        </div>
+    </div>
+
+    <!-- Pressing Ctrl+P on this screen must not hand out a sheet of controls:
+         it states why there is nothing to print instead. -->
+    <div class="print-only-note">
+        <div class="pon-office">CITY TRAFFIC MANAGEMENT &amp; TRANSPORT REGULATION OFFICE (CTRAMO)</div>
+        <h4 class="pon-title">Traffic Citation &amp; Revenue Summary Report</h4>
+        <p>No report period has been selected yet, so there is nothing to print.
+           Choose <strong>Weekly</strong>, <strong>Monthly</strong> or <strong>Full Year</strong>,
+           press <strong>Filter</strong>, then print again.</p>
+    </div>
+    <?php endif; ?>
+
+    <?php
+        // Which period is on the sheet decides how tightly it prints: a single
+        // week fits on a page or two, a full year can run to many. This class
+        // selects that print scale in the rules at the foot of this view.
+        $printPeriodClass = 'print-period-' . ($period_type !== '' ? $period_type : 'custom');
+    ?>
+
+    <!-- Printable Official Report Document -->
+    <div class="report-document-card premium-reveal <?= esc($printPeriodClass) ?><?= empty($awaiting_filter) ? '' : ' d-none' ?>" id="reportDocument" data-print-period="<?= esc($period_type) ?>" style="--reveal-delay: 0.15s;">
+
+        <!-- Official letterhead, document control number and period line -->
+        <?php $this->setVar('reportDoc', $reportDoc)->setVar('reportBasis', $reportBasis); ?>
+        <?= $this->include('admin/reports/_report_document_head') ?>
+
+        <!-- Summary KPI Cards -->
+        <div class="report-kpi-grid">
+            <div class="report-kpi-box">
+                <div class="kpi-label">Tickets Issued</div>
+                <div class="kpi-val"><?= number_format($summary['total_tickets']) ?></div>
+                <div class="kpi-sub"><?= number_format($summary['total_violations']) ?> Total Offenses</div>
+            </div>
+            <div class="report-kpi-box">
+                <div class="kpi-label">Total Fines</div>
+                <div class="kpi-val">₱<?= number_format($summary['total_assessed'], 2) ?></div>
+                <div class="kpi-sub">Gross Citation Value</div>
+            </div>
+            <div class="report-kpi-box success">
+                <div class="kpi-label">Revenue Collected</div>
+                <div class="kpi-val text-success">₱<?= number_format($summary['total_paid'], 2) ?></div>
+                <div class="kpi-sub"><?= number_format($summary['paid_tickets']) ?> Settled Tickets</div>
+            </div>
+            <div class="report-kpi-box warning">
+                <div class="kpi-label">Collection Rate</div>
+                <div class="kpi-val text-primary"><?= $summary['collection_rate'] ?>%</div>
+                <div class="kpi-sub">Pending: ₱<?= number_format($summary['total_pending'], 2) ?></div>
+            </div>
+        </div>
+
+        <?php
+            // Offense status split for the period — the same bar the Violations
+            // Summary Report carries, so both reports state the status mix the
+            // same way. Counts cover the report's active offenses; cancelled is
+            // void and excluded unless that status is asked for.
+            $statusPaid      = (int) ($status_counts['Paid'] ?? 0);
+            $statusPending   = (int) ($status_counts['Pending'] ?? 0);
+            $statusCancelled = (int) ($status_counts['Cancelled'] ?? 0);
+            $statusTotal     = $statusPaid + $statusPending + $statusCancelled;
+
+            $statusPaidPct      = $statusTotal > 0 ? round(($statusPaid / $statusTotal) * 100, 2) : 0.0;
+            $statusPendingPct   = $statusTotal > 0 ? round(($statusPending / $statusTotal) * 100, 2) : 0.0;
+            $statusCancelledPct = $statusTotal > 0 ? round(($statusCancelled / $statusTotal) * 100, 2) : 0.0;
+
+            // Exact shares for the plotted widths (they must add up to 100%);
+            // the printed labels use the rounded figures above.
+            $statusPaidWidth      = $statusTotal > 0 ? $statusPaid / $statusTotal * 100 : 0.0;
+            $statusPendingWidth   = $statusTotal > 0 ? $statusPending / $statusTotal * 100 : 0.0;
+            $statusCancelledWidth = $statusTotal > 0 ? $statusCancelled / $statusTotal * 100 : 0.0;
+        ?>
+
+        <!-- Offense status distribution: how the period's offenses stand,
+             shown beneath the KPI cards. -->
+        <?php if ($statusTotal > 0): ?>
+        <div class="status-mix-card" role="group" aria-label="Offense status distribution">
+            <div class="status-mix-head">
+                <span class="status-mix-title"><i class="bi bi-pie-chart-fill me-1"></i>Offense Status Distribution</span>
+                <span class="status-mix-total"><?= number_format($statusTotal) ?> <?= $statusTotal === 1 ? 'offense' : 'offenses' ?> total</span>
+            </div>
+            <div class="status-mix-bar" role="img"
+                 aria-label="Settled <?= number_format($statusPaidPct, 2) ?> percent, pending <?= number_format($statusPendingPct, 2) ?> percent, cancelled <?= number_format($statusCancelledPct, 2) ?> percent">
+                <?php if ($statusPaid > 0): ?>
+                    <span class="status-mix-seg seg-paid" style="width: <?= number_format($statusPaidWidth, 4, '.', '') ?>%;"></span>
+                <?php endif; ?>
+                <?php if ($statusPending > 0): ?>
+                    <span class="status-mix-seg seg-pending" style="width: <?= number_format($statusPendingWidth, 4, '.', '') ?>%;"></span>
+                <?php endif; ?>
+                <?php if ($statusCancelled > 0): ?>
+                    <span class="status-mix-seg seg-cancelled" style="width: <?= number_format($statusCancelledWidth, 4, '.', '') ?>%;"></span>
+                <?php endif; ?>
+            </div>
+            <div class="status-mix-legend">
+                <?php if ($statusPaid > 0): ?>
+                    <span class="status-mix-item"><span class="status-mix-dot dot-paid"></span>Paid <strong><?= number_format($statusPaid) ?></strong> <span class="status-mix-pct">(<?= number_format($statusPaidPct, 2) ?>%)</span></span>
+                <?php endif; ?>
+                <?php if ($statusPending > 0): ?>
+                    <span class="status-mix-item"><span class="status-mix-dot dot-pending"></span>Pending <strong><?= number_format($statusPending) ?></strong> <span class="status-mix-pct">(<?= number_format($statusPendingPct, 2) ?>%)</span></span>
+                <?php endif; ?>
+                <?php if ($statusCancelled > 0): ?>
+                    <span class="status-mix-item"><span class="status-mix-dot dot-cancelled"></span>Cancelled <strong><?= number_format($statusCancelled) ?></strong> <span class="status-mix-pct">(<?= number_format($statusCancelledPct, 2) ?>%)</span></span>
+                <?php endif; ?>
+            </div>
+        </div>
+        <?php endif; ?>
+
+        <?php if (! empty($daily_sheets)): ?>
+        <?php
+            // The Daily Report's month sheet: three single-page tallies, all
+            // read from one month record set so the grid footers, the day's
+            // detail and the dashboard quote the same figures.
+            $sheetDefs = [
+                [
+                    'no'    => 1,
+                    'title' => 'Daily Traffic Apprehension Record',
+                    'note'  => 'One mark per apprehension (ticket) recorded on each day. Cancelled (void) citations are excluded, and a ticket with several offenses counts once.',
+                    'key'   => 'tickets',
+                    'total' => (int) $daily_sheets['tickets_total'],
+                    'foot'  => 'Column total = apprehensions recorded in ' . $daily_sheets['label'] . '.',
+                    'money' => false,
+                ],
+                [
+                    'no'    => 2,
+                    'title' => 'Daily Revenue Collected',
+                    'note'  => 'Money actually collected each day (Paid citations only), counted on the citation date the same way the dashboard revenue line counts it.',
+                    'key'   => 'revenue',
+                    'total' => (float) $daily_sheets['revenue_total'],
+                    'foot'  => 'Pending fines stay in the period summary; this sheet counts money received.',
+                    'money' => true,
+                ],
+                [
+                    'no'    => 3,
+                    'title' => 'Daily Violators Apprehended',
+                    'note'  => 'Distinct people apprehended each day. A driver caught twice in the month appears on both days but counts once in the month total.',
+                    'key'   => 'people',
+                    'total' => (int) $daily_sheets['people_total'],
+                    'foot'  => 'Month total counts unique people, not day marks.',
+                    'money' => false,
+                ],
+            ];
+        ?>
+        <div class="dly-sheet-summary">
+            <span class="dly-sheet-summary-title"><?= esc($daily_sheets['label']) ?> &mdash; month totals</span>
+            <span><strong><?= number_format($daily_sheets['tickets_total']) ?></strong> citations</span>
+            <span><strong>₱<?= number_format($daily_sheets['revenue_total'], 2) ?></strong> collected</span>
+            <span><strong><?= number_format($daily_sheets['people_total']) ?></strong> violators</span>
+            <span class="dly-sheet-summary-note">The KPI cards above describe the selected day; these sheets describe the month.</span>
+        </div>
+
+        <div class="dly-sheet-stack" id="secDailySheets">
+            <?php foreach ($sheetDefs as $sheet): ?>
+                <?php $values = $daily_sheets[$sheet['key']]; ?>
+                <section class="dly-sheet" data-print-sheet="<?= (int) $sheet['no'] ?>">
+                    <div class="dly-sheet-head">
+                        <div class="dly-sheet-head-text">
+                            <div class="dly-sheet-kicker">Sheet <?= (int) $sheet['no'] ?> of 3</div>
+                            <h6 class="dly-sheet-title">
+                                <?= (int) $sheet['no'] ?>. <?= esc($sheet['title']) ?> &mdash; <?= esc($daily_sheets['label']) ?>
+                            </h6>
+                            <div class="dly-sheet-office">CTRAMO &middot; Kabankalan City &middot; Traffic Citation Report</div>
+                            <p class="dly-sheet-note"><?= esc($sheet['note']) ?></p>
+                        </div>
+                        <button type="button" class="report-sec-print no-print dly-sheet-print"
+                                onclick="printDailySheet(<?= (int) $sheet['no'] ?>)"
+                                title="Prints only sheet <?= (int) $sheet['no'] ?>, on its own page">
+                            <i class="bi bi-printer-fill"></i><span>Print sheet <?= (int) $sheet['no'] ?></span>
+                        </button>
+                    </div>
+
+                    <table class="dly-table">
+                        <thead>
+                            <tr>
+                                <th class="dly-lbl">MONTH</th>
+                                <?php for ($day = 1; $day <= 31; $day++): ?>
+                                    <th class="<?= $day > $daily_sheets['days'] ? 'dly-off' : '' ?>"><?= $day ?></th>
+                                <?php endfor; ?>
+                                <th class="dly-total">TOTAL</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="dly-lbl"><?= esc($daily_sheets['short_label']) ?></td>
+                                <?php for ($day = 1; $day <= 31; $day++): ?>
+                                    <?php
+                                        $value   = $day <= $daily_sheets['days'] ? (float) ($values[$day] ?? 0) : 0.0;
+                                        $hasMark = $value > 0;
+                                        $shown   = ! $hasMark ? '' : ($sheet['money']
+                                            ? number_format($value, 0)
+                                            : (string) (int) $value);
+                                    ?>
+                                    <td class="<?= $day > $daily_sheets['days'] ? 'dly-off' : '' ?><?= $hasMark ? ' dly-hit' : '' ?><?= $sheet['money'] ? ' dly-money' : '' ?>"><?= $shown ?></td>
+                                <?php endfor; ?>
+                                <td class="dly-total"><?= $sheet['money'] ? '₱' . number_format($sheet['total'], 2) : number_format($sheet['total']) ?></td>
+                            </tr>
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td class="dly-lbl">TOTAL</td>
+                                <?php for ($day = 1; $day <= 31; $day++): ?>
+                                    <?php
+                                        $value = $day <= $daily_sheets['days'] ? (float) ($values[$day] ?? 0) : 0.0;
+                                    ?>
+                                    <td class="<?= $day > $daily_sheets['days'] ? 'dly-off' : '' ?>"><?= $value > 0
+                                        ? ($sheet['money'] ? number_format($value, 0) : (string) (int) $value)
+                                        : '' ?></td>
+                                <?php endfor; ?>
+                                <td class="dly-total"><?= $sheet['money'] ? '₱' . number_format($sheet['total'], 2) : number_format($sheet['total']) ?></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+
+                    <p class="dly-sheet-foot"><i class="bi bi-info-circle me-1"></i><?= esc($sheet['foot']) ?></p>
+                </section>
+            <?php endforeach; ?>
+        </div>
+        <?php endif; ?>
+
+        <!-- Section 1: Officer Activity -->
+        <div class="report-section mb-4" id="secSummary">
+            <h5 class="report-sec-title report-sec-title--split">
+                <span><i class="bi bi-shield-check me-2"></i>I. Enforcer / Officer Activity Summary</span>
+                <button type="button" class="report-sec-print no-print"
+                        onclick="printReportPart('summary', 'A4 portrait')"
+                        title="Prints Parts I and II on A4">
+                    <i class="bi bi-printer-fill"></i><span>Print this part</span>
+                </button>
+            </h5>
+            <div class="table-responsive report-table-scroll">
+            <table class="table table-bordered table-sm report-table">
+                <thead>
+                    <tr>
+                        <th style="width:50px;">#</th>
+                        <th>Apprehending Officer</th>
+                        <th class="text-center">Citations Issued</th>
+                        <th class="text-end">Total Fine Amount (₱)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($officer_breakdown)): ?>
+                        <tr><td colspan="4" class="text-center text-muted">No officer citations found.</td></tr>
+                    <?php else: ?>
+                        <?php $i=1; foreach($officer_breakdown as $ob): ?>
+                        <tr>
+                            <td class="text-center"><?= $i++ ?></td>
+                            <td class="fw-bold"><?= esc($ob['officer_name']) ?></td>
+                            <td class="text-center fw-bold"><?= number_format($ob['count']) ?></td>
+                            <td class="text-end font-monospace">₱<?= number_format($ob['amount'], 2) ?></td>
+                        </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+            </div>
+            <p class="text-muted small mb-0 mt-2"><i class="bi bi-info-circle me-1"></i>Cancelled (void) citations are not counted in this summary.</p>
+        </div>
+
+        <!-- Section 2: Nature of Violations Breakdown. It travels with the
+             enforcer summary on paper, so it carries no print action of its
+             own. -->
+        <div class="report-section mb-4" id="secCategories">
+            <h5 class="report-sec-title"><i class="bi bi-bar-chart-steps me-2"></i>II. Offense Category Breakdown</h5>
+            <div class="report-scroll-hint"><i class="bi bi-arrows-move"></i> Swipe the table sideways to see every column</div>
+            <div class="table-responsive report-table-scroll">
+            <table class="table table-bordered table-sm report-table report-table-scrollable">
+                <thead>
+                    <tr>
+                        <th style="width:50px;">#</th>
+                        <th>Violation / Offense Nature</th>
+                        <th class="text-center">Total Incidents</th>
+                        <th class="text-end">Fine Amount (₱)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($nature_breakdown)): ?>
+                        <tr><td colspan="4" class="text-center text-muted">No offenses recorded during this period.</td></tr>
+                    <?php else: ?>
+                        <?php
+                            // Column totals so the section states its own whole:
+                            // every offense's incidents and every fine added up.
+                            // Summed from the rows above, so the total always
+                            // equals what the reader can count themselves.
+                            $natureIncidentTotal = 0;
+                            $natureAmountTotal   = 0.0;
+
+                            foreach ($nature_breakdown as $nb) {
+                                $natureIncidentTotal += (int) ($nb['count'] ?? 0);
+                                $natureAmountTotal   += (float) ($nb['amount'] ?? 0);
+                            }
+                        ?>
+                        <?php $i=1; foreach($nature_breakdown as $nb): ?>
+                        <tr>
+                            <td class="text-center"><?= $i++ ?></td>
+                            <td class="fw-bold"><?= esc($nb['violation_type']) ?></td>
+                            <td class="text-center fw-bold"><?= number_format($nb['count']) ?></td>
+                            <td class="text-end font-monospace">₱<?= number_format($nb['amount'], 2) ?></td>
+                        </tr>
+                        <?php endforeach; ?>
+                        <tr class="report-total-row">
+                            <td></td>
+                            <td>Total</td>
+                            <td class="text-center"><?= number_format($natureIncidentTotal) ?></td>
+                            <td class="text-end font-monospace">₱<?= number_format($natureAmountTotal, 2) ?></td>
+                        </tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+            </div>
+        </div>
+
+        <!-- Sign-off Block with E-Signature Support. It sits on the summary
+             sheet, before the annex, so page 1 is a complete signed report. -->
+        <div class="report-sign-block mt-5 pt-3">
+            <div class="row">
+                <div class="col-6 text-center">
+                    <div class="sig-container position-relative d-inline-block">
+                        <img id="imgPreparedSig" src="" alt="Prepared E-Signature" class="report-sig-img" style="display: none; max-height: 45px;">
+                        <div class="sig-line mx-auto"></div>
+                        <div class="sig-caption">Prepared By</div>
+                        <div class="sig-role">CTRAMO Records Officer</div>
+                        <div class="sig-date">Date: ____________________</div>
+                    </div>
+                    <div class="no-print mt-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1" onclick="openSignatureModal('prepared')">
+                            <i class="bi bi-pen-fill me-1"></i> <span id="btnPreparedLabel">Sign Prepared By</span>
+                        </button>
+                        <button type="button" class="btn btn-link text-danger btn-sm p-0 ms-1 align-middle" id="btnClearPrepared" style="display:none;" onclick="clearSignature('prepared')" title="Remove Signature">
+                            <i class="bi bi-x-circle-fill fs-5"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="col-6 text-center">
+                    <div class="sig-container position-relative d-inline-block">
+                        <img id="imgApprovedSig" src="" alt="Approved E-Signature" class="report-sig-img" style="display: none; max-height: 45px;">
+                        <div class="sig-line mx-auto"></div>
+                        <div class="sig-caption">Approved By</div>
+                        <div class="sig-role">City Traffic Management Officer</div>
+                        <div class="sig-date">Date: ____________________</div>
+                    </div>
+                    <div class="no-print mt-2">
+                        <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 py-1" onclick="openSignatureModal('approved')">
+                            <i class="bi bi-pen-fill me-1"></i> <span id="btnApprovedLabel">Sign Approved By</span>
+                        </button>
+                        <button type="button" class="btn btn-link text-danger btn-sm p-0 ms-1 align-middle" id="btnClearApproved" style="display:none;" onclick="clearSignature('approved')" title="Remove Signature">
+                            <i class="bi bi-x-circle-fill fs-5"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Annex A: Detailed Ticket Records -->
+        <div class="report-section mb-4" id="secCitations">
+            <h5 class="report-sec-title report-sec-title--split">
+                <span><i class="bi bi-list-check me-2"></i>Annex A — Detailed Citation Records</span>
+                <button type="button" class="report-sec-print no-print"
+                        onclick="printReportPart('citations')"
+                        title="Print only Annex A on the report's own paper size">
+                    <i class="bi bi-printer-fill"></i><span>Print this part</span>
+                </button>
+            </h5>
+            <?php
+                // Counts for the annex header and its closing total row. They
+                // are summed from the grouped records so the annex total always
+                // matches the rows the reader can count on the sheet.
+                $annexTickets  = 0;
+                $annexOffenses = 0;
+                $annexAmount   = 0.0;
+
+                foreach ($citation_groups as $annexGroup) {
+                    foreach ($annexGroup['tickets'] as $annexTicket) {
+                        $annexTickets++;
+                        $annexOffenses += count($annexTicket['violations']);
+                        $annexAmount   += (float) $annexTicket['amount_total'];
+                    }
+                }
+            ?>
+            <p class="report-annex-note">
+                <strong>Supporting detail</strong> for Report No. <?= esc($reportDoc['reference']) ?> &middot;
+                <?= number_format($annexTickets) ?> citations &middot; <?= number_format($annexOffenses) ?> offenses.
+                Any cancelled (void) offenses appear only when the Cancelled status filter is selected and never add to the amount total.
+            </p>
+            <div class="report-scroll-hint report-scroll-hint--citations"><i class="bi bi-arrows-move"></i> Swipe the table sideways to see every column</div>
+            <div class="table-responsive report-table-scroll report-citations-desktop report-citations-screen">
+            <table class="table table-bordered table-sm report-table report-table-wide report-citations-table">
+                <!-- Widths are set for the printed sheet: the ticket number needs
+                     enough room to stay on one line, so it takes a little from
+                     the offense and officer columns. -->
+                <colgroup>
+                    <col style="width: 13%;">
+                    <col style="width: 18%;">
+                    <col style="width: 8%;">
+                    <col style="width: 21%;">
+                    <col style="width: 9%;">
+                    <col style="width: 9%;">
+                    <col style="width: 12%;">
+                    <col style="width: 10%;">
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th title="Traffic Citation Ticket (TCT) number">TCT NO.</th>
+                        <th>DRIVER</th>
+                        <th class="text-center" title="Official Receipt (OR) number issued when the citation is paid">OR NO.</th>
+                        <th>VIOLATION</th>
+                        <th class="text-end">AMOUNT</th>
+                        <th class="text-center">STATUS</th>
+                        <th>DATE / TIME</th>
+                        <th>OFFICER</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($citation_groups)): ?>
+                        <tr><td colspan="8" class="text-center py-4 text-muted">No detailed citation records found for the selected criteria.</td></tr>
+                    <?php else: ?>
+                        <?php /* One organized block per violator: the driver cell spans
+                                 every offense the person is listed for, and each ticket
+                                 spans its own offenses, so a violator with multiple
+                                 violations reads as one record. Every offense keeps its
+                                 own fine, its own status and the date it was paid — no
+                                 merged "Paid ×N" counts. */ ?>
+                        <?php foreach($citation_groups as $groupIndex => $group): ?>
+                            <?php
+                                $groupSpans    = max(1, (int) $group['violation_count']);
+                                $isFirstRow    = true;
+                                $groupRowClass = 'citation-group-' . ($groupIndex % 2 === 0 ? 'even' : 'odd');
+                            ?>
+                            <?php foreach($group['tickets'] as $ticket): ?>
+                                <?php
+                                    $ticketSpans   = max(1, count($ticket['violations']));
+                                    $isTicketStart = true;
+                                ?>
+                                <?php foreach($ticket['violations'] as $offense): ?>
+                                    <?php
+                                        $statusClass = $offense['status'] === 'Paid'
+                                            ? 'bg-success'
+                                            : ($offense['status'] === 'Pending' ? 'bg-warning text-dark' : 'bg-secondary');
+                                    ?>
+                                    <tr class="<?= $groupRowClass ?><?= $isFirstRow ? ' citation-group-start' : '' ?>">
+                                        <?php if ($isTicketStart): ?>
+                                            <td class="citation-tct font-monospace fw-bold text-danger" rowspan="<?= $ticketSpans ?>"><?= esc($ticket['ticket_id'] !== '' ? $ticket['ticket_id'] : '—') ?></td>
+                                        <?php endif; ?>
+                                        <?php if ($isFirstRow): ?>
+                                            <td class="citation-driver" rowspan="<?= $groupSpans ?>">
+                                                <div class="citation-driver-name"><?= esc($group['driver_name']) ?></div>
+                                                <?php if($group['license_number'] !== ''): ?>
+                                                    <div class="citation-driver-meta">DL: <?= esc($group['license_number']) ?></div>
+                                                <?php endif; ?>
+                                                <?php if($group['license_plate'] !== ''): ?>
+                                                    <div class="citation-driver-plate">Plate: <?= esc($group['license_plate']) ?></div>
+                                                <?php endif; ?>
+                                            </td>
+                                        <?php endif; ?>
+                                        <?php if ($isTicketStart): ?>
+                                            <?php /* The OR column carries the receipt number only;
+                                                     payment state reads on the offense status
+                                                     badges and on the paid date in Date & Time. */ ?>
+                                            <td class="citation-payment text-center font-monospace" rowspan="<?= $ticketSpans ?>">
+                                                <?php if ($ticket['receipt_number'] !== ''): ?>
+                                                    <span class="or-receipt-number"><?= esc($ticket['receipt_number']) ?></span>
+                                                <?php else: ?>
+                                                    <span class="or-receipt-missing"><?= !empty($ticket['status_counts']['Paid']) ? 'Not recorded' : '—' ?></span>
+                                                <?php endif; ?>
+                                            </td>
+                                        <?php endif; ?>
+                                        <td class="citation-offenses">
+                                            <div class="citation-offense-item"><?= esc($offense['name']) ?></div>
+                                        </td>
+                                        <td class="citation-amount text-end font-monospace fw-bold">₱<?= number_format((float) $offense['amount'], 2) ?></td>
+                                        <td class="text-center citation-status-cell">
+                                            <span class="badge <?= $statusClass ?> citation-status-badge"><?= esc($offense['status']) ?></span>
+                                        </td>
+                                        <?php if ($isTicketStart): ?>
+                                            <td class="citation-datetime" rowspan="<?= $ticketSpans ?>">
+                                                <?php if (!empty($ticket['violation_date'])): ?>
+                                                    <span class="citation-date"><?= date('M d, Y', strtotime($ticket['violation_date'])) ?></span>
+                                                    <span class="citation-time"><?= date('h:i A', strtotime($ticket['violation_date'])) ?></span>
+                                                <?php endif; ?>
+                                                <?php if (!empty($ticket['paid_date'])): ?>
+                                                    <span class="citation-paid-date">
+                                                        <i class="bi bi-check-circle-fill" aria-hidden="true"></i>Paid
+                                                        <span class="citation-paid-day"><?= date('M d, Y', strtotime($ticket['paid_date'])) ?></span>
+                                                        <span class="citation-paid-time"><?= date('h:i A', strtotime($ticket['paid_date'])) ?></span>
+                                                    </span>
+                                                <?php endif; ?>
+                                            </td>
+                                            <td class="citation-officer small" rowspan="<?= $ticketSpans ?>"><?= esc($ticket['officer_name'] !== '' ? $ticket['officer_name'] : 'System') ?></td>
+                                        <?php endif; ?>
+                                    </tr>
+                                    <?php $isFirstRow = false; $isTicketStart = false; ?>
+                                <?php endforeach; ?>
+                            <?php endforeach; ?>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+            </div>
+
+            <p class="report-table-legend report-citations-legend">
+                <strong>TCT</strong> &mdash; Traffic Citation Ticket
+                &nbsp;&middot;&nbsp; <strong>OR</strong> &mdash; Official Receipt
+                &nbsp;&middot;&nbsp; <strong>DL</strong> &mdash; Driver's License
+            </p>
+
+            <!-- Phone view: the same records as cards — the OR and DL meanings
+                 are spelled out and nothing needs sideways swiping. Hidden
+                 from tablet up and in print (the table is used there). -->
+            <div class="report-citations-mobile">
+                <?php if (empty($citation_groups)): ?>
+                    <div class="rcm-empty">No detailed citation records found for the selected criteria.</div>
+                <?php else: ?>
+                    <?php foreach($citation_groups as $group): ?>
+                        <div class="rcm-card">
+                            <div class="rcm-head">
+                                <div class="rcm-name"><?= esc($group['driver_name']) ?></div>
+                                <?php if($group['license_number'] !== '' || $group['license_plate'] !== ''): ?>
+                                    <div class="rcm-meta">
+                                        <?php if($group['license_number'] !== ''): ?>
+                                            <span>Driver's License (DL): <span class="rcm-mono"><?= esc($group['license_number']) ?></span></span>
+                                        <?php endif; ?>
+                                        <?php if($group['license_plate'] !== ''): ?>
+                                            <span>Plate: <span class="rcm-mono"><?= esc($group['license_plate']) ?></span></span>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                            <?php foreach($group['tickets'] as $ticket): ?>
+                                <div class="rcm-ticket">
+                                    <div class="rcm-ticket-head">
+                                        <span class="rcm-tct"><?= esc($ticket['ticket_id'] !== '' ? $ticket['ticket_id'] : '—') ?></span>
+                                        <span class="rcm-or<?= $ticket['receipt_number'] === '' ? ' is-missing' : '' ?>">
+                                            OR (Official Receipt): <?= $ticket['receipt_number'] !== '' ? esc($ticket['receipt_number']) : (!empty($ticket['status_counts']['Paid']) ? 'Not recorded' : '—') ?>
+                                        </span>
+                                    </div>
+                                    <?php foreach($ticket['violations'] as $offense): ?>
+                                        <?php $statusClass = $offense['status'] === 'Paid'
+                                            ? 'bg-success'
+                                            : ($offense['status'] === 'Pending' ? 'bg-warning text-dark' : 'bg-secondary'); ?>
+                                        <div class="rcm-offense">
+                                            <span class="rcm-offense-name"><?= esc($offense['name']) ?></span>
+                                            <span class="rcm-offense-right">
+                                                <span class="rcm-amount">₱<?= number_format((float) $offense['amount'], 2) ?></span>
+                                                <span class="badge <?= $statusClass ?> rcm-badge"><?= esc($offense['status']) ?></span>
+                                            </span>
+                                        </div>
+                                    <?php endforeach; ?>
+                                    <div class="rcm-foot">
+                                        <?php if (!empty($ticket['violation_date'])): ?>
+                                            <div><span class="rcm-foot-label">Date &amp; Time:</span> <?= date('M d, Y', strtotime($ticket['violation_date'])) ?> · <?= date('h:i A', strtotime($ticket['violation_date'])) ?></div>
+                                        <?php endif; ?>
+                                        <?php if (!empty($ticket['paid_date'])): ?>
+                                            <div class="rcm-paid"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Paid <?= date('M d, Y', strtotime($ticket['paid_date'])) ?> · <?= date('h:i A', strtotime($ticket['paid_date'])) ?></div>
+                                        <?php endif; ?>
+                                        <div><span class="rcm-foot-label">Officer:</span> <?= esc($ticket['officer_name'] !== '' ? $ticket['officer_name'] : 'System') ?></div>
+                                    </div>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
+
+            <!-- Paper-only annex. The screen table above groups a violator's
+                 tickets into merged cells; on paper those tall rowspans cannot
+                 split cleanly. This table prints one row per ticket, with the
+                 offenses stacked in their own cell, so pages break naturally. -->
+            <div class="report-annex-print">
+                <?php if (empty($citation_groups)): ?>
+                    <p class="report-annex-empty">No detailed citation records found for the selected criteria.</p>
+                <?php else: ?>
+                <table class="report-annex-table">
+                    <colgroup>
+                        <col style="width: 13%;">
+                        <col style="width: 16%;">
+                        <col style="width: 8%;">
+                        <col style="width: 27%;">
+                        <col style="width: 9%;">
+                        <col style="width: 8%;">
+                        <col style="width: 11%;">
+                        <col style="width: 8%;">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th>TCT NO.</th>
+                            <th>DRIVER</th>
+                            <th>OR NO.</th>
+                            <th>VIOLATION(S)</th>
+                            <th class="text-end">AMOUNT</th>
+                            <th class="text-center">STATUS</th>
+                            <th>DATE / TIME</th>
+                            <th>OFFICER</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($citation_groups as $annexGroup): ?>
+                            <?php foreach ($annexGroup['tickets'] as $annexTicket): ?>
+                                <?php
+                                    $annexLiveStatuses = array_values(array_diff(array_keys($annexTicket['status_counts']), ['Cancelled']));
+
+                                    if (empty($annexLiveStatuses)) {
+                                        $annexStatusLabel = 'Cancelled';
+                                    } elseif (count($annexLiveStatuses) === 1) {
+                                        $annexStatusLabel = (string) $annexLiveStatuses[0];
+                                    } else {
+                                        $annexStatusLabel = 'Mixed';
+                                    }
+
+                                    $annexStatusClass = strtolower($annexStatusLabel);
+
+                                    $annexViolationStamp = !empty($annexTicket['violation_date'])
+                                        ? strtotime($annexTicket['violation_date'])
+                                        : false;
+                                    $annexPaidStamp = !empty($annexTicket['paid_date'])
+                                        ? strtotime($annexTicket['paid_date'])
+                                        : false;
+                                ?>
+                                <tr>
+                                    <td class="report-annex-tct<?= $annexTicket['ticket_id'] === '' ? ' is-missing' : '' ?>"><?= esc($annexTicket['ticket_id'] !== '' ? $annexTicket['ticket_id'] : '—') ?></td>
+                                    <td class="report-annex-driver">
+                                        <div class="report-annex-driver-name"><?= esc($annexGroup['driver_name']) ?></div>
+                                        <?php if ($annexGroup['license_number'] !== ''): ?>
+                                            <div class="report-annex-driver-meta">DL: <?= esc($annexGroup['license_number']) ?></div>
+                                        <?php endif; ?>
+                                        <?php if ($annexGroup['license_plate'] !== ''): ?>
+                                            <div class="report-annex-driver-meta">Plate: <?= esc($annexGroup['license_plate']) ?></div>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="report-annex-or<?= $annexTicket['receipt_number'] === '' ? ' is-missing' : '' ?>"><?= $annexTicket['receipt_number'] !== '' ? esc($annexTicket['receipt_number']) : '—' ?></td>
+                                    <td class="report-annex-offenses">
+                                        <?php foreach ($annexTicket['violations'] as $annexOffense): ?>
+                                            <div class="report-annex-offense">
+                                                <span class="report-annex-offense-name"><?= esc($annexOffense['name']) ?></span>
+                                                <span class="report-annex-offense-amount">₱<?= number_format((float) $annexOffense['amount'], 2) ?></span>
+                                                <span class="report-annex-offense-status is-<?= esc(strtolower((string) $annexOffense['status'])) ?>"><?= esc($annexOffense['status']) ?></span>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </td>
+                                    <td class="report-annex-amount text-end">₱<?= number_format((float) $annexTicket['amount_total'], 2) ?></td>
+                                    <td class="report-annex-status text-center is-<?= esc($annexStatusClass) ?>"><?= esc($annexStatusLabel) ?></td>
+                                    <td class="report-annex-datetime">
+                                        <?php if ($annexViolationStamp !== false): ?>
+                                            <span class="report-annex-date"><?= date('M d, Y', $annexViolationStamp) ?></span>
+                                            <span class="report-annex-time"><?= date('h:i A', $annexViolationStamp) ?></span>
+                                        <?php endif; ?>
+                                        <?php if ($annexPaidStamp !== false): ?>
+                                            <span class="report-annex-paid">Paid <?= date('M d, Y', $annexPaidStamp) ?></span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td class="report-annex-officer"><?= esc($annexTicket['officer_name'] !== '' ? $annexTicket['officer_name'] : 'System') ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        <?php endforeach; ?>
+                        <tr class="report-annex-total">
+                            <td colspan="4">TOTAL — <?= number_format($annexTickets) ?> citations</td>
+                            <td class="text-end">₱<?= number_format($annexAmount, 2) ?></td>
+                            <td colspan="3"><?= number_format($annexOffenses) ?> offenses</td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p class="report-table-legend report-annex-legend">
+                    <strong>TCT</strong> &mdash; Traffic Citation Ticket
+                    &nbsp;&middot;&nbsp; <strong>OR</strong> &mdash; Official Receipt
+                    &nbsp;&middot;&nbsp; <strong>DL</strong> &mdash; Driver's License
+                </p>
+                <?php endif; ?>
+            </div>
+        </div>
+
+    </div>
+
+</div>
+
+<!-- E-Signature Modal (Touch & Mouse Pad + Image Upload) -->
+<div class="modal fade" id="reportSignatureModal" tabindex="-1" aria-labelledby="reportSignatureModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow border-0 rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold" id="reportSignatureModalLabel">
+                    <i class="bi bi-pen-fill text-primary me-2"></i>Apply Digital E-Signature
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <ul class="nav nav-pills nav-justified mb-3" id="sigTab" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-bold" id="draw-tab" data-bs-toggle="tab" data-bs-target="#draw-panel" type="button" role="tab">
+                            <i class="bi bi-fingerprint me-1"></i> Draw Signature
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold" id="upload-tab" data-bs-toggle="tab" data-bs-target="#upload-panel" type="button" role="tab">
+                            <i class="bi bi-upload me-1"></i> Upload Image
+                        </button>
+                    </li>
+                </ul>
+                <div class="tab-content" id="sigTabContent">
+                    <!-- Draw Panel -->
+                    <div class="tab-pane fade show active" id="draw-panel" role="tabpanel">
+                        <p class="text-muted small mb-2">Use your mouse, touch pen, or finger to draw your signature inside the pad below:</p>
+                        <div class="border rounded-3 p-2 bg-light text-center position-relative">
+                            <canvas id="reportSigCanvas" width="420" height="170" style="touch-action: none; cursor: crosshair; background: #fff; border: 1px dashed #cbd5e1; border-radius: 8px; width: 100%; max-width: 420px; height: 170px;"></canvas>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnCanvasClear">
+                                <i class="bi bi-eraser-fill me-1"></i> Clear Pad
+                            </button>
+                            <span class="text-muted small"><i class="bi bi-info-circle me-1"></i>Smooth Digital Ink</span>
+                        </div>
+                    </div>
+                    <!-- Upload Panel -->
+                    <div class="tab-pane fade" id="upload-panel" role="tabpanel">
+                        <p class="text-muted small mb-2">Select a transparent PNG or JPG image of your signature:</p>
+                        <input type="file" id="sigFileInput" class="form-control" accept="image/png, image/jpeg, image/webp">
+                        <div class="text-center mt-3 p-3 border rounded-3 bg-light" id="uploadPreviewBox" style="display:none;">
+                            <img id="uploadPreviewImg" src="" alt="Preview" style="max-height: 100px;">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary fw-bold px-4" id="btnApplyReportSig">
+                    <i class="bi bi-check-circle-fill me-1"></i> Apply Signature
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <script>
     /* Nothing runs on its own. Choosing a report type, a week, a month or a
@@ -2161,6 +2746,17 @@
        summary (Parts I and II together) and the detailed records now print on
        their own, each on its own paper size, while the toolbar's Print button
        still delivers the complete document. */
+
+    /* The toolbar card lifts on hover, which creates a stacking context. Keep
+       the open print-layout menu above the report sheet for as long as it shows. */
+    document.addEventListener('show.bs.dropdown', function (event) {
+        const card = event.target.closest('.card');
+        if (card) card.classList.add('rpt-menu-open');
+    });
+    document.addEventListener('hide.bs.dropdown', function (event) {
+        const card = event.target.closest('.card');
+        if (card) card.classList.remove('rpt-menu-open');
+    });
 
     let printSheetStyle = null;
 
@@ -2203,6 +2799,58 @@
 
         // Chrome and Edge block until the dialog closes; this also covers a
         // browser that returns at once, where afterprint may never fire.
+        setTimeout(restore, 800);
+    }
+
+    /* ── Compact A4 / Executive print ─────────────────────────────────
+       The full report is the same document; only the page box and the print
+       scale change. An @page rule cannot be scoped by a body class, so the
+       chosen paper size is injected as a style while the print dialog is open. */
+    let compactPrintSheetStyle = null;
+
+    function setCompactPrintSheet(paper) {
+        clearCompactPrintSheet();
+
+        const size = paper === 'executive' ? '7.25in 10.5in' : 'A4 portrait';
+        compactPrintSheetStyle = document.createElement('style');
+        compactPrintSheetStyle.id = 'compactPrintSheetOverride';
+        compactPrintSheetStyle.textContent = '@page { size: ' + size + '; margin: 6mm 7mm 9mm; }';
+        // Appended to the body so it lands after this view's own @page rule.
+        document.body.appendChild(compactPrintSheetStyle);
+    }
+
+    function clearCompactPrintSheet() {
+        if (compactPrintSheetStyle && compactPrintSheetStyle.parentNode) {
+            compactPrintSheetStyle.parentNode.removeChild(compactPrintSheetStyle);
+        }
+        compactPrintSheetStyle = null;
+    }
+
+    function printReportStandard() {
+        // A previous compact print that was cancelled without an afterprint
+        // event must not bleed into the standard sheet.
+        document.body.classList.remove('print-compact');
+        clearCompactPrintSheet();
+        window.print();
+    }
+
+    function printReportCompact(paper) {
+        document.body.classList.remove('print-scope-summary', 'print-scope-citations');
+        clearPrintSheet();
+
+        document.body.classList.add('print-compact');
+        setCompactPrintSheet(paper === 'executive' ? 'executive' : 'a4');
+
+        const restore = function () {
+            document.body.classList.remove('print-compact');
+            clearCompactPrintSheet();
+        };
+
+        window.addEventListener('afterprint', restore, { once: true });
+        window.print();
+
+        // Chrome and Edge block until the dialog closes; this is the fallback
+        // for a browser that returns at once, where afterprint may never fire.
         setTimeout(restore, 800);
     }
 

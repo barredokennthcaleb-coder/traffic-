@@ -39,6 +39,7 @@ class Filters extends BaseFilters
         'officer'       => \App\Filters\OfficerAuth::class,
         'compress'      => \App\Filters\CompressResponse::class,
         'remember'      => \App\Filters\RestoreSession::class,
+        'securitymonitor' => \App\Filters\SecurityMonitor::class,
     ];
 
     /**
@@ -56,6 +57,10 @@ class Filters extends BaseFilters
      */
     public array $required = [
         'before' => [
+            // Record scanner and injection probes before routing, CSRF, auth,
+            // or a 404 can short-circuit the request. It does not alter the
+            // response.
+            'securitymonitor',
             'forcehttps', // Force Global Secure Requests
             'pagecache',  // Web Page Caching
         ],

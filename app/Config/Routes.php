@@ -16,6 +16,11 @@ $routes->get('register', 'AuthController::register');
 $routes->post('register', 'AuthController::registerPost');
 $routes->post('logout', 'AuthController::logout');
 
+// Google Sign-In (existing accounts only; never creates users)
+$routes->get('auth/google', 'GoogleAuthController::start');
+$routes->get('auth/google/callback', 'GoogleAuthController::callback');
+$routes->post('auth/google/credential', 'GoogleAuthController::credential');
+
 // Public Portal Route
 $routes->get('lookup', 'LookupController::index');
 
@@ -119,6 +124,14 @@ $routes->group('', ['filter' => 'admin'], function($routes) {
     // Old "all violators" address still sits in open tabs and bookmarks
     $routes->get('reports/violators/all', 'Admin\ViolatorController::yearReport');
     $routes->get('reports/export-csv', 'Admin\AdminController::exportReportCsv');
+
+    // Notification inbox and the shell's background refresh endpoint
+    $routes->get('notifications', 'Admin\NotificationController::index');
+    $routes->get('notifications/feed', 'Admin\NotificationController::feed');
+    // Opening the bell resolves the unread badge for the current feed
+    $routes->post('notifications/seen', 'Admin\NotificationController::seen');
+    // Header notification actions (dismiss or turn off/on one item)
+    $routes->post('notifications/action', 'Admin\NotificationController::action');
 
     // Real-time API Routes (JSON)
     $routes->get('api/nature-summary', 'Admin\AdminController::natureSummaryJson');

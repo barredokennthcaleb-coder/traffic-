@@ -1622,6 +1622,11 @@ class ViolatorRecord extends Model
 
         if (!empty($status)) {
             $builder->where('violations.status', $status);
+        } else {
+            // Cancelled (void) citations are not part of a report. They stay
+            // in the database for audit, and the reader can still list them
+            // on purpose by choosing the Cancelled status filter.
+            $builder->where('violations.status !=', 'Cancelled');
         }
 
         if (!empty($typeId)) {
@@ -1636,12 +1641,12 @@ class ViolatorRecord extends Model
 
         // Summary Calculations
         //
-        // A cancelled citation is void: it was still issued (and stays in the
-        // detailed records for audit), but it carries no assessable value, so
-        // it must never inflate the assessed, collected or outstanding money.
-        // Only Paid + Pending rows add amount, which keeps
-        // assessed = collected + pending, and the collection rate is measured
-        // against that same assessable value.
+        // A cancelled citation is void and is filtered out of the report by
+        // default: it was still issued (and remains in the database for audit),
+        // but it carries no assessable value, so it must never inflate the
+        // assessed, collected or outstanding money. Only Paid + Pending rows
+        // add amount, which keeps assessed = collected + pending, and the
+        // collection rate is measured against that same assessable value.
         $totalViolations = count($records);
         $distinctTickets = count(array_unique(array_column($records, 'ticket_id')));
 

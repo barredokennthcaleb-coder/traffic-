@@ -203,109 +203,540 @@
         .dashboard-notification,
         .mobile-header-icon {
             position: relative;
-            width: 40px;
-            height: 40px;
+            flex: 0 0 44px;
+            width: 44px;
+            height: 44px;
+            padding: 0;
             border: 1px solid var(--border-soft);
-            border-radius: 10px;
-            font-size: 1.05rem;
+            border-radius: 12px;
+            font-size: 1.15rem;
+            line-height: 1;
+            cursor: pointer;
+            transition: color 0.18s ease, background-color 0.18s ease,
+                        border-color 0.18s ease, box-shadow 0.18s ease;
         }
         .dashboard-notification:hover,
         .mobile-header-icon:hover { color: var(--brand-primary); }
+        /* Desktop: the bell is a primary header action, so give it more
+           presence than the compact search/theme controls beside it. */
+        @media (min-width: 769px) {
+            .desktop-header .notification-wrap .dashboard-notification {
+                flex: 0 0 50px;
+                width: 50px;
+                height: 50px;
+                border-radius: 14px;
+                font-size: 1.4rem;
+            }
+            .desktop-header .notification-wrap .dashboard-notification:not([aria-expanded="true"]) {
+                color: var(--text-strong);
+            }
+        }
         .notification-wrap {
             position: relative;
             display: inline-flex;
         }
+        /* Numeric count, like the badge on a social notification bell. It only
+           exists in the markup while there is something pending, so an empty
+           bell never shows a stray "0". */
+        .notification-badge {
+            position: absolute;
+            top: -5px;
+            right: -5px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 20px;
+            height: 20px;
+            padding: 0 5px;
+            border: 2px solid var(--surface-card);
+            border-radius: 999px;
+            background: #dc2626;
+            color: #ffffff;
+            font-size: 0.66rem;
+            font-weight: 800;
+            line-height: 1;
+            letter-spacing: -0.01em;
+            box-shadow: 0 2px 6px rgba(220, 38, 38, 0.35);
+            pointer-events: none;
+        }
         .notification-menu {
-            width: 320px;
-            max-width: calc(100vw - 2rem);
+            display: none;
+            flex-direction: column;
+            width: 400px;
+            max-width: calc(100vw - 1rem);
+            /* Float over the page like a social notification panel. It can
+               cover the dashboard KPI cards while open; closing it returns the
+               page to its normal layout without any reflow. */
+            max-height: min(78vh, 680px);
             padding: 0;
             overflow: hidden;
             border: 1px solid var(--border-soft);
-            border-radius: 14px;
+            border-radius: 16px;
             background: var(--surface-card);
-            box-shadow: var(--shadow-lg);
+            box-shadow: 0 18px 42px rgba(15, 23, 42, 0.22), 0 4px 12px rgba(15, 23, 42, 0.1);
+        }
+        .notification-menu.show {
+            display: flex;
+            animation: notificationFade 0.16s ease-out;
+        }
+        @keyframes notificationFade {
+            from { opacity: 0; }
+            to   { opacity: 1; }
         }
         .notification-menu__head {
             display: flex;
+            flex: 0 0 auto;
             align-items: center;
-            justify-content: space-between;
-            gap: 0.75rem;
-            padding: 0.8rem 1rem;
-            background: var(--surface-muted);
+            gap: 0.55rem;
+            padding: 0.75rem 0.95rem 0.65rem;
+            background: var(--surface-card);
             border-bottom: 1px solid var(--border-soft);
         }
         .notification-menu__title {
             color: var(--text-strong);
-            font-size: 0.82rem;
-            font-weight: 700;
+            font-size: 1.02rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            line-height: 1.2;
         }
         .notification-menu__count {
-            padding: 0.12rem 0.5rem;
-            border: 1px solid var(--border-soft);
+            margin-left: auto;
+            padding: 0.18rem 0.55rem;
+            border: 0;
             border-radius: 999px;
-            background: var(--surface-card);
-            color: var(--text-muted);
-            font-size: 0.68rem;
+            background: rgba(var(--brand-rgb), 0.1);
+            color: var(--brand-secondary);
+            font-size: 0.7rem;
             font-weight: 700;
+            line-height: 1.4;
+            white-space: nowrap;
+        }
+        .notification-menu__list {
+            flex: 1 1 auto;
+            min-height: 0;
+            margin: 0;
+            padding: 0.35rem;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            scrollbar-width: thin;
+            scrollbar-color: var(--border-soft) transparent;
+            scrollbar-gutter: stable;
+            list-style: none;
+            background: var(--surface-card);
+        }
+        .notification-menu__list::-webkit-scrollbar {
+            width: 8px;
+        }
+        .notification-menu__list::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .notification-menu__list::-webkit-scrollbar-thumb {
+            border: 2px solid transparent;
+            border-radius: 999px;
+            background: var(--border-soft);
+            background-clip: padding-box;
+        }
+        .notification-menu__item {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
+            padding: 0.55rem 0.7rem;
+            border-radius: 12px;
+            color: var(--text-body);
+            text-decoration: none;
+        }
+        .notification-menu__item:focus-visible {
+            outline: 2px solid var(--focus-ring);
+            outline-offset: -2px;
+        }
+        .notification-menu__icon {
+            display: inline-flex;
+            flex: 0 0 46px;
+            align-items: center;
+            justify-content: center;
+            width: 46px;
+            height: 46px;
+            border-radius: 50%;
+            background: hsl(var(--avatar-hue, 222), 85%, 93%);
+            color: hsl(var(--avatar-hue, 222), 52%, 34%);
+            font-size: 0.92rem;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            line-height: 1;
+            text-transform: uppercase;
+        }
+        /* Generic events use a category icon instead of a person's initials. */
+        .notification-menu__icon--event {
+            font-size: 1.08rem;
+            letter-spacing: 0;
+            text-transform: none;
+        }
+        .notification-menu__icon--event.notification-menu__icon--info {
+            background: rgba(100, 116, 139, 0.12);
+            color: #475569;
+        }
+        .notification-menu__icon--event.notification-menu__icon--warning {
+            background: rgba(245, 158, 11, 0.14);
+            color: #b45309;
+        }
+        .notification-menu__icon--event.notification-menu__icon--critical {
+            background: rgba(220, 38, 38, 0.16);
+            color: #b91c1c;
+        }
+        /* Security and system always keep their identity, even when the
+           severity is only informational. */
+        .notification-menu__icon--event.notification-menu__icon--security {
+            background: rgba(220, 38, 38, 0.13);
+            color: #b91c1c;
+        }
+        .notification-menu__icon--event.notification-menu__icon--system {
+            background: rgba(37, 99, 235, 0.11);
+            color: #1d4ed8;
+        }
+        .notification-menu__copy {
+            display: flex;
+            min-width: 0;
+            flex: 1 1 auto;
+            flex-direction: column;
+            gap: 0.1rem;
+            padding-top: 0.05rem;
+        }
+        .notification-menu__item-title {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            color: var(--text-strong);
+            font-size: 0.88rem;
+            font-weight: 700;
+            line-height: 1.3;
+        }
+        .notification-menu__item-title--security {
+            color: #b91c1c;
+        }
+        .notification-menu__unread-dot {
+            display: inline-block;
+            flex: 0 0 7px;
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--brand-primary);
+            box-shadow: 0 0 0 2px rgba(var(--brand-rgb), 0.14);
+        }
+        /* A cancellation is an exception in the feed, not another payment, so
+           its unread marker uses the same red family as cancelled citations. */
+        .notification-menu__row--cancellation .notification-menu__unread-dot,
+        .notification-menu__row--security .notification-menu__unread-dot {
+            background: #dc2626;
+            box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.14);
+        }
+        .notification-menu__item-text {
+            overflow: hidden;
+            color: var(--text-body);
+            font-size: 0.8rem;
+            line-height: 1.4;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .notification-menu__item-text strong {
+            color: var(--text-strong);
+            font-weight: 700;
+        }
+        .notification-menu__item-text--event {
+            display: -webkit-box;
+            white-space: normal;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+        }
+        .notification-menu__occurrences {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.05rem 0.36rem;
+            border-radius: 999px;
+            background: var(--surface-muted);
+            color: var(--text-body);
+            font-size: 0.62rem;
+            font-weight: 800;
+            line-height: 1.4;
+        }
+        .notification-menu__item-meta {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.4rem;
+            color: var(--text-muted);
+            font-size: 0.7rem;
+            line-height: 1.4;
+        }
+        .notification-menu__item-meta > span:not(:last-child)::after {
+            content: "·";
+            margin-left: 0.4rem;
+            color: var(--text-subtle);
+        }
+        .notification-menu__footer {
+            display: flex;
+            flex: 0 0 auto;
+            align-items: center;
+            justify-content: center;
+            gap: 0.35rem;
+            padding: 0.55rem 1rem;
+            border-top: 1px solid var(--border-soft);
+            background: var(--surface-card);
+            color: var(--brand-primary);
+            font-size: 0.78rem;
+            font-weight: 700;
+            text-decoration: none;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+        .notification-menu__footer:hover,
+        .notification-menu__footer:focus-visible {
+            background: rgba(var(--brand-rgb), 0.06);
+            color: var(--brand-secondary);
+        }
+        .notification-menu__footer:focus-visible {
+            outline: 2px solid var(--focus-ring);
+            outline-offset: -2px;
+        }
+        .notification-menu__footer i {
+            font-size: 0.75rem;
         }
         .notification-menu__empty {
             display: flex;
             align-items: flex-start;
-            gap: 0.7rem;
-            padding: 1rem;
+            gap: 0.8rem;
+            padding: 1.05rem 1.1rem;
             color: var(--text-body);
         }
         .notification-menu__empty strong {
             display: block;
             color: var(--text-strong);
-            font-size: 0.86rem;
+            font-size: 0.92rem;
+            line-height: 1.35;
         }
         .notification-menu__empty div > span {
             display: block;
-            margin-top: 0.15rem;
+            margin-top: 0.2rem;
             color: var(--text-muted);
-            font-size: 0.78rem;
+            font-size: 0.82rem;
+            line-height: 1.45;
         }
         .notification-menu__check {
             display: inline-flex;
-            flex: 0 0 32px;
+            flex: 0 0 36px;
+            align-items: center;
+            justify-content: center;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: rgba(16, 185, 129, 0.12);
+            color: #059669;
+            font-size: 1rem;
+        }
+
+        /* Each row reads as one unread inbox item: a soft blue tint, a round
+           avatar, and a reserved corner for the always-visible actions menu. */
+        .notification-menu__row {
+            position: relative;
+            border-radius: 12px;
+            background: rgba(var(--brand-rgb), 0.045);
+            transition: background-color 0.15s ease;
+        }
+        .notification-menu__row + .notification-menu__row {
+            margin-top: 2px;
+        }
+        .notification-menu__row:hover,
+        .notification-menu__row:focus-within {
+            background: rgba(var(--brand-rgb), 0.09);
+        }
+        /* Security rows carry a quiet red wash while unread so they stand out
+           in a mixed feed without turning the whole inbox alarming. */
+        .notification-menu__row--security:not(.is-seen):not(.is-muted) {
+            background: rgba(220, 38, 38, 0.055);
+        }
+        .notification-menu__row--security:not(.is-seen):not(.is-muted):hover,
+        .notification-menu__row--security:not(.is-seen):not(.is-muted):focus-within {
+            background: rgba(220, 38, 38, 0.095);
+        }
+        .notification-menu__row > .notification-menu__item {
+            padding-right: 2.75rem;
+        }
+        .notification-menu__actions {
+            position: absolute;
+            top: 7px;
+            right: 7px;
+        }
+        .notification-menu__actions-toggle {
+            position: relative;
+            display: inline-flex;
             align-items: center;
             justify-content: center;
             width: 32px;
             height: 32px;
+            padding: 0;
+            border: 1px solid var(--border-soft);
             border-radius: 50%;
-            background: rgba(16, 185, 129, 0.12);
-            color: #059669;
-            font-size: 0.9rem;
+            background: var(--surface-card);
+            color: var(--text-muted);
+            font-size: 1rem;
+            line-height: 1;
+            cursor: pointer;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+            transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
         }
-        .notification-menu__links {
-            padding: 0.4rem;
-            border-top: 1px solid var(--border-soft);
+        /* A 32px visual button still gets a comfortable 44px touch target. */
+        .notification-menu__actions-toggle::after {
+            content: "";
+            position: absolute;
+            inset: -6px;
         }
-        .notification-menu__links a {
+        /* The dots stay visible so the action is discoverable without having
+           to guess that hovering the row reveals it. */
+        .notification-menu__row:hover .notification-menu__actions-toggle,
+        .notification-menu__row:focus-within .notification-menu__actions-toggle,
+        .notification-menu__row.is-muted .notification-menu__actions-toggle,
+        .notification-menu__actions-toggle[aria-expanded="true"] {
+            border-color: rgba(var(--brand-rgb), 0.22);
+            background: rgba(var(--brand-rgb), 0.1);
+            color: var(--brand-primary);
+        }
+        .notification-menu__actions-toggle:hover,
+        .notification-menu__actions-toggle:focus-visible {
+            border-color: rgba(var(--brand-rgb), 0.3);
+            background: rgba(var(--brand-rgb), 0.16);
+            color: var(--brand-primary);
+        }
+        .notification-menu__actions-toggle:focus-visible {
+            outline: 2px solid var(--focus-ring);
+            outline-offset: 1px;
+        }
+        .notification-menu__row.is-muted {
+            background: transparent;
+        }
+        /* Seen rows keep their content but lose the unread tint, the same
+           quiet "already read" treatment used by social inboxes. */
+        .notification-menu__row.is-seen {
+            background: transparent;
+        }
+        .notification-menu__row.is-muted > .notification-menu__item {
+            opacity: 0.62;
+        }
+        .notification-menu__row.is-muted > .notification-menu__item:hover,
+        .notification-menu__row.is-muted > .notification-menu__item:focus-visible {
+            opacity: 1;
+        }
+        .notification-menu__row.is-muted .notification-menu__icon {
+            background: var(--surface-muted);
+            color: var(--text-muted);
+        }
+        .notification-menu__state {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.08rem 0.42rem;
+            border-radius: 999px;
+            background: var(--surface-muted);
+            color: var(--text-body);
+            font-size: 0.6rem;
+            font-weight: 800;
+            letter-spacing: 0.05em;
+            line-height: 1.4;
+            text-transform: uppercase;
+        }
+        .notification-action-menu {
+            min-width: 264px;
+            max-width: calc(100vw - 1rem);
+            padding: 0.35rem;
+            border: 1px solid var(--border-soft);
+            border-radius: 12px;
+            background: var(--surface-card);
+            box-shadow: 0 18px 40px rgba(15, 23, 42, 0.2), 0 3px 10px rgba(15, 23, 42, 0.1);
+        }
+        .notification-action-menu form {
+            margin: 0;
+        }
+        .notification-action-menu__item {
             display: flex;
             align-items: center;
-            gap: 0.65rem;
-            min-height: 44px;
-            padding: 0.65rem 0.7rem;
-            border-radius: 9px;
+            gap: 0.75rem;
+            width: 100%;
+            min-height: 42px;
+            padding: 0.62rem 0.72rem;
+            border: 0;
+            border-radius: 8px;
+            background: transparent;
             color: var(--text-body);
-            font-size: 0.83rem;
+            font-size: 0.86rem;
             font-weight: 600;
-            text-decoration: none;
+            line-height: 1.35;
+            text-align: left;
+            cursor: pointer;
+            transition: background-color 0.15s ease, color 0.15s ease;
         }
-        .notification-menu__links a:hover,
-        .notification-menu__links a:focus-visible {
+        .notification-action-menu__item i {
+            flex: 0 0 1.15rem;
+            color: var(--text-muted);
+            font-size: 1.05rem;
+            text-align: center;
+        }
+        .notification-action-menu__item span {
+            min-width: 0;
+        }
+        .notification-action-menu__item:hover,
+        .notification-action-menu__item:focus-visible {
             background: var(--surface-muted);
             color: var(--text-strong);
         }
-        .notification-menu__links a > i:first-child {
-            color: var(--brand-primary);
+        .notification-action-menu__item:focus-visible {
+            outline: 2px solid var(--focus-ring);
+            outline-offset: -2px;
         }
-        .notification-menu__chevron {
-            margin-left: auto;
-            font-size: 0.65rem;
+        .notification-action-menu__item--danger {
+            color: var(--text-body);
+        }
+        .notification-action-menu__item--danger i {
+            color: #dc2626;
+        }
+        .notification-action-menu__item--danger:hover,
+        .notification-action-menu__item--danger:focus-visible {
+            background: rgba(220, 38, 38, 0.1);
+            color: #b91c1c;
+        }
+        .notification-action-menu__item--danger:hover i,
+        .notification-action-menu__item--danger:focus-visible i {
+            color: inherit;
+        }
+        .notification-action-menu__item:disabled {
+            cursor: wait;
             opacity: 0.55;
+        }
+        :root[data-theme="dark"] .notification-action-menu,
+        [data-bs-theme="dark"] .notification-action-menu {
+            border-color: rgba(148, 163, 184, 0.16);
+            background: #1e293b;
+            box-shadow: 0 20px 44px rgba(0, 0, 0, 0.55), 0 3px 10px rgba(0, 0, 0, 0.35);
+        }
+        :root[data-theme="dark"] .notification-action-menu__item:hover,
+        :root[data-theme="dark"] .notification-action-menu__item:focus-visible,
+        [data-bs-theme="dark"] .notification-action-menu__item:hover,
+        [data-bs-theme="dark"] .notification-action-menu__item:focus-visible {
+            background: rgba(148, 163, 184, 0.14);
+        }
+        :root[data-theme="dark"] .notification-action-menu__item--danger:hover,
+        :root[data-theme="dark"] .notification-action-menu__item--danger:focus-visible,
+        [data-bs-theme="dark"] .notification-action-menu__item--danger:hover,
+        [data-bs-theme="dark"] .notification-action-menu__item--danger:focus-visible {
+            background: rgba(248, 113, 113, 0.13);
+            color: #fca5a5;
+        }
+        :root[data-theme="dark"] .notification-action-menu__item--danger:hover i,
+        :root[data-theme="dark"] .notification-action-menu__item--danger:focus-visible i,
+        [data-bs-theme="dark"] .notification-action-menu__item--danger:hover i,
+        [data-bs-theme="dark"] .notification-action-menu__item--danger:focus-visible i {
+            color: inherit;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .notification-menu.show { animation: none; }
+            .notification-menu__row,
+            .notification-menu__footer,
+            .notification-menu__actions-toggle { transition: none; }
         }
         .mobile-header-icon { display: none; }
 
@@ -330,17 +761,113 @@
                 height: 44px;
                 border: 0;
             }
+            /* A phone has no room for a floating 380px card. The panel spans
+               the viewport with safe margins, then scrolls internally so it
+               can never push past the bottom of the screen. */
             .mobile-topbar .notification-menu {
                 position: fixed !important;
                 top: calc(64px + env(safe-area-inset-top)) !important;
-                right: 12px !important;
-                left: 12px !important;
+                right: 8px !important;
+                left: 8px !important;
                 width: auto !important;
                 max-width: none;
+                max-height: calc(100vh - 72px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+                max-height: calc(100dvh - 72px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
                 transform: none !important;
+            }
+            .mobile-topbar .notification-menu__list {
+                max-height: calc(100vh - 132px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+                max-height: calc(100dvh - 132px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
             }
             .dashboard-breadcrumb { display: none; }
             .dashboard-shell-header .user-profile-badge { display: none; }
+        }
+        [data-bs-theme="dark"] .notification-menu__count {
+            background: rgba(var(--brand-rgb), 0.2);
+            color: var(--brand-tint-300);
+        }
+        [data-bs-theme="dark"] .notification-menu__row {
+            background: rgba(var(--brand-rgb), 0.14);
+        }
+        [data-bs-theme="dark"] .notification-menu__row:hover,
+        [data-bs-theme="dark"] .notification-menu__row:focus-within {
+            background: rgba(var(--brand-rgb), 0.22);
+        }
+        [data-bs-theme="dark"] .notification-menu__row.is-muted {
+            background: transparent;
+        }
+        [data-bs-theme="dark"] .notification-menu__row.is-seen {
+            background: transparent;
+        }
+        [data-bs-theme="dark"] .notification-menu__unread-dot {
+            background: var(--brand-tint-300);
+            box-shadow: 0 0 0 2px rgba(147, 197, 253, 0.18);
+        }
+        [data-bs-theme="dark"] .notification-menu__row--cancellation .notification-menu__unread-dot,
+        [data-bs-theme="dark"] .notification-menu__row--security .notification-menu__unread-dot {
+            background: #f87171;
+            box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.18);
+        }
+        [data-bs-theme="dark"] .notification-menu__icon {
+            background: hsl(var(--avatar-hue, 222), 55%, 22%);
+            color: hsl(var(--avatar-hue, 222), 85%, 82%);
+        }
+        [data-bs-theme="dark"] .notification-menu__icon--event.notification-menu__icon--info {
+            background: rgba(148, 163, 184, 0.14);
+            color: #cbd5e1;
+        }
+        [data-bs-theme="dark"] .notification-menu__icon--event.notification-menu__icon--warning {
+            background: rgba(245, 158, 11, 0.17);
+            color: #fbbf24;
+        }
+        [data-bs-theme="dark"] .notification-menu__icon--event.notification-menu__icon--critical,
+        [data-bs-theme="dark"] .notification-menu__icon--event.notification-menu__icon--security {
+            background: rgba(248, 113, 113, 0.17);
+            color: #fca5a5;
+        }
+        [data-bs-theme="dark"] .notification-menu__icon--event.notification-menu__icon--system {
+            background: rgba(96, 165, 250, 0.16);
+            color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .notification-menu__row--security:not(.is-seen):not(.is-muted) {
+            background: rgba(248, 113, 113, 0.075);
+        }
+        [data-bs-theme="dark"] .notification-menu__row--security:not(.is-seen):not(.is-muted):hover,
+        [data-bs-theme="dark"] .notification-menu__row--security:not(.is-seen):not(.is-muted):focus-within {
+            background: rgba(248, 113, 113, 0.12);
+        }
+        [data-bs-theme="dark"] .notification-menu__item-title--security {
+            color: #fca5a5;
+        }
+        [data-bs-theme="dark"] .notification-menu__row.is-muted .notification-menu__icon {
+            background: var(--surface-muted);
+            color: var(--text-muted);
+        }
+        [data-bs-theme="dark"] .notification-menu__footer {
+            color: var(--brand-tint-300);
+        }
+        [data-bs-theme="dark"] .notification-menu__footer:hover,
+        [data-bs-theme="dark"] .notification-menu__footer:focus-visible {
+            background: rgba(var(--brand-rgb), 0.16);
+            color: #bfdbfe;
+        }
+        [data-bs-theme="dark"] .notification-menu__check {
+            background: rgba(16, 185, 129, 0.18);
+            color: #6ee7b7;
+        }
+        [data-bs-theme="dark"] .notification-menu__actions-toggle {
+            border-color: transparent;
+            background: rgba(255, 255, 255, 0.07);
+            color: #cbd5e1;
+            box-shadow: none;
+        }
+        [data-bs-theme="dark"] .notification-menu__row:hover .notification-menu__actions-toggle,
+        [data-bs-theme="dark"] .notification-menu__row:focus-within .notification-menu__actions-toggle,
+        [data-bs-theme="dark"] .notification-menu__row.is-muted .notification-menu__actions-toggle,
+        [data-bs-theme="dark"] .notification-menu__actions-toggle[aria-expanded="true"] {
+            border-color: transparent;
+            background: rgba(255, 255, 255, 0.14);
+            color: var(--brand-tint-300);
         }
 
         :root[data-theme="light"] {
@@ -1208,6 +1735,14 @@
             justify-content: space-between;
             align-items: center;
             transition: all 0.3s var(--ease-premium);
+            /* The notification menu is a child of this header, while the KPI
+               cards below create their own isolated stacking contexts. Keep the
+               whole control strip in a deliberate layer above the dashboard
+               cards so the menu can always paint over them, regardless of any
+               animation or containment on the content below. Stay below the
+               sidebar (1000) and modals (1060). */
+            position: relative;
+            z-index: 30;
         }
 
         [data-bs-theme="dark"] .desktop-header {
@@ -1370,6 +1905,7 @@
 
         .theme-select {
             min-width: 110px;
+            min-height: 44px;
             border-radius: 10px;
             border: 1px solid var(--border-soft);
             background-color: var(--surface-card);
@@ -3147,6 +3683,18 @@
         [data-bs-theme="dark"] .mobile-header-icon {
             background: var(--surface-card);
         }
+        /* Keep the bell visibly active while its panel is open. */
+        .notification-wrap > [aria-expanded="true"] {
+            color: var(--brand-primary);
+            background: var(--brand-tint-50);
+            border-color: var(--brand-tint-300);
+            box-shadow: 0 0 0 3px rgba(var(--brand-rgb), 0.12);
+        }
+        [data-bs-theme="dark"] .notification-wrap > [aria-expanded="true"] {
+            color: var(--brand-tint-300);
+            background: rgba(var(--brand-rgb), 0.18);
+            border-color: var(--brand-tint-400);
+        }
         .theme-select {
             font-variant-numeric: tabular-nums;
         }
@@ -3782,6 +4330,582 @@
             }, 0);
         });
     });
+</script>
+
+<script>
+(function () {
+    'use strict';
+
+    if (window.__adminNotificationActionsBound) return;
+    window.__adminNotificationActionsBound = true;
+
+    var EMPTY_STATE = '<div class="notification-menu__empty">'
+        + '<span class="notification-menu__check" aria-hidden="true"><i class="bi bi-check2"></i></span>'
+        + '<div><strong>You\'re all caught up</strong><span>No new notifications right now.</span></div>'
+        + '</div>';
+    var feedBusy = false;
+    var seenBusy = false;
+    // A background feed request that started before the panel was marked seen
+    // must not put the badge back. Bumping this on a seen write makes those
+    // older responses no-ops.
+    var feedGeneration = 0;
+
+    function menus() {
+        return document.querySelectorAll('.notification-menu');
+    }
+
+    // The server sends the total number of active, unread and turned-off
+    // notifications, which can be larger than the rows rendered in the
+    // dropdown. Keep those totals on the menu so acting on one visible row
+    // does not make the badge silently fall back to "number of rows on screen".
+    function readTotals(menu) {
+        var active = parseInt(menu.dataset.notificationActiveTotal || '', 10);
+        var unread = parseInt(menu.dataset.notificationUnreadTotal || '', 10);
+        var muted = parseInt(menu.dataset.notificationMutedTotal || '', 10);
+
+        if (isNaN(active) || isNaN(unread) || isNaN(muted)) {
+            active = 0;
+            unread = 0;
+            muted = 0;
+            menu.querySelectorAll('.notification-menu__row').forEach(function (row) {
+                if (row.classList.contains('is-muted')) {
+                    muted += 1;
+                } else {
+                    active += 1;
+                    if (!row.classList.contains('is-seen')) {
+                        unread += 1;
+                    }
+                }
+            });
+        }
+
+        active = Math.max(0, active);
+
+        return {
+            active: active,
+            unread: Math.min(Math.max(0, unread), active),
+            muted: Math.max(0, muted)
+        };
+    }
+
+    function writeTotals(menu, active, unread, muted) {
+        active = Math.max(0, active);
+        menu.dataset.notificationActiveTotal = String(active);
+        menu.dataset.notificationUnreadTotal = String(Math.min(Math.max(0, unread), active));
+        menu.dataset.notificationMutedTotal = String(Math.max(0, muted));
+    }
+
+    // Actions and the seen endpoint return the authoritative counts. Apply
+    // them to both the desktop and phone menus; return false for an older
+    // response so the callers can fall back to their local arithmetic.
+    function applyServerTotals(data) {
+        if (!data || typeof data.count !== 'number' || typeof data.unread_count !== 'number' || typeof data.muted_count !== 'number') {
+            return false;
+        }
+
+        menus().forEach(function (menu) {
+            writeTotals(menu, data.count, data.unread_count, data.muted_count);
+        });
+
+        return true;
+    }
+
+    function setBusy(form, busy) {
+        form.querySelectorAll('button').forEach(function (button) {
+            button.disabled = busy;
+        });
+        form.classList.toggle('is-busy', busy);
+    }
+
+    function findRows(notificationKey) {
+        return Array.prototype.filter.call(
+            document.querySelectorAll('.notification-menu__row'),
+            function (row) {
+                return row.dataset.notificationKey === notificationKey;
+            }
+        );
+    }
+
+    function updateMenu(menu) {
+        var rows = menu.querySelectorAll('.notification-menu__row');
+        var totals = readTotals(menu);
+        var unread = totals.unread;
+        var muted = totals.muted;
+
+        var wrap = menu.closest('.notification-wrap');
+        if (!wrap) return;
+
+        var trigger = wrap.querySelector('[data-notification-trigger]');
+        var badge = wrap.querySelector('.notification-badge');
+        var count = menu.querySelector('[data-notification-count]');
+
+        if (unread > 0) {
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'notification-badge';
+                badge.setAttribute('aria-hidden', 'true');
+                if (trigger) trigger.appendChild(badge);
+            }
+            badge.textContent = unread > 99 ? '99+' : String(unread);
+        } else if (badge) {
+            badge.remove();
+        }
+
+        if (count) {
+            count.textContent = unread + ' unread';
+        }
+
+        if (trigger) {
+            var label = 'Notifications';
+            if (unread > 0) label += ': ' + unread + ' unread';
+            if (muted > 0) label += (unread > 0 ? ', ' : ': ') + muted + ' turned off';
+            if (unread === 0 && muted === 0) label += ': nothing new';
+            trigger.setAttribute('aria-label', label);
+            trigger.setAttribute('title', label);
+        }
+
+        // An empty feed keeps the menu useful instead of showing a blank card.
+        if (rows.length === 0) {
+            var list = menu.querySelector('[data-notification-list]');
+            if (list) {
+                list.insertAdjacentHTML('beforebegin', EMPTY_STATE);
+                list.remove();
+            }
+            var footer = menu.querySelector('.notification-menu__footer');
+            if (footer) footer.remove();
+        }
+    }
+
+    function updateAllMenus() {
+        menus().forEach(updateMenu);
+    }
+
+    function refreshUnread(notificationKey, unread) {
+        findRows(notificationKey).forEach(function (row) {
+            var title = row.querySelector('.notification-menu__item-title');
+            var dot = title ? title.querySelector('.notification-menu__unread-dot') : null;
+            var isMuted = row.classList.contains('is-muted');
+
+            row.classList.toggle('is-seen', !unread);
+            row.classList.toggle('is-manual-unread', unread);
+            row.dataset.notificationSeen = unread ? '0' : '1';
+            row.dataset.notificationManualUnread = unread ? '1' : '0';
+
+            if (unread) {
+                if (!isMuted && title && !dot) {
+                    title.insertAdjacentHTML('beforeend', '<span class="notification-menu__unread-dot" aria-hidden="true"></span>');
+                }
+            } else if (dot) {
+                dot.remove();
+            }
+
+            var form = row.querySelector('form[data-notification-action="unread"], form[data-notification-action="read"]');
+            if (!form) return;
+
+            var nextAction = unread ? 'read' : 'unread';
+            form.dataset.notificationAction = nextAction;
+
+            var actionInput = form.querySelector('input[name="notification_action"]');
+            if (actionInput) actionInput.value = nextAction;
+
+            var icon = form.querySelector('i');
+            if (icon) {
+                icon.classList.toggle('bi-check2', !unread);
+                icon.classList.toggle('bi-check2-circle', unread);
+            }
+
+            var button = form.querySelector('button');
+            var label = button ? button.querySelector('span') : null;
+            if (label) label.textContent = unread ? 'Mark as read' : 'Mark as unread';
+            if (button) button.title = unread ? 'Mark this notification as read' : 'Mark this notification as unread';
+        });
+    }
+
+    function refreshToggle(notificationKey, muted, adjustTotals) {
+        findRows(notificationKey).forEach(function (row) {
+            var menu = row.closest('.notification-menu');
+            var wasMuted = row.classList.contains('is-muted');
+            var isSeen = row.classList.contains('is-seen');
+
+            if (adjustTotals && menu && wasMuted !== muted) {
+                var totals = readTotals(menu);
+                if (muted) {
+                    totals.active -= 1;
+                    totals.muted += 1;
+                    if (!isSeen) totals.unread -= 1;
+                } else {
+                    totals.active += 1;
+                    totals.muted -= 1;
+                    if (!isSeen) totals.unread += 1;
+                }
+                writeTotals(menu, totals.active, totals.unread, totals.muted);
+            }
+
+            row.classList.toggle('is-muted', muted);
+
+            var title = row.querySelector('.notification-menu__item-title');
+            if (title) {
+                var state = title.querySelector('.notification-menu__state');
+                var dot = title.querySelector('.notification-menu__unread-dot');
+
+                if (muted) {
+                    if (dot) dot.remove();
+                    if (!state) {
+                        title.insertAdjacentHTML('beforeend', '<span class="notification-menu__state">Off</span>');
+                    }
+                } else {
+                    if (state) state.remove();
+                    if (!isSeen && !dot) {
+                        title.insertAdjacentHTML('beforeend', '<span class="notification-menu__unread-dot" aria-hidden="true"></span>');
+                    }
+                    if (isSeen && dot) {
+                        dot.remove();
+                    }
+                }
+            }
+
+            var form = row.querySelector('form[data-notification-action="toggle"]');
+            if (!form) return;
+
+            var icon = form.querySelector('i');
+            if (icon) {
+                icon.classList.toggle('bi-bell', muted);
+                icon.classList.toggle('bi-bell-slash', !muted);
+            }
+
+            var label = form.querySelector('button span');
+            if (label) label.textContent = muted ? 'Turn on notifications' : 'Turn off notifications';
+        });
+    }
+
+    function removeRows(notificationKey, adjustTotals) {
+        findRows(notificationKey).forEach(function (row) {
+            var menu = row.closest('.notification-menu');
+            var toggle = row.querySelector('.notification-menu__actions-toggle');
+            var wasMuted = row.classList.contains('is-muted');
+            var isSeen = row.classList.contains('is-seen');
+
+            if (adjustTotals && menu) {
+                var totals = readTotals(menu);
+                if (wasMuted) {
+                    totals.muted -= 1;
+                } else {
+                    totals.active -= 1;
+                    if (!isSeen) totals.unread -= 1;
+                }
+                writeTotals(menu, totals.active, totals.unread, totals.muted);
+            }
+
+            if (toggle && window.bootstrap) {
+                window.bootstrap.Dropdown.getOrCreateInstance(toggle).hide();
+            }
+
+            row.remove();
+
+            if (menu) {
+                updateMenu(menu);
+            }
+        });
+    }
+
+    // The panel uses auto-close="outside" so a nested action menu can stay
+    // open. That means a notification link needs to close the panel itself
+    // before app-nav swaps the page underneath it.
+    document.addEventListener('click', function (event) {
+        var link = event.target.closest ? event.target.closest('.notification-menu__item, .notification-menu__footer') : null;
+        if (!link) return;
+
+        var menu = link.closest('.notification-menu');
+        var wrap = menu ? menu.closest('.notification-wrap') : null;
+        var trigger = wrap ? wrap.querySelector('[data-notification-trigger]') : null;
+
+        if (trigger && window.bootstrap) {
+            window.bootstrap.Dropdown.getOrCreateInstance(trigger).hide();
+        }
+    });
+
+    // Closing the panel must not leave one of its fixed-position action menus
+    // floating over the page.
+    document.addEventListener('hidden.bs.dropdown', function (event) {
+        var trigger = event.target.closest ? event.target.closest('[data-notification-trigger]') : null;
+        if (!trigger) return;
+
+        var wrap = trigger.closest('.notification-wrap');
+        var menu = wrap ? wrap.querySelector('.notification-menu') : null;
+        if (!menu) return;
+
+        menu.querySelectorAll('.notification-action-menu.show').forEach(function (actionMenu) {
+            var holder = actionMenu.parentElement;
+            var toggle = holder ? holder.querySelector('[data-bs-toggle="dropdown"]') : null;
+            if (toggle && window.bootstrap) {
+                window.bootstrap.Dropdown.getOrCreateInstance(toggle).hide();
+            }
+        });
+    });
+
+    document.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (!(form instanceof HTMLFormElement) || !form.matches('[data-notification-action]')) return;
+
+        event.preventDefault();
+        event.stopPropagation();
+
+        var row = form.closest('.notification-menu__row');
+        var keyInput = form.querySelector('input[name="notification_key"]')
+            || form.querySelector('input[name="ticket_id"]');
+        var notificationKey = keyInput ? keyInput.value : '';
+        var action = form.dataset.notificationAction;
+
+        setBusy(form, true);
+
+        // Read the attribute rather than form.action: a form control named
+        // "action" would otherwise shadow the URL property (DOM clobbering).
+        fetch(form.getAttribute('action') || window.location.href, {
+            method: 'POST',
+            body: new FormData(form),
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            }
+        }).then(function (response) {
+            return response.json().then(function (data) {
+                if (!response.ok || !data.ok) {
+                    throw new Error(data.message || 'Could not update the notification.');
+                }
+                return data;
+            });
+        }).then(function (data) {
+            var serverTotals = applyServerTotals(data);
+
+            if (data.deleted || action === 'delete') {
+                removeRows(notificationKey, !serverTotals);
+                updateAllMenus();
+            } else {
+                setBusy(form, false);
+
+                if (action === 'unread' || action === 'read') {
+                    var nowUnread = typeof data.unread === 'boolean' ? data.unread : action === 'unread';
+                    refreshUnread(notificationKey, nowUnread);
+                } else {
+                    refreshToggle(notificationKey, !!data.muted, !serverTotals);
+                }
+
+                updateAllMenus();
+
+                if (row) {
+                    var toggle = row.querySelector('.notification-menu__actions-toggle');
+                    if (toggle && window.bootstrap) {
+                        window.bootstrap.Dropdown.getOrCreateInstance(toggle).hide();
+                    }
+                }
+            }
+
+            // A feed request that started before this write could otherwise
+            // restore the old counts or the removed row.
+            feedGeneration += 1;
+
+            if (window.Toast) {
+                window.Toast.fire({
+                    icon: 'success',
+                    title: data.message || 'Notification updated.'
+                });
+            }
+        }).catch(function (error) {
+            setBusy(form, false);
+
+            if (window.Toast) {
+                window.Toast.fire({
+                    icon: 'error',
+                    title: error.message || 'Could not update the notification.'
+                });
+            }
+        });
+    });
+
+    function feedEndpoint() {
+        var wrap = document.querySelector('.notification-wrap[data-notification-feed]');
+
+        return wrap ? (wrap.getAttribute('data-notification-feed') || '') : '';
+    }
+
+    function seenEndpoint() {
+        var wrap = document.querySelector('.notification-wrap[data-notification-seen-endpoint]');
+
+        return wrap ? (wrap.getAttribute('data-notification-seen-endpoint') || '') : '';
+    }
+
+    function seenCsrf() {
+        var wrap = document.querySelector('.notification-wrap[data-notification-csrf-name]');
+        if (!wrap) return null;
+
+        var name = wrap.getAttribute('data-notification-csrf-name') || '';
+        var hash = wrap.getAttribute('data-notification-csrf') || '';
+        if (!name || !hash) return null;
+
+        return { name: name, value: hash };
+    }
+
+    function hasUnread() {
+        var found = false;
+
+        menus().forEach(function (menu) {
+            if (readTotals(menu).unread > 0) {
+                found = true;
+            }
+        });
+
+        return found;
+    }
+
+    function clearUnreadMarkers() {
+        menus().forEach(function (menu) {
+            menu.querySelectorAll('.notification-menu__row').forEach(function (row) {
+                // A row the admin explicitly marked unread stays unread when
+                // the bell is reopened. The server preserves that choice too.
+                if (row.classList.contains('is-manual-unread')) return;
+
+                row.classList.add('is-seen');
+                row.dataset.notificationSeen = '1';
+
+                var dot = row.querySelector('.notification-menu__unread-dot');
+                if (dot) dot.remove();
+            });
+        });
+    }
+
+    // Opening the bell is the admin's acknowledgement, like opening a social
+    // inbox. The server marks the whole current feed, then returns fresh
+    // counts; a notification that arrived during the request stays unread.
+    function markSeen() {
+        if (seenBusy || !hasUnread()) return;
+
+        var url = seenEndpoint();
+        var csrf = seenCsrf();
+        if (!url || !csrf) return;
+
+        var body;
+        try {
+            body = new FormData();
+            body.append(csrf.name, csrf.value);
+        } catch (error) {
+            return;
+        }
+
+        seenBusy = true;
+
+        fetch(url, {
+            method: 'POST',
+            body: body,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            credentials: 'same-origin',
+            cache: 'no-store'
+        }).then(function (response) {
+            return response.json().then(function (data) {
+                if (!response.ok || !data.ok) {
+                    throw new Error(data.message || 'Could not mark notifications as read.');
+                }
+                return data;
+            });
+        }).then(function (data) {
+            clearUnreadMarkers();
+
+            if (!applyServerTotals(data)) {
+                menus().forEach(function (menu) {
+                    var totals = readTotals(menu);
+                    writeTotals(menu, totals.active, 0, totals.muted);
+                });
+            }
+
+            updateAllMenus();
+
+            // Invalidate any feed request that was captured before this write.
+            feedGeneration += 1;
+        }).catch(function () {
+            // Keep the badge and dots in place so the next open retries.
+        }).then(function () {
+            seenBusy = false;
+        });
+    }
+
+    // The header is outside the app-nav swap target, so it would otherwise keep
+    // showing the feed captured on the last hard reload. Refresh it when an
+    // in-place page change finishes, when the tab becomes visible again, after
+    // the panel closes, and on a slow poll for a cancellation made in another
+    // session. Never replace an open panel: the admin may be reading it.
+    function refreshFeed() {
+        // Do not let a background poll land between an action POST and its
+        // response; the local +/-1 adjustment would then be applied twice.
+        if (feedBusy || seenBusy || document.querySelector('.notification-menu form.is-busy')) return;
+
+        var url = feedEndpoint();
+        if (!url) return;
+
+        var generation = feedGeneration;
+        feedBusy = true;
+
+        fetch(url, {
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest',
+                'Accept': 'application/json'
+            },
+            credentials: 'same-origin',
+            cache: 'no-store'
+        }).then(function (response) {
+            if (!response.ok) throw new Error('Notification feed unavailable.');
+            return response.json();
+        }).then(function (data) {
+            if (!data || !data.ok || generation !== feedGeneration) return;
+
+            menus().forEach(function (menu) {
+                var active = Number(data.count) || 0;
+                var muted = Number(data.muted_count) || 0;
+                var unread = typeof data.unread_count === 'number' ? data.unread_count : active;
+
+                writeTotals(menu, active, unread, muted);
+
+                if (!menu.classList.contains('show') && typeof data.html === 'string') {
+                    menu.innerHTML = data.html;
+                }
+
+                updateMenu(menu);
+            });
+        }).catch(function () {
+            // Keep the last good feed. A transient network failure should not
+            // turn the bell into an error state.
+        }).then(function () {
+            feedBusy = false;
+        });
+    }
+
+    document.addEventListener('shown.bs.dropdown', function (event) {
+        var trigger = event.target.closest ? event.target.closest('[data-notification-trigger]') : null;
+        if (!trigger) return;
+
+        // Let the panel paint first, then resolve the unread count. The small
+        // delay also keeps the transition from looking like a failed click.
+        window.setTimeout(markSeen, 220);
+    });
+
+    window.addEventListener('app:navigated', refreshFeed);
+
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) {
+            refreshFeed();
+        }
+    });
+
+    document.addEventListener('hidden.bs.dropdown', function (event) {
+        var trigger = event.target.closest ? event.target.closest('[data-notification-trigger]') : null;
+        if (!trigger) return;
+
+        window.setTimeout(refreshFeed, 150);
+    });
+
+    window.setInterval(refreshFeed, 45000);
+})();
 </script>
 
 <!-- The navigation engine is loaded after the shell's own listeners and before

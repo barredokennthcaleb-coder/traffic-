@@ -275,7 +275,7 @@
                                         <td><span class="vpr-time"><?= esc($record['time']) ?></span></td>
                                         <td><strong><?= esc($record['violator']) ?></strong></td>
                                         <td><?= $record['plate'] !== '' ? esc(strtoupper($record['plate'])) : '&mdash;' ?></td>
-                                        <td><?= esc($record['offenses']) ?></td>
+                                        <td><?= str_replace('/', '/<wbr>', esc($record['offenses'])) ?></td>
                                         <td><?= esc($record['location']) ?></td>
                                         <td><?= esc($record['officer']) ?></td>
                                         <td class="text-end">&#8369;<?= number_format((float) $record['amount'], 2) ?></td>
@@ -538,7 +538,7 @@
 @media print {
     .vpr-part-head {
         border-top: 2px solid #000 !important; border-bottom: 1px solid #000 !important;
-        padding: 4px 0 3px !important; margin: 16px 0 9px !important;
+        padding: 4px 0 3px !important; margin: 12px 0 8px !important;
         page-break-after: avoid !important; break-after: avoid !important;
         page-break-inside: avoid !important; break-inside: avoid !important;
     }
@@ -553,7 +553,8 @@
        Fixed layout keeps the nowrap headings inside A4 instead of widening
        the table past the printable column. */
     .vpr-yearsum-table { table-layout: fixed !important; }
-    .vpr-yearsum-table th { font-size: 7.5pt !important; padding: 3px 4px !important; }
+    .vpr-yearsum-table th { font-size: 7.5pt !important; padding: 2px 4px !important; }
+    .vpr-yearsum-table td { padding: 2px 4px !important; }
     .vpr-yearsum-table th, .vpr-yearsum-table td { white-space: nowrap !important; }
     .vpr-yearsum-table th:nth-child(1), .vpr-yearsum-table td:nth-child(1) { width: 12% !important; }
     .vpr-yearsum-table th:nth-child(2), .vpr-yearsum-table td:nth-child(2) { width: 13% !important; }
@@ -585,8 +586,11 @@
     .vpr-yearv-table th {
         white-space: nowrap !important;
         font-size: 7.5pt !important;
-        padding: 3px 4px !important;
+        padding: 2px 4px !important;
     }
+    .vpr-yearv-table td { padding: 2px 4px !important; }
+    .vpr-record-table td { padding: 3px 4px !important; }
+    .vpr-revenue-table td { padding: 2px 4px !important; }
     .vpr-yearv-table th:nth-child(1), .vpr-yearv-table td:nth-child(1) { width: 26% !important; }
     .vpr-yearv-table th:nth-child(2), .vpr-yearv-table td:nth-child(2) { width: 11% !important; }
     .vpr-yearv-table th:nth-child(3), .vpr-yearv-table td:nth-child(3) { width: 14% !important; }

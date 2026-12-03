@@ -217,6 +217,73 @@
             box-shadow: 0 14px 28px rgba(16, 185, 129, 0.4);
             color: #ffffff;
         }
+        .login-divider {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 1.25rem 0 1rem;
+            color: #a0aec0;
+            font-size: 0.78rem;
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+        .login-divider::before,
+        .login-divider::after {
+            content: '';
+            flex: 1 1 auto;
+            height: 1px;
+            background: #e2e8f0;
+        }
+        .btn-google {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            min-height: 46px;
+            padding: 0.7rem 1rem;
+            border: 1px solid #dadce0;
+            border-radius: 12px;
+            background: #ffffff;
+            color: #3c4043;
+            font-size: 0.95rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: background-color 0.2s ease, border-color 0.2s ease,
+                        box-shadow 0.2s ease, transform 0.2s ease;
+        }
+        .btn-google:hover {
+            background: #f8fafc;
+            border-color: #cbd5e1;
+            color: #1a202c;
+            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+            transform: translateY(-1px);
+        }
+        .btn-google:focus-visible {
+            outline: 3px solid rgba(66, 133, 244, 0.45);
+            outline-offset: 2px;
+        }
+        .btn-google svg {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+        }
+        .google-signin-container {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 44px;
+        }
+        .google-signin-container > div {
+            max-width: 100%;
+        }
+        .google-help {
+            margin-top: 10px;
+            font-size: 0.8rem;
+            line-height: 1.45;
+        }
         .alert {
             border: none;
             border-radius: 12px;
@@ -379,6 +446,21 @@
                 </button>
             </div>
         </form>
+
+        <?php if (! empty($googleEnabled)): ?>
+            <div class="login-divider"><span>or</span></div>
+            <div class="google-signin-container">
+                <div id="googleSigninButton"></div>
+            </div>
+            <p class="help-text google-help">
+                Google sign-in works only for Gmail addresses already added in User Management.
+            </p>
+            <div id="googleSigninError" class="alert alert-danger d-none mt-3" role="alert"></div>
+            <noscript>
+                <p class="help-text">Enable JavaScript to sign in with Google.</p>
+            </noscript>
+        <?php endif; ?>
+
         <p class="help-text">Need an account? Contact your administrator.</p>
         <div class="text-center mt-3">
             <button type="button" class="pwa-install-inline" data-pwa-install hidden>
@@ -489,6 +571,127 @@
     // Initialize on load
     document.addEventListener('DOMContentLoaded', loadSavedEmails);
 </script>
+
+<?php if (! empty($googleEnabled)): ?>
+<script>
+(function () {
+    const googleConfig = <?= json_encode([
+        'clientId'      => $googleClientId,
+        'nonce'         => $googleNonce,
+        'credentialUrl' => site_url('auth/google/credential'),
+        'csrfName'      => csrf_token(),
+        'csrfHash'      => csrf_hash(),
+    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+    function showGoogleError(message) {
+        const box = document.getElementById('googleSigninError');
+        if (!box) {
+            return;
+        }
+        box.textContent = message;
+        box.classList.remove('d-none');
+    }
+
+    function setGoogleLoading(loading) {
+        const container = document.getElementById('googleSigninButton');
+        if (!container) {
+            return;
+        }
+        container.style.opacity = loading ? '0.6' : '1';
+        container.style.pointerEvents = loading ? 'none' : 'auto';
+    }
+
+    window.handleGoogleCredential = function (response) {
+        if (!response || !response.credential) {
+            showGoogleError('Google did not return a sign-in credential. Please try again.');
+            return;
+        }
+
+        setGoogleLoading(true);
+
+        const body = new URLSearchParams();
+        body.set('credential', response.credential);
+        body.set(googleConfig.csrfName, googleConfig.csrfHash);
+
+        fetch(googleConfig.credentialUrl, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: body.toString()
+        }).then(async function (response) {
+            let data = {};
+            try {
+                data = await response.json();
+            } catch (error) {
+                // The server may have returned an HTML error page.
+            }
+
+            if (!response.ok || !data.success) {
+                throw new Error(data.message || 'Google authentication failed. Please try again.');
+            }
+
+            window.location.assign(data.redirect);
+        }).catch(function (error) {
+            showGoogleError(error.message || 'Google authentication failed. Please try again.');
+            setGoogleLoading(false);
+        });
+    };
+
+    window.initGoogleSignIn = function () {
+        if (!window.google || !google.accounts || !google.accounts.id) {
+            showGoogleError('Google sign-in could not load. Check your connection and try again.');
+            return;
+        }
+
+        const container = document.getElementById('googleSigninButton');
+        if (!container) {
+            return;
+        }
+
+        try {
+            const available = container.parentElement
+                ? container.parentElement.clientWidth
+                : 400;
+            const width = Math.max(200, Math.min(400, available || 400));
+
+            google.accounts.id.initialize({
+                client_id: googleConfig.clientId,
+                callback: window.handleGoogleCredential,
+                nonce: googleConfig.nonce,
+                ux_mode: 'popup',
+                auto_select: false,
+                cancel_on_tap_outside: true
+            });
+
+            google.accounts.id.renderButton(container, {
+                type: 'standard',
+                theme: 'outline',
+                size: 'large',
+                text: 'continue_with',
+                shape: 'rectangular',
+                logo_alignment: 'left',
+                width: width
+            });
+        } catch (error) {
+            showGoogleError('Google sign-in could not start. Refresh the page and try again.');
+        }
+    };
+
+    window.addEventListener('load', function () {
+        window.setTimeout(function () {
+            if (!window.google || !google.accounts || !google.accounts.id) {
+                showGoogleError('Google sign-in could not load. Check your connection or ad blocker and refresh the page.');
+            }
+        }, 4000);
+    });
+})();
+</script>
+<script src="https://accounts.google.com/gsi/client" async defer onload="initGoogleSignIn()"></script>
+<?php endif; ?>
 
 <?= view('theme/posthog') ?>
 <?= view('theme/pwa_scripts') ?>

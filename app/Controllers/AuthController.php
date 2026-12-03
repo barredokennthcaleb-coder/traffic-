@@ -2,6 +2,7 @@
 
 namespace App\Controllers;
 
+use App\Libraries\GoogleAuth;
 use App\Libraries\RememberMe;
 use App\Models\UserModel;
 
@@ -12,7 +13,24 @@ class AuthController extends BaseController
         if (session()->get('isLoggedIn')) {
             return $this->redirectByRole((string) session()->get('role'));
         }
-        return view('auth/login');
+
+        $google = new GoogleAuth();
+        $googleEnabled = $google->isAvailable();
+        $googleClientId = $googleEnabled ? $google->clientId() : '';
+        $googleNonce = '';
+
+        if ($googleEnabled) {
+            $googleNonce = bin2hex(random_bytes(16));
+            session()->set('google_gis_nonce', $googleNonce);
+        } else {
+            session()->remove('google_gis_nonce');
+        }
+
+        return view('auth/login', [
+            'googleEnabled'  => $googleEnabled,
+            'googleClientId' => $googleClientId,
+            'googleNonce'    => $googleNonce,
+        ]);
     }
 
     public function loginPost()
@@ -42,6 +60,9 @@ class AuthController extends BaseController
         $throttleKey = 'login-' . md5($this->request->getIPAddress() . '|' . strtolower($email));
 
         if (! $throttler->check($throttleKey, 10, MINUTE * 5)) {
+            // The throttle is itself a strong brute-force signal.
+            app_notification_record_login_failure($email);
+
             $session->setFlashdata('error', 'Too many sign-in attempts. Please wait a few minutes and try again.');
             return redirect()->back()->withInput();
         }
@@ -59,6 +80,12 @@ class AuthController extends BaseController
         // A wrong email and a wrong password return the same message so the
         // form never reveals which accounts exist.
         if (! $user || (! $primaryOk && ! $backupOk)) {
+            app_notification_record_login_failure(
+                $email,
+                isset($user['id']) ? (int) $user['id'] : null,
+                (string) ($user['role'] ?? '')
+            );
+
             $session->setFlashdata('error', 'The password you entered is incorrect.');
             return redirect()->back()->withInput();
         }
@@ -68,6 +95,21 @@ class AuthController extends BaseController
                 'id' => $user['id'],
                 'ip' => $this->request->getIPAddress(),
             ]);
+
+            app_notification_record_security_event(
+                'backup-password-used',
+                'Backup password used',
+                'The backup password was used to sign in as ' . $user['email'] . ' (' . $user['role'] . ').',
+                [
+                    'user_id' => (int) $user['id'],
+                    'email'   => (string) $user['email'],
+                    'role'    => (string) $user['role'],
+                    'actor'   => (string) $user['email'],
+                    'icon'    => 'bi-key-fill',
+                    'details' => ['method' => 'backup-password'],
+                ],
+                ($user['role'] ?? '') === 'admin' ? 'critical' : 'warning'
+            );
         }
 
         // The password was correct. The system only allows Gmail accounts;
@@ -78,6 +120,21 @@ class AuthController extends BaseController
 
         $accountEmail = strtolower(trim((string) ($user['email'] ?? '')));
         if (! str_ends_with($accountEmail, '@gmail.com')) {
+            app_notification_record_security_event(
+                'blocked-non-gmail',
+                'Blocked sign-in: non-Gmail account',
+                'A correct password was supplied for ' . $accountEmail . ', but the account is not a Gmail address and was blocked.',
+                [
+                    'user_id' => (int) $user['id'],
+                    'email'   => $accountEmail,
+                    'role'    => (string) ($user['role'] ?? ''),
+                    'actor'   => $accountEmail,
+                    'icon'    => 'bi-envelope-slash-fill',
+                    'details' => ['reason' => 'non-gmail-domain'],
+                ],
+                'warning'
+            );
+
             $session->setFlashdata(
                 'error',
                 'Only Gmail accounts can access this system. Please contact the administrator.'
@@ -99,41 +156,28 @@ class AuthController extends BaseController
                 'status' => $status,
             ]);
 
+            app_notification_record_security_event(
+                'blocked-inactive',
+                'Blocked sign-in: inactive account',
+                'Sign-in was blocked for ' . $user['email'] . ' because the account status is ' . $status . '.',
+                [
+                    'user_id' => (int) $user['id'],
+                    'email'   => (string) $user['email'],
+                    'role'    => (string) ($user['role'] ?? ''),
+                    'actor'   => (string) $user['email'],
+                    'icon'    => 'bi-person-lock',
+                    'details' => ['status' => $status],
+                ],
+                'warning'
+            );
+
             return redirect()->back()->withInput();
         }
 
-        // The credentials checked out: start a fresh session ID, so a cookie
-        // planted before sign-in (session fixation) cannot carry over into
-        // the authenticated session.
-        $session->regenerate();
-
-        if ($user['role'] === 'enforcer') {
-            $model->update($user['id'], [
-                'duty_status'      => 'Active Patrol',
-                'break_started_at' => null,
-            ]);
-        }
-
-        // Populate the session through the same helper used when a lost
-        // session has to be rebuilt from the remember token.
-        RememberMe::hydrateSession($user);
-
-        // Keep the sign-in durable. A background refresh can blank the PHP
-        // session file while the browser keeps its cookie; the token lets the
-        // RestoreSession filter silently rebuild it. Only logout revokes it.
-        RememberMe::issue((int) $user['id'], (bool) $this->request->getPost('remember'));
-
-        $session->setFlashdata('success', 'Welcome back!');
-
-        // One-time "welcome" flag for the admin dashboard's KPI count-up.
-        // Flashdata lives for exactly one request, so the running numbers play
-        // only on the first dashboard load after sign-in. Every later visit
-        // (sidebar/filters/reload) renders the final figures straight away.
-        $session->setFlashdata('kpi_countup', '1');
-
-        // Picked up by app/Views/theme/posthog.php on the next page, so the
-        // session replay of this sign-in is filed under a journey event.
-        $session->set('posthog_journey', ['signed_in']);
+        // The credentials checked out. startUserSession() creates exactly the
+        // same session (keys, remember token, enforcer duty state) that the
+        // Google flow uses, and rotates the session ID to stop fixation.
+        $this->startUserSession($user, (bool) $this->request->getPost('remember'));
 
         return $this->redirectByRole((string) $user['role']);
     }
@@ -161,25 +205,6 @@ class AuthController extends BaseController
     // Private Helpers
     // ─────────────────────────────────────────────────────────────────────
 
-    /**
-     * Returns the correct redirect response for a given user role.
-     * Centralises the role→URL mapping so login() and loginPost() share
-     * one implementation instead of copy-pasting the same if/elseif block.
-     */
-    private function redirectByRole(string $role): \CodeIgniter\HTTP\RedirectResponse
-    {
-        return match ($role) {
-            'admin'           => redirect()->to(base_url('dashboard')),
-            'enforcer'        => redirect()->to(base_url('officer')),
-            'driver', 'user'  => redirect()->to(base_url('user/dashboard')),
-            default           => (function () {
-                session()->destroy();
-                return redirect()->to(base_url('login'))
-                    ->with('error', 'This account role is not allowed to sign in.');
-            })(),
-        };
-    }
-
     public function forgotPassword()
     {
         if (session()->get('isLoggedIn')) {
@@ -203,6 +228,20 @@ class AuthController extends BaseController
         $throttleKey = 'recover-' . md5($this->request->getIPAddress() . '|' . $email);
 
         if (! $throttler->check($throttleKey, 5, MINUTE * 10)) {
+            app_notification_record_security_event(
+                'recovery-rate-limit',
+                'Password recovery rate-limited',
+                'More than five password recovery attempts were blocked for ' . ($email === '' ? 'an unknown email' : $email) . '.',
+                [
+                    'subject' => $email === '' ? 'unknown' : $email,
+                    'email'   => $email,
+                    'actor'   => 'Password recovery',
+                    'icon'    => 'bi-life-preserver',
+                    'details' => ['reason' => 'rate-limit'],
+                ],
+                'warning'
+            );
+
             return redirect()->back()->withInput()->with('error', 'Too many recovery attempts. Please wait a few minutes and try again.');
         }
 
@@ -272,6 +311,22 @@ class AuthController extends BaseController
             'id' => $user['id'],
             'ip' => $this->request->getIPAddress(),
         ]);
+
+        $recoveryMethod = $usedMaster ? 'Master recovery key' : 'Recovery code';
+        app_notification_record_security_event(
+            $usedMaster ? 'master-recovery' : 'recovery-code',
+            $recoveryMethod . ' used',
+            $recoveryMethod . ' was used to reset the password for ' . $user['email'] . ' (' . $user['role'] . ').',
+            [
+                'user_id' => (int) $user['id'],
+                'email'   => (string) $user['email'],
+                'role'    => (string) $user['role'],
+                'actor'   => $recoveryMethod,
+                'icon'    => 'bi-life-preserver',
+                'details' => ['method' => $usedMaster ? 'master-key' : 'recovery-code'],
+            ],
+            $usedMaster ? 'critical' : 'warning'
+        );
 
         return redirect()->to(base_url('login'))->with(
             'success',
