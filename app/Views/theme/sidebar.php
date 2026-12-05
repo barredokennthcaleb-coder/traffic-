@@ -128,7 +128,8 @@
                     $onUsers          = app_nav_section_active('users', $role);
                     $onInspections    = app_nav_section_active('inspections', $role);
                     $onPasswordReqs   = app_nav_section_active('password_requests', $role);
-                    $onSettings       = $onViolationTypes || $onUsers || $onInspections || $onPasswordReqs;
+                    $onEmailDelivery  = app_nav_section_active('email_delivery', $role);
+                    $onSettings       = $onViolationTypes || $onUsers || $onInspections || $onPasswordReqs || $onEmailDelivery;
                 ?>
                 <li class="sidebar-nav-divider" aria-hidden="true"></li>
                 <li class="nav-item mb-1">
@@ -167,6 +168,12 @@
                                 <a class="nav-link <?= $onPasswordReqs ? 'active' : '' ?>" href="<?= base_url('password-reset-requests') ?>" aria-label="Password requests">
                                     <i class="bi bi-shield-lock nav-icon" aria-hidden="true"></i>
                                     <span class="nav-text ms-2">Password Requests</span>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link <?= $onEmailDelivery ? 'active' : '' ?>" href="<?= base_url('email-delivery') ?>" aria-label="Email delivery">
+                                    <i class="bi bi-envelope-at nav-icon" aria-hidden="true"></i>
+                                    <span class="nav-text ms-2">Email Delivery</span>
                                 </a>
                             </li>
                         </ul>

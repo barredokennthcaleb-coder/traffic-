@@ -98,6 +98,13 @@ $routes->group('', ['filter' => 'admin'], function($routes) {
     $routes->post('password-reset-requests/approve/(:num)', 'Admin\PasswordResetRequestController::approve/$1');
     $routes->post('password-reset-requests/decline/(:num)', 'Admin\PasswordResetRequestController::decline/$1');
 
+    // Admin-only Gmail sender setup for recovery-code delivery. The App
+    // Password is encrypted before storage and never rendered back.
+    $routes->get('email-delivery', 'Admin\EmailDeliveryController::index');
+    $routes->post('email-delivery/save', 'Admin\EmailDeliveryController::save');
+    $routes->post('email-delivery/test', 'Admin\EmailDeliveryController::test');
+    $routes->post('email-delivery/clear', 'Admin\EmailDeliveryController::clear');
+
     // Penalty & Payment Routes
     $routes->get('penalties', 'Admin\PenaltyController::index');
     $routes->get('penalties/all', 'Admin\PenaltyController::all');

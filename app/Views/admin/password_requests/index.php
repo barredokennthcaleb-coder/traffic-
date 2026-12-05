@@ -321,6 +321,9 @@ $warningFlash = session()->getFlashdata('warning');
                         </button>
                     </div>
                     <div class="small mt-2 opacity-75"><?= esc((string) ($fallbackCode['email_error'] ?? '')) ?></div>
+                    <div class="small mt-2">
+                        <a class="alert-link fw-semibold" href="<?= base_url('email-delivery') ?>">Fix email delivery</a>
+                    </div>
                 </div>
             </div>
         </div>
@@ -334,9 +337,9 @@ $warningFlash = session()->getFlashdata('warning');
                 <?= esc($mailStatus['message']) ?>
                 <?php if (! $mailStatus['configured']): ?>
                     <div class="mt-1">
-                        Add <code>email.fromEmail</code>, <code>email.SMTPUser</code>, <code>email.SMTPPass</code>
-                        (a Gmail App Password), <code>email.SMTPHost</code>, and <code>email.SMTPPort</code> to
-                        <code>.env</code>. Never put a personal Gmail password there.
+                        <a class="alert-link fw-semibold" href="<?= base_url('email-delivery') ?>">Open Settings &gt; Email Delivery</a>
+                        to add the system Gmail address and its 16-character App Password. Never put a
+                        personal Gmail password there.
                     </div>
                 <?php endif; ?>
             </div>

@@ -18,9 +18,11 @@ class Email extends BaseConfig
     /**
      * The mail sending protocol: mail, sendmail, smtp
      *
-     * Password recovery defaults to Gmail SMTP; add the sender address and
-     * App Password to .env. The service degrades to one-time manual handover
-     * when those credentials are absent or delivery fails.
+     * Password recovery uses Gmail SMTP. The preferred setup is the admin-only
+     * Settings > Email Delivery page, which stores the sender and App Password
+     * encrypted in the database. The email.* values below remain as a
+     * backwards-compatible .env fallback. The service degrades to one-time
+     * manual handover when no sender is configured or delivery fails.
      */
     public string $protocol = 'smtp';
 

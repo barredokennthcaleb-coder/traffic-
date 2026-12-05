@@ -114,9 +114,10 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
         $this->assertSame(1, substr_count($sidebar, "base_url('inspections')"));
         $this->assertSame(1, substr_count($sidebar, "base_url('users')"));
         $this->assertSame(1, substr_count($sidebar, "base_url('password-reset-requests')"));
+        $this->assertSame(1, substr_count($sidebar, "base_url('email-delivery')"));
 
         $this->assertMatchesRegularExpression(
-            '/\$onSettings\s*=\s*\$onViolationTypes\s*\|\|\s*\$onUsers\s*\|\|\s*\$onInspections\s*\|\|\s*\$onPasswordReqs;/',
+            '/\$onSettings\s*=\s*\$onViolationTypes\s*\|\|\s*\$onUsers\s*\|\|\s*\$onInspections\s*\|\|\s*\$onPasswordReqs\s*\|\|\s*\$onEmailDelivery;/',
             $sidebar
         );
         $this->assertStringContainsString('aria-expanded="<?= $onSettings', $sidebar);

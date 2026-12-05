@@ -62,5 +62,6 @@ final class PasswordResetViewRenderTest extends CIUnitTestCase
         $this->assertStringContainsString('name="verified_identity"', $html);
         $this->assertStringContainsString('password-reset-requests/approve/7', $html);
         $this->assertStringContainsString('password-reset-requests/decline/7', $html);
+        $this->assertStringContainsString('email-delivery', $html);
     }
 }

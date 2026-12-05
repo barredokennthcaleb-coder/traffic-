@@ -1508,6 +1508,11 @@ $forgotPasswordPath = $routePath('forgot-password');
                         <button type="button" class="btn btn-sm btn-dark" id="copyRecoveryCode">
                             <i class="bi bi-clipboard me-1"></i>Copy
                         </button>
+                        <?php if (!empty($recoveryCodeOnce['email_failed'])): ?>
+                            <a href="<?= base_url('email-delivery') ?>" class="small fw-semibold">
+                                Fix email delivery
+                            </a>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
@@ -1680,6 +1685,11 @@ $forgotPasswordPath = $routePath('forgot-password');
                                 <i class="bi bi-clipboard me-1"></i> Copy Code
                             </button>
                             <div class="small text-danger mt-2" id="recoveryDeliveryError"></div>
+                            <div class="small mt-2">
+                                <a href="<?= base_url('email-delivery') ?>" class="fw-semibold">
+                                    Set up email delivery
+                                </a>
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer bg-light border-0 py-3 justify-content-center">

@@ -3,7 +3,6 @@
 namespace App\Libraries;
 
 use CodeIgniter\Database\BaseConnection;
-use Config\Services;
 use Throwable;
 
 /**
@@ -560,37 +559,23 @@ class RecoveryCodeService
      */
     public function mailStatus(): array
     {
-        $config   = config('Email');
-        $protocol = strtolower(trim((string) ($config->protocol ?? 'mail')));
-        $from     = trim((string) ($config->fromEmail ?? '')) ?: trim((string) ($config->SMTPUser ?? ''));
+        try {
+            $status = (new EmailDeliveryService())->status();
 
-        $configured = $from !== '' && filter_var($from, FILTER_VALIDATE_EMAIL) !== false;
+            return [
+                'configured' => (bool) ($status['configured'] ?? false),
+                'message'    => (string) ($status['message'] ?? 'Email delivery is not configured.'),
+            ];
+        } catch (Throwable $e) {
+            log_message('error', 'Recovery email status could not be read: {class}', [
+                'class' => $e::class,
+            ]);
 
-        if ($protocol === 'smtp') {
-            $host       = strtolower(trim((string) ($config->SMTPHost ?? '')));
-            $configured = $configured && $host !== '';
-
-            // Gmail always requires an authenticated App Password. Other SMTP
-            // relays (for example a local mail catcher) may intentionally run
-            // without authentication, so only enforce credentials for Gmail.
-            if ($host === 'gmail.com' || str_ends_with($host, '.gmail.com')) {
-                $configured = $configured
-                    && trim((string) ($config->SMTPUser ?? '')) !== ''
-                    && trim((string) ($config->SMTPPass ?? '')) !== '';
-            }
-        }
-
-        if (! $configured) {
             return [
                 'configured' => false,
-                'message'    => 'Email delivery is not configured. Codes will be shown once for manual handover until Gmail SMTP settings are added to .env.',
+                'message'    => 'Email delivery is not configured. Open Settings > Email Delivery to add the sender.',
             ];
         }
-
-        return [
-            'configured' => true,
-            'message'    => 'Recovery codes are sent through the configured mail transport.',
-        ];
     }
 
     /**
@@ -600,80 +585,16 @@ class RecoveryCodeService
      */
     public function sendCodeEmail(array $user, string $code, string $expiresAt, string $adminName): array
     {
-        $to = strtolower(trim((string) ($user['email'] ?? '')));
-
-        if ($to === '' || preg_match('/[\r\n]/', $to) === 1 || ! str_ends_with($to, '@gmail.com') || filter_var($to, FILTER_VALIDATE_EMAIL) === false) {
-            return $this->mailFailure('invalid-recipient', 'The account does not have a valid Gmail address.');
-        }
-
-        $config = config('Email');
-        $from   = trim((string) ($config->fromEmail ?? '')) ?: trim((string) ($config->SMTPUser ?? ''));
-        $name   = trim((string) ($config->fromName ?? '')) ?: 'Traffic System';
-
-        if ($from === '' || filter_var($from, FILTER_VALIDATE_EMAIL) === false) {
-            return $this->mailFailure('sender-not-configured', 'Email delivery is not configured.');
-        }
-
-        $protocol = strtolower(trim((string) ($config->protocol ?? 'mail')));
-        if ($protocol === 'smtp' && trim((string) ($config->SMTPHost ?? '')) === '') {
-            return $this->mailFailure('smtp-not-configured', 'The SMTP server is not configured.');
-        }
-
-        $smtpHost = strtolower(trim((string) ($config->SMTPHost ?? '')));
-
-        if ($protocol === 'smtp'
-            && ($smtpHost === 'gmail.com' || str_ends_with($smtpHost, '.gmail.com'))
-            && (trim((string) ($config->SMTPUser ?? '')) === '' || trim((string) ($config->SMTPPass ?? '')) === '')) {
-            return $this->mailFailure('smtp-credentials-not-configured', 'The Gmail SMTP account is not configured.');
-        }
-
-        $displayName = $this->displayName($user);
-        $expiresText = self::displayTime($expiresAt);
-
         try {
-            $html = view('emails/recovery_code', [
-                'displayName' => $displayName,
-                'code'        => $code,
-                'expiresText' => $expiresText,
-                'adminName'   => $adminName,
-                'minutes'     => self::CODE_TTL_MINUTES,
-            ]);
-
-            $text = view('emails/recovery_code_text', [
-                'displayName' => $displayName,
-                'code'        => $code,
-                'expiresText' => $expiresText,
-                'adminName'   => $adminName,
-                'minutes'     => self::CODE_TTL_MINUTES,
-            ]);
-
-            $email = Services::email($config, false);
-
-            $email->setFrom($from, $name);
-            $email->setReplyTo($from, $name);
-            $email->setTo($to);
-            $email->setSubject('Traffic System - Password recovery code');
-            $email->setMailType('html');
-            $email->setMessage($html);
-            $email->setAltMessage($text);
-
-            if ($email->send(false) !== true) {
-                log_message('error', 'Recovery code email could not be sent for user {id}.', [
-                    'id' => (int) ($user['id'] ?? 0),
-                ]);
-
-                return $this->mailFailure('send-failed', 'The mail server rejected the message.');
-            }
+            return (new EmailDeliveryService())->sendRecoveryCode($user, $code, $expiresAt, $adminName);
         } catch (Throwable $e) {
-            log_message('error', 'Recovery code email failed for user {id}: {message}', [
-                'id'      => (int) ($user['id'] ?? 0),
-                'message' => $e->getMessage(),
+            log_message('error', 'Recovery code email failed for user {id}: {class}', [
+                'id'    => (int) ($user['id'] ?? 0),
+                'class' => $e::class,
             ]);
 
             return $this->mailFailure('send-failed', 'The recovery email could not be prepared or sent.');
         }
-
-        return ['ok' => true, 'reason' => '', 'message' => ''];
     }
 
     /**

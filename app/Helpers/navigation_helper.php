@@ -24,7 +24,7 @@ if (! function_exists('app_nav_section_active')) {
      *
      * @param string $section dashboard|violators|reports|payments|settings|
      *                        users|violations|lookup|profile|inspections|history|
-     *                        password_requests
+     *                        password_requests|email_delivery
      */
     function app_nav_section_active(string $section, ?string $role = ''): bool
     {
@@ -71,6 +71,8 @@ if (! function_exists('app_nav_section_active')) {
                     return strpos($uri, 'users') === 0;
                 case 'password_requests':
                     return strpos($uri, 'password-reset-requests') === 0;
+                case 'email_delivery':
+                    return strpos($uri, 'email-delivery') === 0;
                 case 'inspections':
                     return strpos($uri, 'inspections') === 0;
                 default:
