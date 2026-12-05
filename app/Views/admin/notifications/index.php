@@ -579,15 +579,15 @@
     $securityUnread = (int) ($summary['security_unread_count'] ?? 0);
 
     // Keep the core destinations visible even at zero so the security centre
-    // is discoverable before the first alert arrives. Any future event
+    // is discoverable before the first alert arrives. Any future admin event
     // category still appears automatically when it has activity.
-    $categoryCounts = ['payment' => 0, 'cancellation' => 0, 'security' => 0];
+    $categoryCounts = ['security' => 0, 'system' => 0];
     foreach ($items as $item) {
         $category = strtolower(trim((string) ($item['category'] ?? $item['type'] ?? 'system'))) ?: 'system';
         $categoryCounts[$category] = ($categoryCounts[$category] ?? 0) + 1;
     }
 
-    $categoryOrder = ['payment' => 10, 'cancellation' => 20, 'security' => 30, 'system' => 40];
+    $categoryOrder = ['security' => 10, 'system' => 20];
     uksort($categoryCounts, static function (string $a, string $b) use ($categoryOrder): int {
         $left  = $categoryOrder[$a] ?? 100;
         $right = $categoryOrder[$b] ?? 100;
@@ -600,23 +600,15 @@
     });
 
     $showingNote = $visibleCount > count($items);
-    $initial = static function (string $value): string {
-        if ($value === '') {
-            return '';
-        }
-
-        return function_exists('mb_substr') ? mb_substr($value, 0, 1) : substr($value, 0, 1);
-    };
-    $hues = [222, 262, 160, 32, 340, 190];
 ?>
 <div class="nt-page">
     <header class="nt-header">
         <div class="nt-header-main">
             <span class="nt-header-icon" aria-hidden="true"><i class="bi bi-bell"></i></span>
             <div>
-                <p class="nt-eyebrow">Activity centre</p>
-                <h1 class="nt-title">Notifications</h1>
-                <p class="nt-subtitle">Payments, cancellations, security alerts and system activity in one feed. Opening this page marks new notifications as read.</p>
+                <p class="nt-eyebrow">Admin activity centre</p>
+                <h1 class="nt-title">Admin notifications</h1>
+                <p class="nt-subtitle">Security alerts and admin/system changes only. Opening this page marks new notifications as read.</p>
             </div>
         </div>
         <a class="nt-back" href="<?= base_url('dashboard') ?>">
@@ -643,7 +635,7 @@
     <?php endif; ?>
 
     <section class="nt-panel" aria-labelledby="nt-feed-title">
-        <h2 class="visually-hidden" id="nt-feed-title">Notification feed</h2>
+        <h2 class="visually-hidden" id="nt-feed-title">Admin activity feed</h2>
 
         <div class="nt-toolbar">
             <div class="nt-filters" role="group" aria-label="Filter notifications">
@@ -660,17 +652,13 @@
                     </button>
                 <?php endforeach; ?>
             </div>
-            <a class="nt-link" href="<?= base_url('penalties') ?>">
-                Open penalties
-                <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
-            </a>
         </div>
 
         <?php if ($items === []): ?>
             <div class="nt-empty">
                 <span class="nt-empty-icon" aria-hidden="true"><i class="bi bi-check2"></i></span>
                 <strong>You're all caught up</strong>
-                <span>New payments, cancellations, security alerts and system notices will appear here.</span>
+                <span>New security alerts and admin/system notices will appear here.</span>
             </div>
         <?php else: ?>
             <div class="nt-list" data-nt-list>
@@ -678,9 +666,7 @@
                     <?php
                         $category      = strtolower(trim((string) ($item['category'] ?? $item['type'] ?? 'system'))) ?: 'system';
                         $categoryClass = trim((string) preg_replace('/[^a-z0-9_-]/', '', $category)) ?: 'system';
-                        $type          = (string) ($item['type'] ?? 'payment');
-                        $isLegacy      = in_array($category, ['payment', 'cancellation'], true);
-                        $isCancellation = $category === 'cancellation';
+                        $type          = (string) ($item['type'] ?? 'event');
                         $meta          = app_notification_category_meta($category);
                         $label         = trim((string) ($item['label'] ?? $meta['singular'])) ?: $meta['singular'];
                         $title         = trim((string) ($item['title'] ?? '')) ?: $label;
@@ -691,44 +677,19 @@
                             $severity = 'info';
                         }
                         $icon          = trim((string) ($item['icon'] ?? '')) ?: $meta['icon'];
-                        $key           = trim((string) ($item['key'] ?? ''));
-                        $name          = trim((string) ($item['name'] ?? '')) ?: ($isLegacy ? 'Unknown violator' : '');
-                        $ticket        = trim((string) ($item['ticket'] ?? ''));
-                        $amount        = (float) ($item['amount'] ?? 0);
-                        $offenses      = (int) ($item['violation_count'] ?? 1);
-                        $reason        = trim((string) ($item['reason'] ?? ''));
                         $occurredAt    = (string) ($item['occurred_at'] ?? '');
                         $when          = app_notification_time($occurredAt);
                         $isMuted       = ! empty($item['is_muted']);
                         $url           = (string) ($item['url'] ?? '#');
-
-                        $initials  = '';
-                        $avatarHue = 0;
-                        if ($isLegacy) {
-                            $nameParts = preg_split('/\s+/', $name) ?: [];
-                            $firstPart = (string) ($nameParts[0] ?? '');
-                            $lastPart  = count($nameParts) > 1 ? (string) $nameParts[count($nameParts) - 1] : '';
-                            $initials  = strtoupper($initial($firstPart) . $initial($lastPart)) ?: '?';
-                            $avatarHue = $hues[abs(crc32($key !== '' ? $key : $name)) % count($hues)];
-                        }
-
-                        $ariaLabel = $isLegacy
-                            ? $name . ($ticket !== '' ? ' · ' . $ticket : '')
-                            : $title;
+                        $ariaLabel     = $title;
                     ?>
                     <a class="nt-row"
                        href="<?= esc($url, 'attr') ?>"
                        data-nt-category="<?= esc($categoryClass, 'attr') ?>"
                        data-nt-type="<?= esc($type, 'attr') ?>"
                        <?= $isMuted ? 'aria-label="Turned off notification: ' . esc($ariaLabel, 'attr') . '"' : '' ?>>
-                        <?php if ($isLegacy): ?>
-                            <span class="nt-avatar"
-                                  style="--avatar-hue: <?= (int) $avatarHue ?>;"
-                                  aria-hidden="true"><?= esc($initials) ?></span>
-                        <?php else: ?>
-                            <span class="nt-avatar nt-avatar--event nt-avatar--<?= esc($categoryClass, 'attr') ?>"
-                                  aria-hidden="true"><i class="bi <?= esc($icon, 'attr') ?>"></i></span>
-                        <?php endif; ?>
+                        <span class="nt-avatar nt-avatar--event nt-avatar--<?= esc($categoryClass, 'attr') ?>"
+                              aria-hidden="true"><i class="bi <?= esc($icon, 'attr') ?>"></i></span>
                         <span class="nt-body">
                             <span class="nt-row-head">
                                 <span class="nt-type nt-type--<?= esc($categoryClass, 'attr') ?>">
@@ -743,37 +704,14 @@
                                 <?php endif; ?>
                             </span>
                             <span class="nt-name">
-                                <?php if ($isLegacy): ?>
-                                    <strong><?= esc($name) ?></strong>
-                                    <?php if ($ticket !== ''): ?>
-                                        <span class="nt-ticket"><?= esc($ticket) ?></span>
-                                    <?php endif; ?>
-                                <?php else: ?>
-                                    <strong><?= esc($title) ?></strong>
-                                <?php endif; ?>
+                                <strong><?= esc($title) ?></strong>
                             </span>
                             <span class="nt-meta">
-                                <?php if ($isLegacy): ?>
-                                    <?php if ($isCancellation): ?>
-                                        <?php if ($reason !== ''): ?>
-                                            <span class="nt-reason" title="<?= esc($reason, 'attr') ?>">Reason: <?= esc($reason) ?></span>
-                                        <?php endif; ?>
-                                        <?php if ($offenses > 1): ?>
-                                            <span><?= esc($offenses . ' violations') ?></span>
-                                        <?php endif; ?>
-                                    <?php else: ?>
-                                        <span><strong><?= '₱' . number_format($amount, 2) ?></strong></span>
-                                        <?php if ($offenses > 1): ?>
-                                            <span><?= esc($offenses . ' violations') ?></span>
-                                        <?php endif; ?>
-                                    <?php endif; ?>
-                                <?php else: ?>
-                                    <?php if ($message !== ''): ?>
-                                        <span class="nt-message" title="<?= esc($message, 'attr') ?>"><?= esc($message) ?></span>
-                                    <?php endif; ?>
-                                    <?php if ($occurrences > 1): ?>
-                                        <span class="nt-occurrences">×<?= $occurrences ?> events</span>
-                                    <?php endif; ?>
+                                <?php if ($message !== ''): ?>
+                                    <span class="nt-message" title="<?= esc($message, 'attr') ?>"><?= esc($message) ?></span>
+                                <?php endif; ?>
+                                <?php if ($occurrences > 1): ?>
+                                    <span class="nt-occurrences">×<?= $occurrences ?> events</span>
                                 <?php endif; ?>
                             </span>
                         </span>
@@ -784,7 +722,7 @@
             <div class="nt-filter-empty" data-nt-filter-empty hidden>No notifications match this filter.</div>
             <?php if ($showingNote): ?>
                 <div class="nt-footnote">
-                    Showing the latest <?= count($items) ?> of <?= $visibleCount ?> notifications. Use the bell for a quick view.
+                    Showing the latest <?= count($items) ?> of <?= $visibleCount ?> admin notifications. Use the bell for a quick view.
                 </div>
             <?php endif; ?>
         <?php endif; ?>

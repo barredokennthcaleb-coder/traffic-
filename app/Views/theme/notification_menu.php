@@ -2,11 +2,11 @@
     /**
      * Shared notification trigger + feed shell.
      *
-     * The feed is no longer payment-only: pending citations and enforcer
-     * cancellations share the same row shape, so a new event type only needs a
-     * source in app_admin_notifications() and it will appear here. Each row can
-     * be deleted (dismissed) or switched off and back on without touching the
-     * underlying citation.
+     * The admin bell is an activity feed for admin/security/system events.
+     * Payment and cancellation reports stay in the driver portal. A new admin
+     * event category only needs a notification_events row and it will appear
+     * here. Each row can be dismissed or switched off and back on without
+     * touching the underlying audit record.
      *
      * The inner content lives in notification_feed.php so GET
      * notifications/feed can refresh the panel without a full page reload.

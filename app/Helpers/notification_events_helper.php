@@ -3,17 +3,17 @@
 /**
  * Generic notification events and security signals.
  *
- * Anything in the application can add a notification by calling
+ * Anything in the application can add an admin notification by calling
  * app_notification_event(). The two helpers below wrap the common cases:
- * security-sensitive activity and ordinary system activity. The feed, bell and
- * inbox read these rows alongside the derived payment/cancellation sources, so
- * a future module does not need to edit the notification views just to appear.
+ * security-sensitive activity and ordinary system activity. The admin feed,
+ * bell and inbox read these rows; payment and cancellation reports belong to
+ * the driver portal. A future admin module does not need to edit the
+ * notification views just to appear.
  */
 
 if (! function_exists('app_notification_event_cutoff')) {
     /**
-     * How far back the generic event feed looks. Payment reminders have no
-     * expiry because they are still actionable; security/system events are
+     * How far back the admin event feed looks. Security/system events are
      * historical, so the feed keeps a useful recent window instead of growing
      * forever.
      */

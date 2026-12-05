@@ -64,8 +64,8 @@ class NotificationController extends BaseController
      * Fresh dropdown content for the persistent shell.
      *
      * The admin header survives app-nav swaps, so without this endpoint a
-     * payment or a field cancellation made in another tab would stay invisible
-     * until a hard reload.
+     * security alert or system event raised in another tab would stay
+     * invisible until a hard reload.
      */
     public function feed()
     {
@@ -92,57 +92,34 @@ class NotificationController extends BaseController
     }
 
     /**
-     * Apply a menu action to one notification.
+     * Apply a menu action to one admin notification.
      *
-     * "Delete" only dismisses the notification; it never touches the citation
-     * or the payment record. "Toggle" switches that notification off or back
-     * on. "Unread" and "read" control the per-row acknowledgement state. All
-     * states are scoped to the signed-in admin and keyed by the stored ticket
-     * id, which is also the unique id of a cancelled-ticket history row.
+     * "Delete" only dismisses the notification; it never touches the audit
+     * record. "Toggle" switches that notification off or back on. "Unread" and
+     * "read" control the per-row acknowledgement state. All states are scoped
+     * to the signed-in admin and keyed by the notification_events event key.
      */
     public function action()
     {
         $action = strtolower(trim((string) $this->request->getPost('notification_action')));
         $key    = trim((string) ($this->request->getPost('notification_key') ?? ''));
 
-        // Older markup posted ticket_id; keep it working during a deployment
-        // where a browser still has the previous dropdown cached.
-        if ($key === '') {
-            $key = trim((string) $this->request->getPost('ticket_id'));
-        }
-
         if (! in_array($action, ['delete', 'toggle', 'unread', 'read'], true) || $key === '' || preg_match('/^[A-Za-z0-9._-]{1,80}$/', $key) !== 1) {
             return $this->failure('Invalid notification action.', 422);
         }
 
-        $db = db_connect();
-
-        $isPending = $db->table('violations')
-            ->where('status', 'Pending')
-            ->where('ticket_id', $key)
-            ->countAllResults() > 0;
-
-        // Cancelled tickets keep their history under a "-V<row>" id. That id is
-        // the notification key, so accepting it here is what lets an admin turn
-        // a field cancellation off or delete it just like a payment reminder.
-        $isCancellation = false;
-        if (! $isPending) {
-            $isCancellation = $db->table('violations')
-                ->where('status', 'Cancelled')
-                ->where('ticket_id', $key)
-                ->countAllResults() > 0;
-        }
-
-        // Generic events (security alerts, account notifications, future
-        // modules) use the same dismiss/mute state but live in their own table.
+        // The admin bell only renders admin/security/system events. Rejecting
+        // stale payment/cancellation keys keeps the endpoint in step with the
+        // feed instead of mutating state for rows an admin can no longer see.
         $isEvent = false;
-        if (! $isPending && ! $isCancellation && app_notification_event_table_exists()) {
-            $isEvent = $db->table('notification_events')
+        if (app_notification_event_table_exists()) {
+            $isEvent = db_connect()->table('notification_events')
                 ->where('event_key', $key)
+                ->whereNotIn('category', ['payment', 'cancellation'])
                 ->countAllResults() > 0;
         }
 
-        if (! $isPending && ! $isCancellation && ! $isEvent) {
+        if (! $isEvent) {
             return $this->failure('This notification is no longer available.', 404);
         }
 

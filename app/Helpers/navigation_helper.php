@@ -227,68 +227,68 @@ if (! function_exists('app_notification_apply_action')) {
      *
      * @return array{ok:bool, muted:bool, deleted:bool, unread:bool, message:string}
      */
-    function app_notification_apply_action(string $ticket, string $action): array
+    function app_notification_apply_action(string $key, string $action): array
     {
-        $ticket = trim($ticket);
+        $key = trim($key);
 
-        if ($ticket === '' || ! in_array($action, ['delete', 'toggle', 'unread', 'read'], true)) {
+        if ($key === '' || ! in_array($action, ['delete', 'toggle', 'unread', 'read'], true)) {
             return ['ok' => false, 'muted' => false, 'deleted' => false, 'unread' => false, 'message' => 'Invalid notification action.'];
         }
 
         $state   = app_notification_state();
-        $muted   = in_array($ticket, $state['muted'], true);
-        $unread  = in_array($ticket, $state['unread'], true);
+        $muted   = in_array($key, $state['muted'], true);
+        $unread  = in_array($key, $state['unread'], true);
         $deleted = false;
 
         if ($action === 'delete') {
-            if (! in_array($ticket, $state['dismissed'], true)) {
-                $state['dismissed'][] = $ticket;
+            if (! in_array($key, $state['dismissed'], true)) {
+                $state['dismissed'][] = $key;
             }
             $state['muted'] = array_values(array_filter(
                 $state['muted'],
-                static fn ($value) => $value !== $ticket
+                static fn ($value) => $value !== $key
             ));
             $state['seen'] = array_values(array_filter(
                 $state['seen'],
-                static fn ($value) => $value !== $ticket
+                static fn ($value) => $value !== $key
             ));
             $state['unread'] = array_values(array_filter(
                 $state['unread'],
-                static fn ($value) => $value !== $ticket
+                static fn ($value) => $value !== $key
             ));
             $muted   = false;
             $unread  = false;
             $deleted = true;
             $message = 'Notification removed.';
         } elseif ($action === 'unread') {
-            if (! in_array($ticket, $state['unread'], true)) {
-                $state['unread'][] = $ticket;
+            if (! in_array($key, $state['unread'], true)) {
+                $state['unread'][] = $key;
             }
             $state['seen'] = array_values(array_filter(
                 $state['seen'],
-                static fn ($value) => $value !== $ticket
+                static fn ($value) => $value !== $key
             ));
             $unread  = true;
             $message = 'Notification marked as unread.';
         } elseif ($action === 'read') {
             $state['unread'] = array_values(array_filter(
                 $state['unread'],
-                static fn ($value) => $value !== $ticket
+                static fn ($value) => $value !== $key
             ));
-            if (! in_array($ticket, $state['seen'], true)) {
-                $state['seen'][] = $ticket;
+            if (! in_array($key, $state['seen'], true)) {
+                $state['seen'][] = $key;
             }
             $unread  = false;
             $message = 'Notification marked as read.';
         } elseif ($muted) {
             $state['muted'] = array_values(array_filter(
                 $state['muted'],
-                static fn ($value) => $value !== $ticket
+                static fn ($value) => $value !== $key
             ));
             $muted   = false;
             $message = 'Notification turned on.';
         } else {
-            $state['muted'][] = $ticket;
+            $state['muted'][] = $key;
             $muted            = true;
             $message          = 'Notification turned off.';
         }
@@ -307,7 +307,7 @@ if (! function_exists('app_notification_apply_action')) {
 
 if (! function_exists('app_notification_mark_seen')) {
     /**
-     * Resolve the unread count for the current notification feed.
+     * Resolve the unread count for the current admin activity feed.
      *
      * Opening the bell or the full inbox marks every current notification as
      * seen. That is deliberately broader than the rows that fit in the
@@ -315,53 +315,27 @@ if (! function_exists('app_notification_mark_seen')) {
      * only controls the unread badge and unread styling; the record stays in
      * the inbox until the admin deletes it.
      *
-     * The stored list is replaced on every call so it stays bounded when paid
-     * tickets and old cancellations leave the feed. Items the admin explicitly
-     * marked unread are kept unread until they are marked read.
+     * The stored list is replaced on every call so it stays bounded when old
+     * events leave the feed. Items the admin explicitly marked unread are kept
+     * unread until they are marked read.
      *
      * @return array{ok:bool, marked:int, message:string}
      */
     function app_notification_mark_seen(): array
     {
-        $state  = app_notification_state();
-        $keys   = [];
-        $cutoff = date('Y-m-d H:i:s', strtotime('-30 days'));
+        $state = app_notification_state();
+        $keys  = [];
 
         try {
             $db = db_connect();
 
-            $pendingBuilder = $db->table('violations')
-                ->select('ticket_id')
-                ->where('status', 'Pending');
-
-            $cancelBuilder = $db->table('violations')
-                ->select('ticket_id')
-                ->where('status', 'Cancelled')
-                ->where('updated_at >=', $cutoff);
-
-            if ($state['dismissed'] !== []) {
-                $pendingBuilder->whereNotIn('ticket_id', $state['dismissed']);
-                $cancelBuilder->whereNotIn('ticket_id', $state['dismissed']);
-            }
-
-            $rows = array_merge(
-                $pendingBuilder->groupBy('ticket_id')->get()->getResultArray(),
-                $cancelBuilder->groupBy('ticket_id')->get()->getResultArray()
-            );
-
-            foreach ($rows as $row) {
-                $key = trim((string) ($row['ticket_id'] ?? ''));
-                if ($key !== '') {
-                    $keys[$key] = true;
-                }
-            }
-
-            // Generic events use their event_key in the same per-admin
-            // dismissed/muted/seen lists as ticket ids.
+            // Admin notifications are limited to admin/security/system events.
+            // Payment and cancellation reports belong to the driver portal.
             if (app_notification_event_table_exists()) {
                 $eventBuilder = $db->table('notification_events')
                     ->select('event_key')
-                    ->where('last_seen_at >=', app_notification_event_cutoff());
+                    ->where('last_seen_at >=', app_notification_event_cutoff())
+                    ->whereNotIn('category', ['payment', 'cancellation']);
 
                 if ($state['dismissed'] !== []) {
                     $eventBuilder->whereNotIn('event_key', $state['dismissed']);
@@ -439,29 +413,20 @@ if (! function_exists('app_admin_notification_summary')) {
             'badge'          => $unread > 99 ? '99+' : (string) $unread,
             'count_label'    => $unread . ' unread',
             'aria_label'     => $parts === []
-                ? 'Notifications: nothing new'
-                : 'Notifications: ' . implode(', ', $parts),
+                ? 'Admin notifications: nothing new'
+                : 'Admin notifications: ' . implode(', ', $parts),
         ];
     }
 }
 
 if (! function_exists('app_admin_notifications')) {
     /**
-     * Admin notification feed for the header bell and the full notifications
-     * page.
+     * Admin activity feed for the header bell and the full notifications page.
      *
-     * Three kinds of source feed the panel:
-     *  - citations still waiting to be paid (live, one row per ticket);
-     *  - tickets cancelled in the field (the voided history rows keep the
-     *    reason and the moment the cancellation was written);
-     *  - generic notification_events rows emitted by any module, including the
-     *    security monitor (failed sign-ins, blocked admin access, scanner
-     *    probes and account-safety changes).
-     *
-     * All are normalised into the same item shape so the dropdown, its action
-     * menu and the "See all notifications" page can treat them the same way.
-     * Dismissed items are hidden; turned-off items stay visible (dimmed) so they
-     * can be switched back on without losing the record.
+     * Only admin/security/system events are shown here. Payment and
+     * cancellation reports belong to the driver portal, not the admin change
+     * feed. Dismissed items are hidden; turned-off items stay visible (dimmed)
+     * so they can be switched back on without losing the record.
      *
      * "Unread" is the number of active items that have not been marked seen by
      * opening the bell or the inbox. It is what the badge shows, and it can be
@@ -489,100 +454,26 @@ if (! function_exists('app_admin_notifications')) {
         ];
 
         try {
-            $state        = app_notification_state();
-            $dismissed    = $state['dismissed'];
-            $muted        = $state['muted'];
-            $seen         = $state['seen'];
-            $manualUnread = $state['unread'];
-            $db           = db_connect();
-            $cutoff    = date('Y-m-d H:i:s', strtotime('-30 days'));
-            $eventCutoff = app_notification_event_cutoff();
-
-            $countDistinct = static function ($builder): int {
-                $row = $builder->select('COUNT(DISTINCT ticket_id) AS cnt', false)->get()->getRow();
-
-                return $row ? (int) $row->cnt : 0;
-            };
-
-            // --- Payment notifications -------------------------------------
-            $paymentVisibleBuilder = $db->table('violations')->where('status', 'Pending');
-            if ($dismissed !== []) {
-                $paymentVisibleBuilder->whereNotIn('ticket_id', $dismissed);
-            }
-            $paymentVisible = $countDistinct($paymentVisibleBuilder);
-
-            $paymentMuted = 0;
-            if ($paymentVisible > 0 && $muted !== []) {
-                $mutedBuilder = $db->table('violations')
-                    ->where('status', 'Pending')
-                    ->whereIn('ticket_id', $muted);
-
-                if ($dismissed !== []) {
-                    $mutedBuilder->whereNotIn('ticket_id', $dismissed);
-                }
-
-                $paymentMuted = $countDistinct($mutedBuilder);
-            }
-
-            // --- Cancellation notifications --------------------------------
-            $cancelVisibleBuilder = $db->table('violations')
-                ->where('status', 'Cancelled')
-                ->where('updated_at >=', $cutoff);
-            if ($dismissed !== []) {
-                $cancelVisibleBuilder->whereNotIn('ticket_id', $dismissed);
-            }
-            $cancelVisible = $countDistinct($cancelVisibleBuilder);
-
-            $cancelMuted = 0;
-            if ($cancelVisible > 0 && $muted !== []) {
-                $mutedBuilder = $db->table('violations')
-                    ->where('status', 'Cancelled')
-                    ->where('updated_at >=', $cutoff)
-                    ->whereIn('ticket_id', $muted);
-
-                if ($dismissed !== []) {
-                    $mutedBuilder->whereNotIn('ticket_id', $dismissed);
-                }
-
-                $cancelMuted = $countDistinct($mutedBuilder);
-            }
-
-            // Unread rows exclude turned-off items as well as dismissed and
-            // already-seen ones. The SQL exclusion list is shared by all
-            // sources so an event key can never be counted twice.
+            $state          = app_notification_state();
+            $dismissed      = $state['dismissed'];
+            $muted          = $state['muted'];
+            $seen           = $state['seen'];
+            $manualUnread   = $state['unread'];
+            $db             = db_connect();
+            $eventCutoff    = app_notification_event_cutoff();
             $unreadExcluded = array_values(array_unique(array_merge($dismissed, $muted, $seen)));
 
-            $paymentUnread = 0;
-            if ($paymentVisible > 0) {
-                $unreadBuilder = $db->table('violations')->where('status', 'Pending');
-                if ($unreadExcluded !== []) {
-                    $unreadBuilder->whereNotIn('ticket_id', $unreadExcluded);
-                }
-                $paymentUnread = $countDistinct($unreadBuilder);
-            }
-
-            $cancelUnread = 0;
-            if ($cancelVisible > 0) {
-                $unreadBuilder = $db->table('violations')
-                    ->where('status', 'Cancelled')
-                    ->where('updated_at >=', $cutoff);
-                if ($unreadExcluded !== []) {
-                    $unreadBuilder->whereNotIn('ticket_id', $unreadExcluded);
-                }
-                $cancelUnread = $countDistinct($unreadBuilder);
-            }
-
-            // --- Generic notification events ------------------------------
-            $eventVisible        = 0;
-            $eventMuted          = 0;
-            $eventUnread         = 0;
-            $securityVisible     = 0;
-            $securityUnread      = 0;
+            $eventVisible    = 0;
+            $eventMuted      = 0;
+            $eventUnread     = 0;
+            $securityVisible = 0;
+            $securityUnread  = 0;
 
             if (app_notification_event_table_exists()) {
                 $eventCount = static function (callable $configure) use ($db, $eventCutoff, $dismissed): int {
                     $builder = $db->table('notification_events')
-                        ->where('last_seen_at >=', $eventCutoff);
+                        ->where('last_seen_at >=', $eventCutoff)
+                        ->whereNotIn('category', ['payment', 'cancellation']);
 
                     if ($dismissed !== []) {
                         $builder->whereNotIn('event_key', $dismissed);
@@ -594,7 +485,7 @@ if (! function_exists('app_admin_notifications')) {
                 };
 
                 $eventVisible = $eventCount(static function ($builder): void {
-                    // All active event categories.
+                    // All admin event categories.
                 });
 
                 if ($muted !== []) {
@@ -621,138 +512,19 @@ if (! function_exists('app_admin_notifications')) {
                 });
             }
 
-            $feed['visible_count']         = $paymentVisible + $cancelVisible + $eventVisible;
-            $feed['muted_count']           = $paymentMuted + $cancelMuted + $eventMuted;
-            $feed['count']                 = max(0, $feed['visible_count'] - $feed['muted_count']);
-            $feed['unread_count']          = $paymentUnread + $cancelUnread + $eventUnread;
+            $feed['visible_count']         = $eventVisible;
+            $feed['muted_count']           = $eventMuted;
+            $feed['count']                 = max(0, $eventVisible - $eventMuted);
+            $feed['unread_count']          = $eventUnread;
             $feed['security_count']        = $securityVisible;
             $feed['security_unread_count'] = $securityUnread;
 
-            $displayName = static function (array $row): string {
-                $full = trim((string) ($row['first_name'] ?? '') . ' ' . (string) ($row['last_name'] ?? ''));
-                if ($full !== '') {
-                    return $full;
-                }
-
-                $fallback = trim((string) ($row['driver_name'] ?? ''));
-
-                return $fallback !== '' ? $fallback : 'Unknown violator';
-            };
-
             $items = [];
-            $paymentMeta = app_notification_category_meta('payment');
-            $cancelMeta  = app_notification_category_meta('cancellation');
 
-            // Pending payments: one notification per ticket, not per offence.
-            if ($paymentVisible > 0) {
-                $itemsBuilder = $db->table('violations')
-                    ->select('MIN(id) AS id, ticket_id, MAX(first_name) AS first_name, MAX(last_name) AS last_name, MAX(driver_name) AS driver_name, MAX(violation_date) AS violation_date, SUM(penalty_amount) AS total_amount, COUNT(*) AS violation_count', false)
-                    ->where('status', 'Pending');
-
-                if ($dismissed !== []) {
-                    $itemsBuilder->whereNotIn('ticket_id', $dismissed);
-                }
-
-                $rows = $itemsBuilder
-                    ->groupBy('ticket_id')
-                    ->orderBy('violation_date', 'DESC')
-                    ->limit($limit)
-                    ->get()
-                    ->getResultArray();
-
-                foreach ($rows as $row) {
-                    $key = trim((string) ($row['ticket_id'] ?? ''));
-                    if ($key === '') {
-                        continue;
-                    }
-
-                    $isManualUnread = in_array($key, $manualUnread, true);
-
-                    $items[] = [
-                        'key'             => $key,
-                        'category'        => 'payment',
-                        'type'            => 'payment',
-                        'label'           => $paymentMeta['singular'],
-                        'event'           => false,
-                        'id'              => (int) ($row['id'] ?? 0),
-                        'ticket'          => tct_display_ticket_id($key),
-                        'name'            => $displayName($row),
-                        'amount'          => (float) ($row['total_amount'] ?? 0),
-                        'violation_count' => (int) ($row['violation_count'] ?? 1),
-                        'reason'          => '',
-                        'message'         => '',
-                        'title'           => $paymentMeta['singular'],
-                        'icon'            => $paymentMeta['icon'],
-                        'severity'        => $paymentMeta['severity'],
-                        'occurrences'     => 1,
-                        'occurred_at'     => (string) ($row['violation_date'] ?? ''),
-                        'url'             => base_url('penalties/view/' . (int) ($row['id'] ?? 0)),
-                        'is_muted'        => in_array($key, $muted, true),
-                        'is_seen'         => in_array($key, $seen, true) && ! $isManualUnread,
-                        'is_manual_unread' => $isManualUnread,
-                    ];
-                }
-            }
-
-            // Cancellations: the voided ticket id groups all offences from one
-            // cancellation into a single notification. The printed number is
-            // shown without the internal "-V<row>" suffix.
-            if ($cancelVisible > 0) {
-                $cancelBuilder = $db->table('violations v')
-                    ->select('MIN(v.id) AS id, v.ticket_id, MAX(v.first_name) AS first_name, MAX(v.last_name) AS last_name, MAX(v.driver_name) AS driver_name, MAX(v.violation_date) AS violation_date, MAX(v.updated_at) AS cancelled_at, MAX(v.remarks) AS remarks, COUNT(*) AS violation_count', false)
-                    ->where('v.status', 'Cancelled')
-                    ->where('v.updated_at >=', $cutoff);
-
-                if ($dismissed !== []) {
-                    $cancelBuilder->whereNotIn('v.ticket_id', $dismissed);
-                }
-
-                $rows = $cancelBuilder
-                    ->groupBy('v.ticket_id')
-                    ->orderBy('cancelled_at', 'DESC')
-                    ->limit($limit)
-                    ->get()
-                    ->getResultArray();
-
-                foreach ($rows as $row) {
-                    $key = trim((string) ($row['ticket_id'] ?? ''));
-                    if ($key === '') {
-                        continue;
-                    }
-
-                    $isManualUnread = in_array($key, $manualUnread, true);
-
-                    $items[] = [
-                        'key'             => $key,
-                        'category'        => 'cancellation',
-                        'type'            => 'cancellation',
-                        'label'           => $cancelMeta['singular'],
-                        'event'           => false,
-                        'id'              => (int) ($row['id'] ?? 0),
-                        'ticket'          => tct_display_ticket_id($key),
-                        'name'            => $displayName($row),
-                        'amount'          => 0.0,
-                        'violation_count' => (int) ($row['violation_count'] ?? 1),
-                        'reason'          => trim((string) ($row['remarks'] ?? '')),
-                        'message'         => '',
-                        'title'           => $cancelMeta['singular'],
-                        'icon'            => $cancelMeta['icon'],
-                        'severity'        => $cancelMeta['severity'],
-                        'occurrences'     => 1,
-                        'occurred_at'     => (string) ($row['cancelled_at'] ?? ''),
-                        'url'             => base_url('penalties/view/' . (int) ($row['id'] ?? 0)) . '#cancellation-details',
-                        'is_muted'        => in_array($key, $muted, true),
-                        'is_seen'         => in_array($key, $seen, true) && ! $isManualUnread,
-                        'is_manual_unread' => $isManualUnread,
-                    ];
-                }
-            }
-
-            // Generic events: each row is already a notification. The event
-            // key is the same key the per-admin state file uses.
             if ($eventVisible > 0) {
                 $eventBuilder = $db->table('notification_events')
-                    ->where('last_seen_at >=', $eventCutoff);
+                    ->where('last_seen_at >=', $eventCutoff)
+                    ->whereNotIn('category', ['payment', 'cancellation']);
 
                 if ($dismissed !== []) {
                     $eventBuilder->whereNotIn('event_key', $dismissed);
@@ -779,34 +551,33 @@ if (! function_exists('app_admin_notifications')) {
                     }
 
                     $items[] = [
-                        'key'             => $key,
-                        'category'        => $category,
-                        'type'            => (string) ($row['type'] ?? 'event'),
-                        'label'           => $meta['singular'],
-                        'event'           => true,
-                        'id'              => (int) ($row['id'] ?? 0),
-                        'ticket'          => '',
-                        'name'            => trim((string) ($row['actor'] ?? '')),
-                        'amount'          => 0.0,
-                        'violation_count' => 0,
-                        'reason'          => '',
-                        'message'         => trim((string) ($row['message'] ?? '')),
-                        'title'           => trim((string) ($row['title'] ?? '')) ?: $meta['singular'],
-                        'icon'            => trim((string) ($row['icon'] ?? '')) ?: $meta['icon'],
-                        'severity'        => (string) ($row['severity'] ?? $meta['severity']),
-                        'occurrences'     => max(1, (int) ($row['occurrences'] ?? 1)),
-                        'occurred_at'     => (string) ($row['last_seen_at'] ?? ''),
-                        'url'             => $eventUrl,
-                        'is_muted'        => in_array($key, $muted, true),
-                        'is_seen'         => in_array($key, $seen, true) && ! $isManualUnread,
+                        'key'              => $key,
+                        'category'         => $category,
+                        'type'             => (string) ($row['type'] ?? 'event'),
+                        'label'            => $meta['singular'],
+                        'event'            => true,
+                        'id'               => (int) ($row['id'] ?? 0),
+                        'ticket'           => '',
+                        'name'             => trim((string) ($row['actor'] ?? '')),
+                        'amount'           => 0.0,
+                        'violation_count'  => 0,
+                        'reason'           => '',
+                        'message'          => trim((string) ($row['message'] ?? '')),
+                        'title'            => trim((string) ($row['title'] ?? '')) ?: $meta['singular'],
+                        'icon'             => trim((string) ($row['icon'] ?? '')) ?: $meta['icon'],
+                        'severity'         => (string) ($row['severity'] ?? $meta['severity']),
+                        'occurrences'      => max(1, (int) ($row['occurrences'] ?? 1)),
+                        'occurred_at'      => (string) ($row['last_seen_at'] ?? ''),
+                        'url'              => $eventUrl,
+                        'is_muted'         => in_array($key, $muted, true),
+                        'is_seen'          => in_array($key, $seen, true) && ! $isManualUnread,
                         'is_manual_unread' => $isManualUnread,
                     ];
                 }
             }
 
             // Newest activity first. Keys break ties so the order is stable
-            // when a cancelled ticket and its reissued number share a
-            // timestamp.
+            // when two events share a timestamp.
             usort($items, static function (array $a, array $b): int {
                 $left  = strtotime((string) ($a['occurred_at'] ?? '')) ?: 0;
                 $right = strtotime((string) ($b['occurred_at'] ?? '')) ?: 0;
