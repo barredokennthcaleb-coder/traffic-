@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Libraries\RecoveryCodeService;
 use App\Models\UserModel;
 use App\Models\ViolatorRecord;
 
@@ -568,8 +569,11 @@ class UserController extends BaseController
 
         // No-JS fallback: reuse the one-time code banner on the directory.
         session()->setFlashdata('recovery_code_once', [
-            'username' => $data['username'],
-            'code'     => $setupCode,
+            'username'           => $data['username'],
+            'code'               => $setupCode,
+            'expires_at_display' => \App\Libraries\RecoveryCodeService::displayTime(
+                date('Y-m-d H:i:s', strtotime('+' . RecoveryCodeService::SETUP_CODE_TTL_HOURS . ' hours'))
+            ),
         ]);
 
         $flash = 'Gmail account registered. Hand the one-time setup code to ' . $data['username'] . '.';
@@ -1033,10 +1037,13 @@ class UserController extends BaseController
     }
 
     /**
-     * Issue a one-time recovery code for an account. The plaintext code is
-     * flashed to the next page exactly once (for the admin to write down or
-     * hand over); only its bcrypt hash is stored, and it is burned after a
-     * successful reset on the Forgot Password page.
+     * Issue a one-time recovery code for an account.
+     *
+     * The administrator must explicitly confirm that the account owner's
+     * identity was verified. The code is emailed to the registered Gmail
+     * address; only when that delivery fails is the plaintext code shown once
+     * for manual handover. Every code still gets a request record so there is
+     * an audit trail even for walk-in requests.
      */
     public function generateRecoveryCode($id = null)
     {
@@ -1046,63 +1053,110 @@ class UserController extends BaseController
             if ($this->request->isAJAX()) {
                 return $this->response->setJSON(['success' => false, 'message' => 'User not found.']);
             }
+
             return redirect()->to($this->usersPath())->with('error', 'User not found.');
         }
 
-        // 12 hex characters in three readable groups = 48 bits of entropy.
-        // The Forgot Password page is rate-limited on top of that, so blind
-        // guessing is hopeless.
-        $code       = strtoupper(implode('-', str_split(bin2hex(random_bytes(6)), 4)));
-        $normalized = $this->normalizeRecoveryCode($code);
+        // The checkbox is enforced server-side, not merely by the browser.
+        if ((string) $this->request->getPost('verified_identity') !== '1') {
+            $message = 'Confirm that you verified the account owner\'s identity before generating a code.';
 
-        if (! $this->userModel->update($id, [
-            'recovery_code_hash'   => password_hash($normalized, PASSWORD_DEFAULT),
-            'recovery_code_set_at' => date('Y-m-d H:i:s'),
-        ])) {
             if ($this->request->isAJAX()) {
-                return $this->response->setJSON(['success' => false, 'message' => 'Failed to generate a recovery code.']);
+                return $this->response->setStatusCode(422)->setJSON([
+                    'success' => false,
+                    'message' => $message,
+                ]);
             }
-            return redirect()->to($this->usersPath())->with('error', 'Failed to generate a recovery code.');
+
+            return redirect()->to($this->usersPath())->with('error', $message);
         }
 
-        log_message('info', 'Recovery code generated for user {id} by admin {admin}.', [
-            'id'    => $user['id'],
-            'admin' => session()->get('id'),
-        ]);
+        // A second click must not invalidate a code that was just emailed.
+        $throttler = \Config\Services::throttler();
+        $throttleKey = 'recovery-generate-' . (int) $user['id'];
+
+        if (! $throttler->check($throttleKey, 1, MINUTE)) {
+            $message = 'A recovery code was generated for this account very recently. Please wait a minute before generating another.';
+
+            if ($this->request->isAJAX()) {
+                return $this->response->setStatusCode(429)->setJSON([
+                    'success' => false,
+                    'message' => $message,
+                ]);
+            }
+
+            return redirect()->to($this->usersPath())->with('error', $message);
+        }
 
         $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
+        $adminId   = (int) session()->get('id');
+        $result    = (new RecoveryCodeService())->generateDirect((int) $user['id'], $adminId, $adminName);
+
+        if (! $result['ok']) {
+            if ($this->request->isAJAX()) {
+                return $this->response->setStatusCode(422)->setJSON([
+                    'success' => false,
+                    'message' => $result['message'],
+                ]);
+            }
+
+            return redirect()->to($this->usersPath())->with('error', $result['message']);
+        }
+
         app_notification_record_security_event(
             'recovery-code-generated',
             'Recovery code generated',
-            $adminName . ' generated a new one-time recovery code for ' . $user['username'] . ' (' . $user['email'] . ').',
+            $adminName . ' generated a new one-time recovery code for ' . $user['username'] . ' (' . $user['email'] . '). '
+                . ($result['email_sent'] ? 'It was emailed to ' . $result['email_masked'] . '.' : 'Email delivery failed; the code was shown once for manual handover.'),
             [
                 'user_id' => (int) $user['id'],
                 'email'   => (string) $user['email'],
                 'role'    => (string) ($user['role'] ?? ''),
-                'url'     => base_url('users/edit/' . (int) $user['id']),
+                'url'     => base_url('password-reset-requests') . '#request-' . (int) ($result['request_id'] ?? 0),
                 'icon'    => 'bi-life-preserver',
-                'details' => ['action' => 'recovery-code-generated'],
+                'details' => [
+                    'action'      => 'recovery-code-generated',
+                    'request_id'  => (int) ($result['request_id'] ?? 0),
+                    'email_sent'  => (bool) $result['email_sent'],
+                ],
             ],
             'warning'
         );
 
-        // AJAX: return the code directly in the response (shown in-modal).
+        // AJAX: return the code only when email delivery failed. On a successful
+        // send the code never leaves the server.
         if ($this->request->isAJAX()) {
-            return $this->response->setJSON([
-                'success'  => true,
-                'username' => $user['username'],
-                'code'     => $code,
-            ]);
+            $payload = [
+                'success'            => true,
+                'username'           => $user['username'],
+                'email_sent'         => (bool) $result['email_sent'],
+                'email_masked'       => $result['email_masked'],
+                'expires_at_display' => $result['expires_at_display'],
+                'message'            => $result['message'],
+            ];
+
+            if (! $result['email_sent']) {
+                $payload['code']           = $result['code'];
+                $payload['delivery_error'] = $result['email_error'];
+            }
+
+            return $this->response->setJSON($payload);
         }
 
-        // Fallback: flash-based redirect for non-JS browsers.
+        if ($result['email_sent']) {
+            return redirect()->to($this->usersPath() . ($user['role'] ? '?role=' . $user['role'] : ''))
+                ->with('success', 'A recovery code was emailed to ' . $result['email_masked'] . '.');
+        }
+
         session()->setFlashdata('recovery_code_once', [
-            'username' => $user['username'],
-            'code'     => $code,
+            'username'           => $user['username'],
+            'code'               => $result['code'],
+            'email_failed'       => true,
+            'expires_at_display' => $result['expires_at_display'],
         ]);
 
         return redirect()->to($this->usersPath() . ($user['role'] ? '?role=' . $user['role'] : ''))
-            ->with('success', 'A new recovery code was generated for ' . $user['username'] . '. It is shown once on this page.');
+            ->with('warning', 'A recovery code was generated, but email delivery failed. Hand it to the verified account owner now.');
     }
 
     /**

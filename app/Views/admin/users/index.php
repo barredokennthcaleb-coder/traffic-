@@ -13,6 +13,7 @@ $routePath = static function (string $route): string {
     return is_string($path) && $path !== '' ? $path : '/' . ltrim($route, '/');
 };
 $usersPath          = $routePath('users');
+$requestsPath       = $routePath('password-reset-requests');
 $forgotPasswordPath = $routePath('forgot-password');
 ?>
 
@@ -1334,11 +1335,17 @@ $forgotPasswordPath = $routePath('forgot-password');
         </div>
         <!-- JS opens the quick-registration modal; without JS the href is a
              working link to the full create page. -->
-        <a href="<?= esc($usersPath) ?>/create" id="addUserBtn" class="btn btn-add-user px-4 py-2.5 shadow-sm d-inline-flex align-items-center justify-content-center"
-           data-bs-toggle="modal" data-bs-target="#addUserModal" aria-controls="addUserModal">
-            <i class="bi bi-person-plus-fill me-2 fs-6"></i>
-            <span>Add New User</span>
-        </a>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="<?= esc($requestsPath) ?>" class="btn btn-outline-secondary px-3 py-2.5 d-inline-flex align-items-center justify-content-center">
+                <i class="bi bi-shield-lock me-2" aria-hidden="true"></i>
+                <span>Password Requests</span>
+            </a>
+            <a href="<?= esc($usersPath) ?>/create" id="addUserBtn" class="btn btn-add-user px-4 py-2.5 shadow-sm d-inline-flex align-items-center justify-content-center"
+               data-bs-toggle="modal" data-bs-target="#addUserModal" aria-controls="addUserModal">
+                <i class="bi bi-person-plus-fill me-2 fs-6"></i>
+                <span>Add New User</span>
+            </a>
+        </div>
     </div>
 
     <!-- Quick Stats Cards (3 Columns: Total Users, Admins, Enforcers) -->
@@ -1480,10 +1487,21 @@ $forgotPasswordPath = $routePath('forgot-password');
                     <i class="bi bi-shield-lock-fill fs-5"></i>
                 </div>
                 <div class="flex-grow-1">
-                    <h6 class="fw-bold mb-1">Recovery code for <?= esc($recoveryCodeOnce['username'] ?? 'this account') ?> — shown only once</h6>
+                    <h6 class="fw-bold mb-1">
+                        <?= !empty($recoveryCodeOnce['email_failed']) ? 'Email delivery failed' : 'One-time setup code' ?>
+                        for <?= esc($recoveryCodeOnce['username'] ?? 'this account') ?> &mdash; shown only once
+                    </h6>
                     <p class="small mb-2 text-dark">
-                        Write it down or hand it to the account owner now. It works <strong>one time</strong> on the
-                        Forgot Password page and can never be viewed again.
+                        <?php if (!empty($recoveryCodeOnce['email_failed'])): ?>
+                            The code could not be emailed. Hand it to the verified account owner now. It works
+                            <strong>one time</strong> on the Forgot Password page and can never be viewed again.
+                        <?php else: ?>
+                            Hand it to the account owner now. It works <strong>one time</strong> on the Forgot Password
+                            page and can never be viewed again.
+                        <?php endif; ?>
+                        <?php if (!empty($recoveryCodeOnce['expires_at_display'])): ?>
+                            It expires at <strong><?= esc((string) $recoveryCodeOnce['expires_at_display']) ?></strong>.
+                        <?php endif; ?>
                     </p>
                     <div class="d-flex align-items-center gap-2 flex-wrap">
                         <code id="recoveryCodeValue" class="fs-5 fw-bold px-3 py-2 bg-dark text-warning rounded-3" style="letter-spacing: 2px;"><?= esc($recoveryCodeOnce['code']) ?></code>
@@ -1582,7 +1600,7 @@ $forgotPasswordPath = $routePath('forgot-password');
                     <div class="bg-info text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
                         <i class="bi bi-shield-plus"></i>
                     </div>
-                    <h5 class="modal-title fw-bold text-dark mb-0" id="recoveryCodeModalTitle">Generate Recovery Code</h5>
+                    <h5 class="modal-title fw-bold text-dark mb-0" id="recoveryCodeModalTitle">Email Recovery Code</h5>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -1600,39 +1618,69 @@ $forgotPasswordPath = $routePath('forgot-password');
                             </div>
                         </div>
 
-                        <div class="alert alert-warning border-0 bg-warning bg-opacity-10 text-dark small mb-0 d-flex align-items-start gap-2" role="alert">
+                        <div class="alert alert-warning border-0 bg-warning bg-opacity-10 text-dark small mb-3 d-flex align-items-start gap-2" role="alert">
                             <i class="bi bi-shield-exclamation text-warning fs-6 mt-0.5"></i>
                             <div>
-                                Only continue if you have <strong>verified the person's identity</strong> (in person or by a
-                                known contact). The code is shown <strong>once</strong>, works a <strong>single time</strong>
-                                on the Forgot Password page, and replaces any previous code for this account.
+                                Only continue after you have <strong>verified the person's identity</strong> (in person
+                                or by a known contact). The code is emailed to the account's registered Gmail, works a
+                                <strong>single time</strong>, expires after
+                                <?= (int) \App\Libraries\RecoveryCodeService::CODE_TTL_MINUTES ?> minutes, and replaces
+                                any previous code. If email delivery fails, it is shown once here for manual handover.
                             </div>
+                        </div>
+
+                        <div class="form-check border rounded-3 p-3 bg-light">
+                            <input class="form-check-input ms-0 me-2" type="checkbox" name="verified_identity"
+                                   id="recoveryVerifiedIdentity" value="1" required>
+                            <label class="form-check-label small fw-semibold" for="recoveryVerifiedIdentity">
+                                I verified this person's identity and confirmed they asked for a password reset.
+                            </label>
                         </div>
                     </div>
                     <div class="modal-footer bg-light border-0 py-3">
                         <button type="button" class="btn btn-light px-3" data-bs-dismiss="modal">Cancel</button>
                         <button type="submit" class="btn btn-primary px-4 fw-bold shadow text-white" id="recoveryGenerateBtn" style="background:#0d6efd; border-color:#0d6efd;">
-                            <i class="bi bi-shield-plus me-1"></i> Generate Code
+                            <i class="bi bi-envelope-check me-1"></i> Verify &amp; Email Code
                         </button>
                     </div>
                 </div>
 
-                <!-- Step 2: Code Revealed -->
+                <!-- Step 2: Code issued (email result or one-time fallback) -->
                 <div id="recoveryStep2" class="d-none">
                     <div class="modal-body p-4 text-center">
-                        <div class="mb-3">
+                        <div id="recoveryEmailSuccess" class="d-none">
                             <div class="bg-success bg-opacity-10 text-success rounded-circle d-inline-flex align-items-center justify-content-center mb-2" style="width: 56px; height: 56px;">
-                                <i class="bi bi-shield-check fs-2"></i>
+                                <i class="bi bi-envelope-check fs-2"></i>
                             </div>
-                            <h6 class="fw-bold mb-1">Recovery code for <span id="recoveryUsernameResult" class="text-info"></span></h6>
-                            <p class="small text-muted mb-0">Write it down or hand it to the account owner now. It works <strong>one time</strong> on the Forgot Password page and can never be viewed again.</p>
+                            <h6 class="fw-bold mb-1">Code emailed for <span id="recoveryUsernameResult" class="text-info"></span></h6>
+                            <p class="small text-muted mb-2">
+                                The one-time code was sent to <strong id="recoveryEmailAddress"></strong>.
+                                It works once and expires at <strong id="recoveryEmailExpires"></strong>.
+                            </p>
+                            <div class="alert alert-info border-0 small text-start mb-0">
+                                <i class="bi bi-info-circle me-1"></i>
+                                Ask the account owner to check their Gmail inbox and spam folder. For security, the code
+                                is not displayed here.
+                            </div>
                         </div>
-                        <div class="d-flex align-items-center justify-content-center gap-2 flex-wrap mb-3">
-                            <code id="recoveryCodeResult" class="fs-3 fw-bold px-4 py-2 bg-dark text-warning rounded-3 d-inline-block" style="letter-spacing: 3px;"></code>
+
+                        <div id="recoveryManualBlock" class="d-none">
+                            <div class="bg-warning bg-opacity-10 text-warning rounded-circle d-inline-flex align-items-center justify-content-center mb-2" style="width: 56px; height: 56px;">
+                                <i class="bi bi-envelope-exclamation fs-2"></i>
+                            </div>
+                            <h6 class="fw-bold mb-1">Email delivery failed for <span id="recoveryUsernameResultFallback" class="text-info"></span></h6>
+                            <p class="small text-muted mb-2">
+                                Hand this code to the verified account owner now. It works <strong>one time</strong> and
+                                will never be shown again. Expires at <strong id="recoveryFallbackExpires"></strong>.
+                            </p>
+                            <div class="d-flex align-items-center justify-content-center gap-2 flex-wrap mb-3">
+                                <code id="recoveryCodeResult" class="fs-3 fw-bold px-4 py-2 bg-dark text-warning rounded-3 d-inline-block" style="letter-spacing: 3px;"></code>
+                            </div>
+                            <button type="button" class="btn btn-dark btn-sm px-3" id="copyRecoveryCodeModal">
+                                <i class="bi bi-clipboard me-1"></i> Copy Code
+                            </button>
+                            <div class="small text-danger mt-2" id="recoveryDeliveryError"></div>
                         </div>
-                        <button type="button" class="btn btn-dark btn-sm px-3" id="copyRecoveryCodeModal">
-                            <i class="bi bi-clipboard me-1"></i> Copy Code
-                        </button>
                     </div>
                     <div class="modal-footer bg-light border-0 py-3 justify-content-center">
                         <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">
@@ -1840,7 +1888,7 @@ $forgotPasswordPath = $routePath('forgot-password');
                          style="font-size: 0.68rem; letter-spacing: 0.07em;">One-time setup code</div>
                     <code class="add-user-code" id="addUserSetupCode"></code>
                     <div class="add-user-help mt-2" id="addUserCodeHelp">
-                        Shown only once and works only once, on the Forgot Password page.
+                        Shown only once and works only once, on the Forgot Password page. It expires 24 hours after registration.
                     </div>
 
                     <div class="d-flex justify-content-center gap-2 flex-wrap mt-3">
@@ -2146,7 +2194,15 @@ $forgotPasswordPath = $routePath('forgot-password');
         const recoveryStep2 = document.getElementById('recoveryStep2');
         const recoveryGenerateBtn = document.getElementById('recoveryGenerateBtn');
         const recoveryUsernameResult = document.getElementById('recoveryUsernameResult');
+        const recoveryUsernameResultFallback = document.getElementById('recoveryUsernameResultFallback');
         const recoveryCodeResult = document.getElementById('recoveryCodeResult');
+        const recoveryEmailSuccess = document.getElementById('recoveryEmailSuccess');
+        const recoveryManualBlock = document.getElementById('recoveryManualBlock');
+        const recoveryEmailAddress = document.getElementById('recoveryEmailAddress');
+        const recoveryEmailExpires = document.getElementById('recoveryEmailExpires');
+        const recoveryFallbackExpires = document.getElementById('recoveryFallbackExpires');
+        const recoveryDeliveryError = document.getElementById('recoveryDeliveryError');
+        const recoveryVerifiedIdentity = document.getElementById('recoveryVerifiedIdentity');
         const copyRecoveryCodeModal = document.getElementById('copyRecoveryCodeModal');
 
         document.addEventListener('click', function (e) {
@@ -2166,9 +2222,12 @@ $forgotPasswordPath = $routePath('forgot-password');
                 if (recoveryCodeForm) recoveryCodeForm.action = `${USERS_PATH}/recovery-code/${recoveryBtn.dataset.id}`;
                 if (recoveryStep1) recoveryStep1.classList.remove('d-none');
                 if (recoveryStep2) recoveryStep2.classList.add('d-none');
+                if (recoveryEmailSuccess) recoveryEmailSuccess.classList.add('d-none');
+                if (recoveryManualBlock) recoveryManualBlock.classList.add('d-none');
+                if (recoveryVerifiedIdentity) recoveryVerifiedIdentity.checked = false;
                 if (recoveryGenerateBtn) {
                     recoveryGenerateBtn.disabled = false;
-                    recoveryGenerateBtn.innerHTML = '<i class="bi bi-shield-plus me-1"></i> Generate Code';
+                    recoveryGenerateBtn.innerHTML = '<i class="bi bi-envelope-check me-1"></i> Verify &amp; Email Code';
                 }
                 if (copyRecoveryCodeModal) copyRecoveryCodeModal.innerHTML = '<i class="bi bi-clipboard me-1"></i> Copy Code';
                 if (recoveryModal) recoveryModal.show();
@@ -2216,7 +2275,7 @@ $forgotPasswordPath = $routePath('forgot-password');
                 const restore = () => {
                     if (recoveryGenerateBtn) {
                         recoveryGenerateBtn.disabled = false;
-                        recoveryGenerateBtn.innerHTML = '<i class="bi bi-shield-plus me-1"></i> Generate Code';
+                        recoveryGenerateBtn.innerHTML = '<i class="bi bi-envelope-check me-1"></i> Verify &amp; Email Code';
                     }
                 };
                 try {
@@ -2228,7 +2287,19 @@ $forgotPasswordPath = $routePath('forgot-password');
                     const data = await res.json();
                     if (data.success) {
                         if (recoveryUsernameResult) recoveryUsernameResult.textContent = data.username;
-                        if (recoveryCodeResult) recoveryCodeResult.textContent = data.code;
+                        if (recoveryUsernameResultFallback) recoveryUsernameResultFallback.textContent = data.username;
+                        if (data.email_sent) {
+                            if (recoveryEmailAddress) recoveryEmailAddress.textContent = data.email_masked;
+                            if (recoveryEmailExpires) recoveryEmailExpires.textContent = data.expires_at_display || '';
+                            if (recoveryEmailSuccess) recoveryEmailSuccess.classList.remove('d-none');
+                            if (recoveryManualBlock) recoveryManualBlock.classList.add('d-none');
+                        } else {
+                            if (recoveryCodeResult) recoveryCodeResult.textContent = data.code || '';
+                            if (recoveryFallbackExpires) recoveryFallbackExpires.textContent = data.expires_at_display || '';
+                            if (recoveryDeliveryError) recoveryDeliveryError.textContent = data.delivery_error || '';
+                            if (recoveryManualBlock) recoveryManualBlock.classList.remove('d-none');
+                            if (recoveryEmailSuccess) recoveryEmailSuccess.classList.add('d-none');
+                        }
                         if (recoveryStep1) recoveryStep1.classList.add('d-none');
                         if (recoveryStep2) recoveryStep2.classList.remove('d-none');
                     } else {

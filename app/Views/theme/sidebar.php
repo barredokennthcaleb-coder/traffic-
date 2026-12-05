@@ -127,7 +127,8 @@
                     $onViolationTypes = app_nav_section_active('settings', $role);
                     $onUsers          = app_nav_section_active('users', $role);
                     $onInspections    = app_nav_section_active('inspections', $role);
-                    $onSettings       = $onViolationTypes || $onUsers || $onInspections;
+                    $onPasswordReqs   = app_nav_section_active('password_requests', $role);
+                    $onSettings       = $onViolationTypes || $onUsers || $onInspections || $onPasswordReqs;
                 ?>
                 <li class="sidebar-nav-divider" aria-hidden="true"></li>
                 <li class="nav-item mb-1">
@@ -160,6 +161,12 @@
                                 <a class="nav-link <?= $onUsers ? 'active' : '' ?>" href="<?= base_url('users') ?>" aria-label="Users">
                                     <i class="bi bi-people nav-icon" aria-hidden="true"></i>
                                     <span class="nav-text ms-2">Users</span>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link <?= $onPasswordReqs ? 'active' : '' ?>" href="<?= base_url('password-reset-requests') ?>" aria-label="Password requests">
+                                    <i class="bi bi-shield-lock nav-icon" aria-hidden="true"></i>
+                                    <span class="nav-text ms-2">Password Requests</span>
                                 </a>
                             </li>
                         </ul>

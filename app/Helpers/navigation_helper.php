@@ -23,7 +23,8 @@ if (! function_exists('app_nav_section_active')) {
      * True when $uri belongs to $section for $role.
      *
      * @param string $section dashboard|violators|reports|payments|settings|
-     *                        users|violations|lookup|profile|inspections|history
+     *                        users|violations|lookup|profile|inspections|history|
+     *                        password_requests
      */
     function app_nav_section_active(string $section, ?string $role = ''): bool
     {
@@ -68,6 +69,8 @@ if (! function_exists('app_nav_section_active')) {
                     return strpos($uri, 'violation-types') === 0;
                 case 'users':
                     return strpos($uri, 'users') === 0;
+                case 'password_requests':
+                    return strpos($uri, 'password-reset-requests') === 0;
                 case 'inspections':
                     return strpos($uri, 'inspections') === 0;
                 default:

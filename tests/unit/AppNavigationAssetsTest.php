@@ -108,13 +108,15 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
         $this->assertStringContainsString("base_url('inspections')", $group);
         $this->assertStringContainsString("base_url('violation-types')", $group);
         $this->assertStringContainsString("base_url('users')", $group);
+        $this->assertStringContainsString("base_url('password-reset-requests')", $group);
 
         // No duplicate top-level rows survived the restore.
         $this->assertSame(1, substr_count($sidebar, "base_url('inspections')"));
         $this->assertSame(1, substr_count($sidebar, "base_url('users')"));
+        $this->assertSame(1, substr_count($sidebar, "base_url('password-reset-requests')"));
 
         $this->assertMatchesRegularExpression(
-            '/\$onSettings\s*=\s*\$onViolationTypes\s*\|\|\s*\$onUsers\s*\|\|\s*\$onInspections;/',
+            '/\$onSettings\s*=\s*\$onViolationTypes\s*\|\|\s*\$onUsers\s*\|\|\s*\$onInspections\s*\|\|\s*\$onPasswordReqs;/',
             $sidebar
         );
         $this->assertStringContainsString('aria-expanded="<?= $onSettings', $sidebar);

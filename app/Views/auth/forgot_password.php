@@ -148,7 +148,7 @@
     <div class="reset-shell">
         <div class="form-head">
             <h2>Forgot your password?</h2>
-            <p>Enter your email and your one-time recovery code, then choose a new password.</p>
+            <p>Request a one-time code from the administrator, then use it with your registered Gmail address to choose a new password.</p>
         </div>
 
         <?php if (session()->getFlashdata('error')) : ?>
@@ -183,7 +183,16 @@
                            placeholder="XXXX-XXXX-XXXX" required autocomplete="off" spellcheck="false"
                            autocapitalize="characters">
                 </div>
-                <div class="small mt-1" style="color:#9caad6;">Ask the administrator for your one-time recovery code.</div>
+                <div class="small mt-1" style="color:#9caad6;">
+                    The administrator must verify your request before a code is sent to your registered Gmail.
+                    <button type="submit"
+                            formaction="<?= base_url('forgot-password/request') ?>"
+                            formnovalidate
+                            class="btn btn-link btn-sm p-0 align-baseline fw-semibold text-decoration-none"
+                            style="color:#7dd3fc;">
+                        Request a code
+                    </button>
+                </div>
             </div>
 
             <div class="mb-3">

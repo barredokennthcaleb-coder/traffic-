@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Libraries\GoogleAuth;
+use App\Libraries\RecoveryCodeService;
 use App\Libraries\RememberMe;
 use App\Models\UserModel;
 
@@ -213,6 +214,77 @@ class AuthController extends BaseController
         return view('auth/forgot_password');
     }
 
+    /**
+     * Ask the administrator for a recovery code.
+     *
+     * This endpoint deliberately never issues or emails a code. It only
+     * creates a pending request after the administrator can verify the
+     * requester. The response is identical for every address so the public
+     * page cannot be used to discover which Gmail accounts exist.
+     */
+    public function requestRecoveryCode()
+    {
+        $genericMessage = 'If that Gmail address belongs to an active account, the administrator has been notified. '
+            . 'A one-time code will be emailed to the account\'s registered Gmail only after the request is verified.';
+
+        $email = strtolower(trim((string) $this->request->getPost('email')));
+        $ip    = (string) $this->request->getIPAddress();
+
+        $throttler = \Config\Services::throttler();
+        $ipKey     = 'recovery-request-ip-' . md5($ip);
+        $emailKey  = 'recovery-request-email-' . md5($email);
+
+        // A single IP can trigger five requests per hour; one address can
+        // trigger three. The generic response is returned even when throttled
+        // so the limit does not disclose whether an address is registered.
+        $allowed = $throttler->check($ipKey, 5, HOUR);
+
+        if ($allowed && $email !== '' && strlen($email) <= 254) {
+            $allowed = $throttler->check($emailKey, 3, HOUR);
+        }
+
+        if (! $allowed) {
+            log_message('warning', 'Password reset request throttled from IP {ip}.', ['ip' => $ip]);
+
+            $this->rememberRecoveryEmail($email);
+            return redirect()->back()->with('success', $genericMessage);
+        }
+
+        if ($email === '' || strlen($email) > 254 || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            $this->rememberRecoveryEmail($email);
+            return redirect()->back()->with('success', $genericMessage);
+        }
+
+        // Only active Gmail accounts are eligible. Anything else is silently
+        // ignored, and the caller sees the same response.
+        if (str_ends_with($email, '@gmail.com')) {
+            $user = (new UserModel())
+                ->where('email', $email)
+                ->where('status', 'active')
+                ->first();
+
+            if ($user) {
+                try {
+                    (new RecoveryCodeService())->requestCode(
+                        $user,
+                        $ip,
+                        (string) $this->request->getUserAgent()->getAgentString()
+                    );
+                } catch (\Throwable $e) {
+                    // Keep the public response generic. The administrator can
+                    // still be alerted by monitoring the application log.
+                    log_message('error', 'Password reset request could not be created from IP {ip}: {message}', [
+                        'ip'      => $ip,
+                        'message' => $e->getMessage(),
+                    ]);
+                }
+            }
+        }
+
+        $this->rememberRecoveryEmail($email);
+        return redirect()->back()->with('success', $genericMessage);
+    }
+
     public function forgotPasswordPost()
     {
         $model = new UserModel();
@@ -242,11 +314,13 @@ class AuthController extends BaseController
                 'warning'
             );
 
-            return redirect()->back()->withInput()->with('error', 'Too many recovery attempts. Please wait a few minutes and try again.');
+            $this->rememberRecoveryEmail($email);
+            return redirect()->back()->with('error', 'Too many recovery attempts. Please wait a few minutes and try again.');
         }
 
         if ($email === '' || $recoveryCode === '' || $new === '' || $confirm === '') {
-            return redirect()->back()->withInput()->with('error', 'Please fill in all fields.');
+            $this->rememberRecoveryEmail($email);
+            return redirect()->back()->with('error', 'Please fill in all fields.');
         }
 
         $user = $model->where('email', $email)->first();
@@ -262,11 +336,55 @@ class AuthController extends BaseController
         $usedCode   = $user && ! $usedMaster && $normalized !== ''
             && password_verify($normalized, (string) ($user['recovery_code_hash'] ?? ''));
 
+        // Codes now expire. Older rows have no explicit expiry, so the service
+        // applies a bounded lifetime from their creation time. The expiry check
+        // only runs after the hash matches; this means the friendlier "expired"
+        // message cannot be used to probe for account existence.
+        $codeExpired = false;
+        if ($usedCode) {
+            $codeExpiresAt = RecoveryCodeService::effectiveCodeExpiry($user);
+            // A matching hash with no usable timestamp is treated as expired:
+            // an undated credential must never become an eternal password
+            // bypass. Every code generated by this app writes both timestamps.
+            $codeExpired = $codeExpiresAt === null
+                || strtotime($codeExpiresAt) === false
+                || strtotime($codeExpiresAt) < time();
+
+            if ($codeExpired) {
+                $usedCode = false;
+
+                // Remove the dead credential so it cannot linger in the
+                // database. The expiry message below is only shown after the
+                // submitted code actually matched this account's hash.
+                $model->update((int) $user['id'], [
+                    'recovery_code_hash'       => null,
+                    'recovery_code_set_at'     => null,
+                    'recovery_code_expires_at' => null,
+                ]);
+            }
+        }
+
+        if ($user && $codeExpired) {
+            $this->rememberRecoveryEmail($email);
+            return redirect()->back()->with(
+                'error',
+                'That recovery code has expired. Request a fresh code from the administrator.'
+            );
+        }
+
+        // A code-based reset is only valid for an account that is still active
+        // and still uses its registered Gmail address. The master key remains
+        // the deliberate break-glass path for an administrator.
+        $codeAccountEligible = $user
+            && strtolower(trim((string) ($user['status'] ?? ''))) === 'active'
+            && str_ends_with(strtolower(trim((string) ($user['email'] ?? ''))), '@gmail.com');
+
         // The same message goes out whenever the details do not line up, so
-        // the page never reveals whether the email exists or the code was
-        // simply wrong.
-        if (! $user || (! $usedMaster && ! $usedCode)) {
-            return redirect()->back()->withInput()->with(
+        // the page never reveals whether the email exists, the account state,
+        // or whether the code was simply wrong.
+        if (! $user || (! $usedMaster && (! $usedCode || ! $codeAccountEligible))) {
+            $this->rememberRecoveryEmail($email);
+            return redirect()->back()->with(
                 'error',
                 'We could not verify that email and recovery code. Ask the administrator for a fresh recovery code.'
             );
@@ -280,28 +398,38 @@ class AuthController extends BaseController
         }
 
         if (strlen($new) < 8) {
-            return redirect()->back()->withInput()->with('error', 'The new password must be at least 8 characters long.');
+            $this->rememberRecoveryEmail($email);
+            return redirect()->back()->with('error', 'The new password must be at least 8 characters long.');
         }
 
         if ($new !== $confirm) {
-            return redirect()->back()->withInput()->with('error', 'The new passwords do not match.');
+            $this->rememberRecoveryEmail($email);
+            return redirect()->back()->with('error', 'The new passwords do not match.');
         }
 
         if (password_verify($new, (string) $user['password'])) {
-            return redirect()->back()->withInput()->with('error', 'Please choose a password different from your current one.');
+            $this->rememberRecoveryEmail($email);
+            return redirect()->back()->with('error', 'Please choose a password different from your current one.');
         }
 
         // Everything checked out: the account owner gets a fresh password and
-        // the used recovery code is burned so it can never be replayed.
-        $update = ['password' => $new];
-        if ($usedCode) {
-            $update['recovery_code_hash']   = null;
-            $update['recovery_code_set_at'] = null;
-        }
+        // any outstanding recovery code is burned so it can never be replayed.
+        // This also applies when the break-glass master key is used: changing
+        // the password invalidates every pending recovery credential.
+        $update = [
+            'password'                 => $new,
+            'recovery_code_hash'       => null,
+            'recovery_code_set_at'     => null,
+            'recovery_code_expires_at' => null,
+        ];
 
         if (! $model->update($user['id'], $update)) {
             return redirect()->back()->with('error', 'The password could not be saved. Please try again.');
         }
+
+        // Close the matching admin request so the request page and the
+        // notification feed reflect that the reset actually finished.
+        (new RecoveryCodeService())->markCompletedForUser((int) $user['id']);
 
         // A password change must invalidate every durable sign-in.
         RememberMe::revoke((int) $user['id']);
@@ -332,6 +460,19 @@ class AuthController extends BaseController
             'success',
             'Your password has been reset. Sign in with your new password.'
         );
+    }
+
+    /**
+     * Preserve only the email field on a recovery error. Using withInput()
+     * here would flash the submitted new password and confirmation into the
+     * session, which is exactly what this flow must never do.
+     */
+    private function rememberRecoveryEmail(string $email): void
+    {
+        session()->setFlashdata('_ci_old_input', [
+            'get'  => [],
+            'post' => ['email' => $email],
+        ]);
     }
 
     /**

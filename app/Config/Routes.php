@@ -12,6 +12,9 @@ $routes->get('login', 'AuthController::login');
 $routes->post('login', 'AuthController::loginPost');
 $routes->get('forgot-password', 'AuthController::forgotPassword');
 $routes->post('forgot-password', 'AuthController::forgotPasswordPost');
+// Ask the administrator for a fresh recovery code. This creates a pending
+// request only; it never issues or emails a code.
+$routes->post('forgot-password/request', 'AuthController::requestRecoveryCode');
 $routes->get('register', 'AuthController::register');
 $routes->post('register', 'AuthController::registerPost');
 $routes->post('logout', 'AuthController::logout');
@@ -88,6 +91,12 @@ $routes->group('', ['filter' => 'admin'], function($routes) {
     $routes->post('users/recovery-code/(:num)', 'Admin\UserController::generateRecoveryCode/$1');
     // Read-only: duty status is owned by the enforcer, the admin list only reads it.
     $routes->get('users/duty-status', 'Admin\UserController::dutyStatusApi');
+
+    // Password-reset request review queue. A code is only issued after the
+    // administrator verifies the requester and approves the request.
+    $routes->get('password-reset-requests', 'Admin\PasswordResetRequestController::index');
+    $routes->post('password-reset-requests/approve/(:num)', 'Admin\PasswordResetRequestController::approve/$1');
+    $routes->post('password-reset-requests/decline/(:num)', 'Admin\PasswordResetRequestController::decline/$1');
 
     // Penalty & Payment Routes
     $routes->get('penalties', 'Admin\PenaltyController::index');
