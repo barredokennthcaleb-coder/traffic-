@@ -861,17 +861,11 @@ document.querySelectorAll('.btn-history-delete').forEach(btn => {
         const id = this.dataset.id;
         const receipt = this.dataset.receipt || 'N/A';
 
-        Swal.fire({
+        window.AppDanger({
             title: 'Delete paid ticket?',
-            text: `Receipt ${receipt} and all violations on this ticket will be permanently deleted.`,
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#dc2626',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: 'Delete Ticket',
-            cancelButtonText: 'Keep Ticket',
-            customClass: { popup: 'swal-danger' },
-            reverseButtons: true
+            text: `Receipt ${receipt} and all violations on this ticket will be permanently deleted. This cannot be undone.`,
+            confirmText: '<i class="bi bi-trash3 me-1"></i> Delete Ticket',
+            cancelText: 'Keep Ticket'
         }).then(result => {
             if (!result.isConfirmed) return;
 

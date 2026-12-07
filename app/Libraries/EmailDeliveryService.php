@@ -62,13 +62,13 @@ class EmailDeliveryService
 
         if ($settings === null) {
             $message = match ($this->resolutionError) {
-                'credential-decryption-failed' => 'The saved email password cannot be decrypted. Re-enter the Gmail App Password in Settings > Email Delivery.',
-                'settings-table-missing'       => 'Email delivery is not configured. The email settings table is missing; run "php spark migrate" and then save the sender in Settings > Email Delivery.',
-                default                        => 'Email delivery is not configured. Add the system Gmail address and its 16-character App Password in Settings > Email Delivery. Until then, recovery codes are shown once for manual handover.',
+                'credential-decryption-failed' => 'The saved App Password cannot be decrypted. Re-enter it on the Password Recovery Email page.',
+                'settings-table-missing'       => 'Password recovery email is not configured. The settings table is missing; run "php spark migrate", then save the sender here.',
+                default                        => 'Password recovery email is not configured. Add the Gmail address and 16-character App Password below. Codes cannot be issued until delivery is configured.',
             };
 
             if (! $encryptionReady) {
-                $message = 'Email delivery cannot store credentials because the application encryption key is missing. Run "php spark key:generate", then save the sender in Settings > Email Delivery.';
+                $message = 'Password recovery email cannot store credentials because the application encryption key is missing. Run "php spark key:generate", then save the sender here.';
             }
 
             return [
@@ -147,7 +147,6 @@ class EmailDeliveryService
         $settings  = $this->resolveSettings();
         $hasSaved  = $row !== null;
         $hasPassword = $settings !== null
-            && ($settings['source'] ?? '') === 'database'
             && trim((string) ($settings['smtp_pass'] ?? '')) !== '';
 
         $values = $row ?? $settings;
@@ -185,13 +184,27 @@ class EmailDeliveryService
             return $this->failure('The application encryption key is missing. Run "php spark key:generate" and try again.');
         }
 
-        $existing            = $this->model()->current();
-        $hasExistingPassword = false;
+        $existing         = $this->model()->current();
+        $existingPassword = '';
 
         if ($existing !== null) {
-            $existingPassword = $this->cipher->decrypt((string) ($existing['smtp_pass_encrypted'] ?? ''));
-            $hasExistingPassword = is_string($existingPassword) && $existingPassword !== '';
+            $candidate = $this->cipher->decrypt((string) ($existing['smtp_pass_encrypted'] ?? ''));
+
+            if (is_string($candidate)) {
+                $existingPassword = $candidate;
+            }
+        } else {
+            // When the sender currently comes from .env, "leave blank to keep
+            // it" must also work while the administrator saves the first
+            // database-backed copy.
+            $resolved = $this->resolveSettings();
+
+            if ($resolved !== null && $resolved['source'] === 'env') {
+                $existingPassword = (string) ($resolved['smtp_pass'] ?? '');
+            }
         }
+
+        $hasExistingPassword = $existingPassword !== '';
 
         $validation = self::validateSettings($input, $hasExistingPassword);
 
@@ -202,9 +215,7 @@ class EmailDeliveryService
         $values = $validation['values'];
 
         if (! empty($values['keep_password'])) {
-            $existingPassword = $this->cipher->decrypt((string) ($existing['smtp_pass_encrypted'] ?? ''));
-
-            if (! is_string($existingPassword) || $existingPassword === '') {
+            if ($existingPassword === '') {
                 return $this->failure('The saved password cannot be decrypted. Enter the Gmail App Password again.');
             }
 
@@ -242,12 +253,12 @@ class EmailDeliveryService
                 'class' => $e::class,
             ]);
 
-            return $this->failure('The email delivery settings could not be saved. Please try again.');
+            return $this->failure('The password recovery email settings could not be saved. Please try again.');
         }
 
         return [
             'ok'      => true,
-            'message' => 'Email delivery settings saved. Send a test email to verify the Gmail App Password.',
+            'message' => 'Password recovery email settings saved. Send a test email to confirm Gmail accepts the App Password.',
         ];
     }
 
@@ -260,14 +271,14 @@ class EmailDeliveryService
     public function clear(): array
     {
         if (! $this->hasSettingsTable() || $this->model() === null) {
-            return $this->failure('There are no saved email delivery settings to remove.');
+            return $this->failure('There are no saved password recovery email settings to remove.');
         }
 
         try {
             $db = $this->database();
 
             if ($db === null) {
-                return $this->failure('The saved email delivery settings could not be removed.');
+                return $this->failure('The saved password recovery email settings could not be removed.');
             }
 
             $db->table('email_delivery_settings')->where('id >', 0)->delete();
@@ -276,12 +287,12 @@ class EmailDeliveryService
                 'class' => $e::class,
             ]);
 
-            return $this->failure('The saved email delivery settings could not be removed.');
+            return $this->failure('The saved password recovery email settings could not be removed.');
         }
 
         return [
             'ok'      => true,
-            'message' => 'Saved email delivery settings removed.',
+            'message' => 'Saved password recovery email settings removed.',
         ];
     }
 
@@ -328,7 +339,7 @@ class EmailDeliveryService
 
         $result = $this->sendMessage(
             $to,
-            'Traffic System - Email delivery test',
+            'Traffic System - Password recovery email test',
             $html,
             $text
         );
@@ -421,6 +432,159 @@ class EmailDeliveryService
     }
 
     /**
+     * Confirm to the account owner that their password changed.
+     *
+     * This is deliberately a confirmation only: it never contains a password,
+     * a recovery code, or any credential. If delivery fails the caller keeps
+     * the successful reset and simply logs the problem.
+     *
+     * @return array{ok:bool, reason:string, message:string}
+     */
+    public function sendPasswordChanged(array $user, string $changedAt, string $ip = ''): array
+    {
+        $to = strtolower(trim((string) ($user['email'] ?? '')));
+
+        if ($to === ''
+            || preg_match('/[\r\n]/', $to) === 1
+            || ! str_ends_with($to, '@gmail.com')
+            || filter_var($to, FILTER_VALIDATE_EMAIL) === false
+        ) {
+            return $this->mailFailure('invalid-recipient', 'The account does not have a valid Gmail address.');
+        }
+
+        $settings = $this->resolveSettings();
+
+        if ($settings === null) {
+            return $this->mailFailure('sender-not-configured', $this->status()['message']);
+        }
+
+        $error = $this->usabilityError($settings);
+
+        if ($error !== null) {
+            return $this->mailFailure('smtp-credentials-not-configured', $error);
+        }
+
+        $displayName = $this->displayName($user);
+        $changedText = self::displayTime($changedAt);
+
+        try {
+            $html = view('emails/password_changed', [
+                'displayName' => $displayName,
+                'changedText' => $changedText,
+                'ipAddress'   => $ip,
+            ]);
+
+            $text = view('emails/password_changed_text', [
+                'displayName' => $displayName,
+                'changedText' => $changedText,
+                'ipAddress'   => $ip,
+            ]);
+        } catch (Throwable $e) {
+            log_message('error', 'Password-changed email could not be rendered for user {id}: {class}', [
+                'id'    => (int) ($user['id'] ?? 0),
+                'class' => $e::class,
+            ]);
+
+            return $this->mailFailure('send-failed', 'The password-changed email could not be prepared.');
+        }
+
+        $result = $this->sendMessage(
+            $to,
+            'Traffic System - Your password was changed',
+            $html,
+            $text
+        );
+
+        if (! $result['ok']) {
+            return $this->mailFailure($result['reason'], $result['message']);
+        }
+
+        return ['ok' => true, 'reason' => '', 'message' => ''];
+    }
+
+    /**
+     * Alert an administrator that a new password-reset request is waiting.
+     *
+     * The message contains no code and no new password. It points at the
+     * review queue so an administrator can verify the requester first.
+     *
+     * @return array{ok:bool, reason:string, message:string}
+     */
+    public function sendAdminPasswordRequestAlert(
+        array $admin,
+        array $requester,
+        int $requestId,
+        string $requestedAt,
+        string $reviewUrl
+    ): array {
+        $to = strtolower(trim((string) ($admin['email'] ?? '')));
+
+        if ($to === ''
+            || preg_match('/[\r\n]/', $to) === 1
+            || filter_var($to, FILTER_VALIDATE_EMAIL) === false
+        ) {
+            return $this->mailFailure('invalid-recipient', 'The administrator does not have a valid email address.');
+        }
+
+        $settings = $this->resolveSettings();
+
+        if ($settings === null) {
+            return $this->mailFailure('sender-not-configured', $this->status()['message']);
+        }
+
+        $error = $this->usabilityError($settings);
+
+        if ($error !== null) {
+            return $this->mailFailure('smtp-credentials-not-configured', $error);
+        }
+
+        $adminName      = $this->displayName($admin);
+        $requesterName  = $this->displayName($requester);
+        $requesterEmail = self::maskEmail((string) ($requester['email'] ?? ''));
+        $requestedText  = self::displayTime($requestedAt);
+
+        try {
+            $html = view('emails/password_request_admin', [
+                'adminName'           => $adminName,
+                'requesterName'       => $requesterName,
+                'requesterEmailMasked'=> $requesterEmail,
+                'requestedText'       => $requestedText,
+                'requestId'           => $requestId,
+                'reviewUrl'           => $reviewUrl,
+            ]);
+
+            $text = view('emails/password_request_admin_text', [
+                'adminName'           => $adminName,
+                'requesterName'       => $requesterName,
+                'requesterEmailMasked'=> $requesterEmail,
+                'requestedText'       => $requestedText,
+                'requestId'           => $requestId,
+                'reviewUrl'           => $reviewUrl,
+            ]);
+        } catch (Throwable $e) {
+            log_message('error', 'Administrator reset alert could not be rendered for request {request}: {class}', [
+                'request' => $requestId,
+                'class'   => $e::class,
+            ]);
+
+            return $this->mailFailure('send-failed', 'The administrator alert could not be prepared.');
+        }
+
+        $result = $this->sendMessage(
+            $to,
+            'Traffic System - New password reset request',
+            $html,
+            $text
+        );
+
+        if (! $result['ok']) {
+            return $this->mailFailure($result['reason'], $result['message']);
+        }
+
+        return ['ok' => true, 'reason' => '', 'message' => ''];
+    }
+
+    /**
      * @return array{ok:bool, reason:string, message:string, detail?:string}
      */
     private function sendMessage(string $to, string $subject, string $html, string $text): array
@@ -501,7 +665,7 @@ class EmailDeliveryService
             return [
                 'ok'      => false,
                 'reason'  => 'send-failed',
-                'message' => 'The recovery email could not be prepared or sent. Check the email delivery settings.',
+                'message' => 'The recovery email could not be prepared or sent. Check the password recovery email settings.',
                 'detail'  => '',
             ];
         }
@@ -587,7 +751,9 @@ class EmailDeliveryService
             }
 
             if ($password !== '' && strlen($password) !== 16) {
-                $errors[] = 'Gmail App Passwords are 16 characters. Remove the spaces from the App Password and try again.';
+                $errors[] = 'Gmail App Passwords are exactly 16 characters after spaces are removed. You entered '
+                    . strlen($password)
+                    . ' characters. Use the App Password generated by Google, not your normal Gmail password.';
             }
 
             if ($port !== 465 && $port !== 587) {
@@ -638,7 +804,20 @@ class EmailDeliveryService
 
     public static function normalizeAppPassword(string $value): string
     {
-        return (string) preg_replace('/\s+/', '', trim($value));
+        $value = trim($value);
+
+        // Google displays App Passwords in groups separated by spaces. Copying
+        // from that screen can also introduce non-breaking or zero-width
+        // characters, which are invisible but would otherwise make a valid
+        // 16-character password fail the length check.
+        $normalized = preg_replace('/[\s\p{Z}\p{Cf}]+/u', '', $value);
+
+        if ($normalized === null) {
+            // Fall back for non-UTF-8 input; App Passwords are ASCII anyway.
+            $normalized = preg_replace('/\s+/', '', $value) ?? $value;
+        }
+
+        return (string) $normalized;
     }
 
     public static function maskEmail(string $email): string
@@ -681,27 +860,27 @@ class EmailDeliveryService
         }
 
         if ($fromEmail === '' || filter_var($fromEmail, FILTER_VALIDATE_EMAIL) === false) {
-            return 'The saved sender address is not valid. Update it in Settings > Email Delivery.';
+            return 'The saved sender address is not valid. Update it on the Password Recovery Email page.';
         }
 
         if ($host === '' || ! self::isValidHost($host)) {
-            return 'The saved SMTP host is not valid. Update it in Settings > Email Delivery.';
+            return 'The saved SMTP host is not valid. Update it on the Password Recovery Email page.';
         }
 
         if ($user === '') {
-            return 'The saved SMTP username is missing. Update it in Settings > Email Delivery.';
+            return 'The saved SMTP username is missing. Update it on the Password Recovery Email page.';
         }
 
         if ($password === '') {
-            return 'The saved SMTP password is missing. Re-enter the Gmail App Password in Settings > Email Delivery.';
+            return 'The saved SMTP password is missing. Re-enter the Gmail App Password on the Password Recovery Email page.';
         }
 
         if ($port < 1 || $port > 65535) {
-            return 'The saved SMTP port is not valid. Update it in Settings > Email Delivery.';
+            return 'The saved SMTP port is not valid. Update it on the Password Recovery Email page.';
         }
 
         if (! in_array($crypto, ['', 'tls', 'ssl'], true)) {
-            return 'The saved SMTP encryption setting is not valid. Update it in Settings > Email Delivery.';
+            return 'The saved SMTP encryption setting is not valid. Update it on the Password Recovery Email page.';
         }
 
         if (self::isGmailHost($host)) {
@@ -710,11 +889,11 @@ class EmailDeliveryService
             }
 
             if (strlen($password) !== 16) {
-                return 'Gmail requires a 16-character App Password. Re-enter it in Settings > Email Delivery.';
+                return 'Gmail requires a 16-character App Password. Re-enter it on the Password Recovery Email page.';
             }
 
             if ($port !== 465 && $port !== 587) {
-                return 'Gmail SMTP uses port 587 with TLS or port 465 with SSL. Update the port in Settings > Email Delivery.';
+                return 'Gmail SMTP uses port 587 with TLS or port 465 with SSL. Update the port on the Password Recovery Email page.';
             }
 
             if ($port === 587 && $crypto !== 'tls') {

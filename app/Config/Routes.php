@@ -15,6 +15,9 @@ $routes->post('forgot-password', 'AuthController::forgotPasswordPost');
 // Ask the administrator for a fresh recovery code. This creates a pending
 // request only; it never issues or emails a code.
 $routes->post('forgot-password/request', 'AuthController::requestRecoveryCode');
+// Step 2 of the recovery page. Kept as an explicit path so the two forms have
+// separate, readable endpoints; both resolve to the same verified reset.
+$routes->post('forgot-password/reset', 'AuthController::forgotPasswordPost');
 $routes->get('register', 'AuthController::register');
 $routes->post('register', 'AuthController::registerPost');
 $routes->post('logout', 'AuthController::logout');
@@ -41,6 +44,11 @@ $routes->group('officer', ['filter' => 'officer'], function($routes) {
     $routes->post('store', 'Officer\OfficerController::store');
     $routes->get('next-tct-number', 'Officer\OfficerController::nextTctNumber');
     $routes->get('violations', 'Officer\OfficerController::violations');
+
+    // Live payment / repeat-offender feed for the enforcer notification bell.
+    $routes->get('notifications/feed', 'Officer\NotificationController::feed');
+    $routes->post('notifications/seen', 'Officer\NotificationController::seen');
+
     $routes->get('violator-records', 'Officer\OfficerController::violatorRecordsApi');
     $routes->get('violator-profile/(:num)', 'Officer\OfficerController::violatorProfile/$1');
     $routes->post('violator/(:num)/photo', 'Officer\OfficerController::updateViolatorPhoto/$1');
@@ -86,8 +94,10 @@ $routes->group('', ['filter' => 'admin'], function($routes) {
     $routes->post('users/check-email', 'Admin\UserController::checkEmail');
     $routes->get('users/edit/(:num)', 'Admin\UserController::edit/$1');
     $routes->post('users/update/(:num)', 'Admin\UserController::update/$1');
+    // Admin-set password from the row actions menu. The account owner is
+    // notified by email and every existing session is invalidated.
+    $routes->post('users/change-password/(:num)', 'Admin\UserController::changePassword/$1');
     $routes->post('users/delete/(:num)', 'Admin\UserController::delete/$1');
-    $routes->post('users/reset-password/(:num)', 'Admin\UserController::resetPassword/$1');
     $routes->post('users/recovery-code/(:num)', 'Admin\UserController::generateRecoveryCode/$1');
     // Read-only: duty status is owned by the enforcer, the admin list only reads it.
     $routes->get('users/duty-status', 'Admin\UserController::dutyStatusApi');
@@ -97,6 +107,8 @@ $routes->group('', ['filter' => 'admin'], function($routes) {
     $routes->get('password-reset-requests', 'Admin\PasswordResetRequestController::index');
     $routes->post('password-reset-requests/approve/(:num)', 'Admin\PasswordResetRequestController::approve/$1');
     $routes->post('password-reset-requests/decline/(:num)', 'Admin\PasswordResetRequestController::decline/$1');
+    // History rows are archived, not hard-deleted, so the audit trail survives.
+    $routes->post('password-reset-requests/archive/(:num)', 'Admin\PasswordResetRequestController::archive/$1');
 
     // Admin-only Gmail sender setup for recovery-code delivery. The App
     // Password is encrypted before storage and never rendered back.
@@ -104,6 +116,22 @@ $routes->group('', ['filter' => 'admin'], function($routes) {
     $routes->post('email-delivery/save', 'Admin\EmailDeliveryController::save');
     $routes->post('email-delivery/test', 'Admin\EmailDeliveryController::test');
     $routes->post('email-delivery/clear', 'Admin\EmailDeliveryController::clear');
+
+    // Shared public support-contact details. Reached only from Settings in
+    // the sidebar; no API keys or integration secrets are stored here.
+    $routes->get('settings/support-contact', 'Admin\SupportContactController::index');
+    $routes->post('settings/support-contact', 'Admin\SupportContactController::save');
+    $routes->post('settings/support-contact/reset', 'Admin\SupportContactController::reset');
+
+    // Database backup directory. Downloads are ZIP-only, restores accept a
+    // signed ZIP, and the automatic generator can be scheduled with Spark.
+    $routes->get('settings/backup', 'Admin\BackupController::index');
+    $routes->post('settings/backup/create', 'Admin\BackupController::create');
+    $routes->get('settings/backup/download/(:segment)', 'Admin\BackupController::download/$1');
+    $routes->post('settings/backup/delete', 'Admin\BackupController::delete');
+    $routes->post('settings/backup/settings', 'Admin\BackupController::saveSettings');
+    $routes->post('settings/backup/run-auto', 'Admin\BackupController::runAuto');
+    $routes->post('settings/backup/restore', 'Admin\BackupController::restore');
 
     // Penalty & Payment Routes
     $routes->get('penalties', 'Admin\PenaltyController::index');

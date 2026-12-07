@@ -185,6 +185,7 @@
         font-size: 0.75rem;
         font-weight: 700;
         line-height: 1;
+        text-decoration: none;
         cursor: pointer;
         transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
     }
@@ -295,6 +296,10 @@
         background: rgba(37, 99, 235, 0.1);
         color: #1d4ed8;
     }
+    .nt-avatar--violation {
+        background: rgba(245, 158, 11, 0.14);
+        color: #b45309;
+    }
     .nt-body {
         display: flex;
         min-width: 0;
@@ -339,6 +344,26 @@
     .nt-type--system {
         background: rgba(37, 99, 235, 0.09);
         color: #1d4ed8;
+    }
+    .nt-type--violation {
+        background: rgba(245, 158, 11, 0.13);
+        color: #b45309;
+    }
+    .nt-new {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.1rem 0.4rem;
+        border-radius: 999px;
+        background: rgba(16, 185, 129, 0.13);
+        color: #047857;
+        font-size: 0.6rem;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        line-height: 1.4;
+        text-transform: uppercase;
+    }
+    .nt-row.is-new {
+        background: rgba(var(--brand-rgb), 0.035);
     }
     .nt-off {
         display: inline-flex;
@@ -469,18 +494,52 @@
         font-size: 0.82rem;
         line-height: 1.5;
     }
-    .nt-filter-empty {
-        padding: 2.2rem 1rem;
-        color: var(--text-muted);
-        font-size: 0.82rem;
-        text-align: center;
-    }
-    .nt-footnote {
-        padding: 0.7rem 1rem;
+    .nt-pager {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        padding: 0.75rem 1rem;
         border-top: 1px solid var(--border-soft);
+    }
+    .nt-pager__summary {
         color: var(--text-muted);
-        font-size: 0.7rem;
-        text-align: center;
+        font-size: 0.72rem;
+    }
+    .nt-pager__links {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+    }
+    .nt-pager__link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.35rem 0.6rem;
+        border: 1px solid var(--border-soft);
+        border-radius: 8px;
+        background: var(--surface-card);
+        color: var(--text-body);
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-decoration: none;
+    }
+    .nt-pager__link:hover,
+    .nt-pager__link:focus-visible {
+        border-color: rgba(var(--brand-rgb), 0.32);
+        background: rgba(var(--brand-rgb), 0.06);
+        color: var(--brand-primary);
+    }
+    .nt-pager__link:focus-visible {
+        outline: 2px solid var(--focus-ring);
+        outline-offset: 2px;
+    }
+    .nt-pager__page {
+        color: var(--text-muted);
+        font-size: 0.72rem;
+        font-weight: 700;
+        white-space: nowrap;
     }
 
     [data-bs-theme="dark"] .nt-type--cancellation,
@@ -491,6 +550,17 @@
     [data-bs-theme="dark"] .nt-type--system {
         background: rgba(96, 165, 250, 0.14);
         color: #93c5fd;
+    }
+    [data-bs-theme="dark"] .nt-type--violation {
+        background: rgba(245, 158, 11, 0.17);
+        color: #fbbf24;
+    }
+    [data-bs-theme="dark"] .nt-new {
+        background: rgba(16, 185, 129, 0.18);
+        color: #6ee7b7;
+    }
+    [data-bs-theme="dark"] .nt-row.is-new {
+        background: rgba(96, 165, 250, 0.06);
     }
     [data-bs-theme="dark"] .nt-avatar {
         background: hsl(var(--avatar-hue, 222), 55%, 22%);
@@ -503,6 +573,10 @@
     [data-bs-theme="dark"] .nt-avatar--system {
         background: rgba(96, 165, 250, 0.16);
         color: #93c5fd;
+    }
+    [data-bs-theme="dark"] .nt-avatar--violation {
+        background: rgba(245, 158, 11, 0.17);
+        color: #fbbf24;
     }
     [data-bs-theme="dark"] .nt-security-banner {
         border-color: rgba(248, 113, 113, 0.24);
@@ -543,6 +617,9 @@
         .nt-link {
             display: none;
         }
+        .nt-empty .nt-link {
+            display: inline-flex;
+        }
         .nt-security-banner {
             align-items: flex-start;
             flex-wrap: wrap;
@@ -567,6 +644,10 @@
         .nt-chevron {
             display: none;
         }
+        .nt-pager {
+            align-items: flex-start;
+            flex-direction: column;
+        }
     }
 </style>
 <?= $this->endSection() ?>
@@ -578,16 +659,32 @@
     $securityCount  = (int) ($summary['security_count'] ?? 0);
     $securityUnread = (int) ($summary['security_unread_count'] ?? 0);
 
+    $categoryCounts   = $feed['category_counts'] ?? [];
+    $selectedCategory = isset($category) && is_string($category) && $category !== '' ? $category : null;
+    $currentPage      = max(1, (int) ($page ?? 1));
+    $pageSize         = max(1, (int) ($perPage ?? 25));
+    $pageCount        = max(1, (int) ($pages ?? 1));
+    $total            = max(0, (int) ($total ?? $visibleCount));
+    $newKeys          = isset($newKeys) && is_array($newKeys) ? $newKeys : [];
+    $newKeyMap        = array_fill_keys($newKeys, true);
+
     // Keep the core destinations visible even at zero so the security centre
-    // is discoverable before the first alert arrives. Any future admin event
-    // category still appears automatically when it has activity.
-    $categoryCounts = ['security' => 0, 'system' => 0];
-    foreach ($items as $item) {
-        $category = strtolower(trim((string) ($item['category'] ?? $item['type'] ?? 'system'))) ?: 'system';
-        $categoryCounts[$category] = ($categoryCounts[$category] ?? 0) + 1;
+    // and enforcement activity are discoverable before the first event
+    // arrives. Every other category still appears automatically when it has
+    // activity.
+    foreach (['security', 'violation', 'system'] as $coreCategory) {
+        if (! array_key_exists($coreCategory, $categoryCounts)) {
+            $categoryCounts[$coreCategory] = 0;
+        }
     }
 
-    $categoryOrder = ['security' => 10, 'system' => 20];
+    $categoryOrder = [
+        'security'     => 10,
+        'violation'    => 20,
+        'payment'      => 30,
+        'cancellation' => 40,
+        'system'       => 90,
+    ];
     uksort($categoryCounts, static function (string $a, string $b) use ($categoryOrder): int {
         $left  = $categoryOrder[$a] ?? 100;
         $right = $categoryOrder[$b] ?? 100;
@@ -599,7 +696,27 @@
         return $left <=> $right;
     });
 
-    $showingNote = $visibleCount > count($items);
+    $filterUrl = static function (?string $categoryKey, int $targetPage = 1): string {
+        $params = [];
+        if ($categoryKey !== null && $categoryKey !== '') {
+            $params['category'] = $categoryKey;
+        }
+        if ($targetPage > 1) {
+            $params['page'] = $targetPage;
+        }
+
+        return base_url('notifications') . ($params === [] ? '' : '?' . http_build_query($params));
+    };
+
+    $activeCategoryLabel = $selectedCategory !== null
+        ? app_notification_category_meta($selectedCategory)['label']
+        : 'All';
+    $rangeStart = $total === 0 ? 0 : (($currentPage - 1) * $pageSize + 1);
+    $rangeEnd   = $total === 0 ? 0 : min($total, $rangeStart + count($items) - 1);
+    $pagerSummary = 'Showing ' . $rangeStart . '–' . $rangeEnd . ' of ' . $total
+        . ($selectedCategory !== null
+            ? ' in ' . $activeCategoryLabel
+            : ' notification' . ($total === 1 ? '' : 's'));
 ?>
 <div class="nt-page">
     <header class="nt-header">
@@ -608,10 +725,10 @@
             <div>
                 <p class="nt-eyebrow">Admin activity centre</p>
                 <h1 class="nt-title">Admin notifications</h1>
-                <p class="nt-subtitle">Security alerts and admin/system changes only. Opening this page marks new notifications as read.</p>
+                <p class="nt-subtitle">Security alerts, enforcement activity, payments and admin/system changes. Opening this page marks new notifications as read.</p>
             </div>
         </div>
-        <a class="nt-back" href="<?= base_url('dashboard') ?>">
+        <a class="nt-back btn-back-electric" href="<?= base_url('dashboard') ?>">
             <i class="bi bi-arrow-left" aria-hidden="true"></i>
             <span>Dashboard</span>
         </a>
@@ -639,29 +756,42 @@
 
         <div class="nt-toolbar">
             <div class="nt-filters" role="group" aria-label="Filter notifications">
-                <button type="button" class="nt-filter is-active" data-nt-filter="all" aria-pressed="true">
-                    All <span><?= count($items) ?></span>
-                </button>
-                <?php foreach ($categoryCounts as $category => $categoryCount): ?>
+                <a class="nt-filter<?= $selectedCategory === null ? ' is-active' : '' ?>"
+                   href="<?= esc($filterUrl(null), 'attr') ?>"
+                   <?= $selectedCategory === null ? 'aria-current="page"' : '' ?>>
+                    All <span><?= $visibleCount ?></span>
+                </a>
+                <?php foreach ($categoryCounts as $categoryKey => $categoryCount): ?>
                     <?php
-                        $categoryMeta = app_notification_category_meta($category);
-                        $categoryKey  = trim((string) preg_replace('/[^a-z0-9_-]/', '', $category)) ?: 'system';
+                        $categoryMeta = app_notification_category_meta($categoryKey);
+                        $safeCategory = trim((string) preg_replace('/[^a-z0-9_-]/', '', (string) $categoryKey)) ?: 'system';
                     ?>
-                    <button type="button" class="nt-filter" data-nt-filter="<?= esc($categoryKey, 'attr') ?>" aria-pressed="false">
+                    <a class="nt-filter<?= $selectedCategory === $safeCategory ? ' is-active' : '' ?>"
+                       href="<?= esc($filterUrl($safeCategory), 'attr') ?>"
+                       <?= $selectedCategory === $safeCategory ? 'aria-current="page"' : '' ?>>
                         <?= esc($categoryMeta['label']) ?> <span><?= $categoryCount ?></span>
-                    </button>
+                    </a>
                 <?php endforeach; ?>
             </div>
         </div>
 
         <?php if ($items === []): ?>
             <div class="nt-empty">
-                <span class="nt-empty-icon" aria-hidden="true"><i class="bi bi-check2"></i></span>
-                <strong>You're all caught up</strong>
-                <span>New security alerts and admin/system notices will appear here.</span>
+                <span class="nt-empty-icon" aria-hidden="true"><i class="bi bi-<?= $selectedCategory === null ? 'check2' : 'funnel' ?>"></i></span>
+                <strong><?= $selectedCategory === null ? "You're all caught up" : 'No notifications in ' . esc($activeCategoryLabel) ?></strong>
+                <span>
+                    <?php if ($selectedCategory === null): ?>
+                        New security alerts, enforcement activity and admin/system notices will appear here.
+                    <?php else: ?>
+                        There is nothing in this section yet. Try another filter or view all activity.
+                    <?php endif; ?>
+                </span>
+                <?php if ($selectedCategory !== null): ?>
+                    <a class="nt-link" href="<?= esc($filterUrl(null), 'attr') ?>">Show all notifications</a>
+                <?php endif; ?>
             </div>
         <?php else: ?>
-            <div class="nt-list" data-nt-list>
+            <div class="nt-list">
                 <?php foreach ($items as $item): ?>
                     <?php
                         $category      = strtolower(trim((string) ($item['category'] ?? $item['type'] ?? 'system'))) ?: 'system';
@@ -677,13 +807,17 @@
                             $severity = 'info';
                         }
                         $icon          = trim((string) ($item['icon'] ?? '')) ?: $meta['icon'];
+                        if (preg_match('/^[a-z0-9-]{1,64}$/', $icon) !== 1) {
+                            $icon = $meta['icon'];
+                        }
                         $occurredAt    = (string) ($item['occurred_at'] ?? '');
                         $when          = app_notification_time($occurredAt);
                         $isMuted       = ! empty($item['is_muted']);
+                        $isNew         = isset($newKeyMap[(string) ($item['key'] ?? '')]);
                         $url           = (string) ($item['url'] ?? '#');
                         $ariaLabel     = $title;
                     ?>
-                    <a class="nt-row"
+                    <a class="nt-row<?= $isNew ? ' is-new' : '' ?>"
                        href="<?= esc($url, 'attr') ?>"
                        data-nt-category="<?= esc($categoryClass, 'attr') ?>"
                        data-nt-type="<?= esc($type, 'attr') ?>"
@@ -696,6 +830,9 @@
                                     <i class="bi <?= esc($icon, 'attr') ?>" aria-hidden="true"></i>
                                     <?= esc($label) ?>
                                 </span>
+                                <?php if ($isNew): ?>
+                                    <span class="nt-new">New</span>
+                                <?php endif; ?>
                                 <?php if ($isMuted): ?>
                                     <span class="nt-off">Turned off</span>
                                 <?php endif; ?>
@@ -719,84 +856,29 @@
                     </a>
                 <?php endforeach; ?>
             </div>
-            <div class="nt-filter-empty" data-nt-filter-empty hidden>No notifications match this filter.</div>
-            <?php if ($showingNote): ?>
-                <div class="nt-footnote">
-                    Showing the latest <?= count($items) ?> of <?= $visibleCount ?> admin notifications. Use the bell for a quick view.
+            <?php if ($total > 0): ?>
+                <div class="nt-pager">
+                    <span class="nt-pager__summary"><?= esc($pagerSummary) ?></span>
+                    <?php if ($pageCount > 1): ?>
+                        <div class="nt-pager__links">
+                            <?php if ($currentPage > 1): ?>
+                                <a class="nt-pager__link" href="<?= esc($filterUrl($selectedCategory, $currentPage - 1), 'attr') ?>">
+                                    <i class="bi bi-chevron-left" aria-hidden="true"></i>
+                                    Previous
+                                </a>
+                            <?php endif; ?>
+                            <span class="nt-pager__page">Page <?= $currentPage ?> of <?= $pageCount ?></span>
+                            <?php if ($currentPage < $pageCount): ?>
+                                <a class="nt-pager__link" href="<?= esc($filterUrl($selectedCategory, $currentPage + 1), 'attr') ?>">
+                                    Next
+                                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                                </a>
+                            <?php endif; ?>
+                        </div>
+                    <?php endif; ?>
                 </div>
             <?php endif; ?>
         <?php endif; ?>
     </section>
 </div>
-<?= $this->endSection() ?>
-
-<?= $this->section('scripts') ?>
-<script>
-(function () {
-    'use strict';
-
-    var buttons = document.querySelectorAll('[data-nt-filter]');
-    var rows = document.querySelectorAll('[data-nt-category]');
-    var empty = document.querySelector('[data-nt-filter-empty]');
-
-    if (!buttons.length) return;
-
-    function hasFilter(filter) {
-        return Array.prototype.some.call(buttons, function (button) {
-            return button.getAttribute('data-nt-filter') === filter;
-        });
-    }
-
-    function applyFilter(filter) {
-        if (!hasFilter(filter)) {
-            filter = 'all';
-        }
-
-        var shown = 0;
-
-        rows.forEach(function (row) {
-            var matches = filter === 'all' || row.getAttribute('data-nt-category') === filter;
-            row.hidden = !matches;
-            if (matches) shown += 1;
-        });
-
-        buttons.forEach(function (button) {
-            var active = button.getAttribute('data-nt-filter') === filter;
-            button.classList.toggle('is-active', active);
-            button.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
-
-        if (empty) {
-            empty.hidden = shown !== 0;
-        }
-
-        if (window.history && window.history.replaceState) {
-            var url = new URL(window.location.href);
-            if (filter === 'all') {
-                url.searchParams.delete('category');
-            } else {
-                url.searchParams.set('category', filter);
-            }
-            window.history.replaceState(null, '', url);
-        }
-    }
-
-    buttons.forEach(function (button) {
-        button.addEventListener('click', function () {
-            applyFilter(button.getAttribute('data-nt-filter'));
-        });
-    });
-
-    var initial = '';
-    try {
-        initial = (new URLSearchParams(window.location.search).get('category') || '').toLowerCase();
-    } catch (error) {
-        initial = '';
-    }
-
-    if (initial && hasFilter(initial)) {
-        applyFilter(initial);
-    }
-})();
-</script>
 <?= $this->endSection() ?>

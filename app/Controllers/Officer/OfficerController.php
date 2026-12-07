@@ -541,10 +541,10 @@ class OfficerController extends BaseController
             'firstname'      => 'required|min_length[2]|max_length[100]',
             'lastname'       => 'required|min_length[2]|max_length[100]',
             'middle_initial' => 'permit_empty|max_length[10]',
+            'name_suffix'    => 'permit_empty|max_length[20]',
             'email'          => "required|valid_email|is_unique[users.email,id,{$officerId}]",
             'age'            => 'permit_empty|integer|greater_than_equal_to[18]|less_than_equal_to[120]',
             'address'        => 'permit_empty|max_length[255]',
-            'assigned_station' => 'permit_empty|max_length[255]',
         ];
 
         if (!$this->validate($rules)) {
@@ -565,10 +565,10 @@ class OfficerController extends BaseController
             'firstname'      => trim((string) $this->request->getPost('firstname')),
             'lastname'       => trim((string) $this->request->getPost('lastname')),
             'middle_initial' => trim((string) $this->request->getPost('middle_initial')),
+            'name_suffix'    => user_name_suffix((string) $this->request->getPost('name_suffix')),
             'email'          => $email,
             'age'            => ($age === null || $age === '') ? null : (int) $age,
             'address'        => trim((string) $this->request->getPost('address')),
-            'assigned_station' => trim((string) $this->request->getPost('assigned_station')),
         ];
 
         if ($this->userModel->update($officerId, $updateData)) {
@@ -576,6 +576,13 @@ class OfficerController extends BaseController
             session()->set('firstname', $updateData['firstname']);
             session()->set('lastname', $updateData['lastname']);
             session()->set('middle_initial', $updateData['middle_initial']);
+            session()->set('name_suffix', $updateData['name_suffix']);
+            session()->set('full_name', trim(implode(' ', array_filter([
+                $updateData['firstname'],
+                $updateData['middle_initial'],
+                $updateData['lastname'],
+                $updateData['name_suffix'],
+            ], static fn ($part) => trim((string) $part) !== ''))));
             return redirect()->to(base_url('officer/profile'))->with('success', 'Credentials and personal details updated successfully.');
         }
 
@@ -809,6 +816,22 @@ class OfficerController extends BaseController
                 'count'  => count($selectedViolationTypes),
             ]);
 
+            // The citation is committed at this point. Notify the admin
+            // activity centre as a best-effort side effect so a notification
+            // problem can never turn a successful issuance into an error.
+            app_notification_record_violation_event(
+                (string) $sharedTicketId,
+                (int) $firstInsertedId,
+                $driverName,
+                count($selectedViolationTypes),
+                (float) array_sum(array_map(
+                    static fn (array $type): float => (float) ($type['fine_amount'] ?? 0),
+                    $selectedViolationTypes
+                )),
+                (string) ($session->get('full_name') ?? 'Officer'),
+                (string) ($ticketData['location'] ?? '')
+            );
+
             if ($session->get('role') === 'admin') {
                 return redirect()->to(base_url('violators'))
                     ->with('success', 'Violations recorded successfully.');
@@ -1030,10 +1053,12 @@ class OfficerController extends BaseController
         // filled in.
         $officerAccount = $this->userModel->find($officerId) ?? [];
         $middleInitial  = trim((string) ($officerAccount['middle_initial'] ?? ''));
+        $nameSuffix     = trim((string) ($officerAccount['name_suffix'] ?? ''));
         $officerPrintName = trim(implode(' ', array_filter([
             trim((string) ($officerAccount['firstname'] ?? '')),
             $middleInitial !== '' ? $middleInitial . '.' : '',
             trim((string) ($officerAccount['lastname'] ?? '')),
+            $nameSuffix,
         ]))) ?: (string) session()->get('username');
 
         $data = [
@@ -1155,6 +1180,14 @@ class OfficerController extends BaseController
                     $msg .= " TCT number {$displayTicket} is available for the next new record.";
                 }
 
+                app_notification_record_cancellation_event(
+                    $ticketId,
+                    (int) $id,
+                    (string) ($violation['driver_name'] ?? ''),
+                    $reason,
+                    (string) (session()->get('full_name') ?? 'Officer')
+                );
+
                 return redirect()->to(base_url('officer/violations'))->with('success', $msg);
             }
 
@@ -1163,6 +1196,14 @@ class OfficerController extends BaseController
 
         // Fallback: cancel single violation if no ticket_id
         if ($this->violationRecord->cancelViolation($id, $reason)) {
+            app_notification_record_cancellation_event(
+                $ticketId,
+                (int) $id,
+                (string) ($violation['driver_name'] ?? ''),
+                $reason,
+                (string) (session()->get('full_name') ?? 'Officer')
+            );
+
             return redirect()->to(base_url('officer/violations'))->with('success', 'Violation cancelled successfully.');
         } else {
             return redirect()->back()->with('error', 'Failed to cancel violation.');
@@ -1846,7 +1887,7 @@ class OfficerController extends BaseController
         }
 
         $builder = $this->violationRecord
-            ->select('violations.*, ' . ViolatorRecord::officerNameSql() . ' as officer_name, users.firstname as officer_fname, users.lastname as officer_lname')
+            ->select('violations.*, ' . ViolatorRecord::officerNameSql() . ' as officer_name, users.firstname as officer_fname, users.lastname as officer_lname, users.name_suffix as officer_suffix')
             ->join('users', 'users.id = violations.officer_id', 'left');
 
         if ($violatorId > 0) {
@@ -1963,7 +2004,7 @@ class OfficerController extends BaseController
 
             $tId = !empty($r['ticket_id']) ? $r['ticket_id'] : ('ID-' . $r['id']);
             if (!isset($tickets[$tId])) {
-                $officerFullName = trim(($r['officer_fname'] ?? '') . ' ' . ($r['officer_lname'] ?? ''));
+                $officerFullName = trim(($r['officer_fname'] ?? '') . ' ' . ($r['officer_lname'] ?? '') . ' ' . ($r['officer_suffix'] ?? ''));
                 $officerDisplay  = !empty($officerFullName) ? $officerFullName : ($r['officer_name'] ?? 'Apprehending Officer');
 
                 $tickets[$tId] = [

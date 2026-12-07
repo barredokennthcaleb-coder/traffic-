@@ -4,18 +4,17 @@
  * Generic notification events and security signals.
  *
  * Anything in the application can add an admin notification by calling
- * app_notification_event(). The two helpers below wrap the common cases:
- * security-sensitive activity and ordinary system activity. The admin feed,
- * bell and inbox read these rows; payment and cancellation reports belong to
- * the driver portal. A future admin module does not need to edit the
- * notification views just to appear.
+ * app_notification_event(). The helpers below wrap the common cases:
+ * security-sensitive activity, system activity, violation issuance, payments
+ * and cancellations. The admin feed, bell and inbox all read these rows. A
+ * future admin module does not need to edit the notification views just to
+ * appear.
  */
 
 if (! function_exists('app_notification_event_cutoff')) {
     /**
-     * How far back the admin event feed looks. Security/system events are
-     * historical, so the feed keeps a useful recent window instead of growing
-     * forever.
+     * How far back the admin event feed looks. Events are historical, so the
+     * feed keeps a useful recent window instead of growing forever.
      */
     function app_notification_event_cutoff(int $days = 90): string
     {
@@ -40,8 +39,8 @@ if (! function_exists('app_notification_category_meta')) {
         $catalog = [
             'payment' => [
                 'label'    => 'Payments',
-                'singular' => 'Payment pending',
-                'icon'     => 'bi-credit-card-fill',
+                'singular' => 'Payment received',
+                'icon'     => 'bi-cash-coin',
                 'severity' => 'info',
             ],
             'cancellation' => [
@@ -49,6 +48,12 @@ if (! function_exists('app_notification_category_meta')) {
                 'singular' => 'Ticket cancelled',
                 'icon'     => 'bi-x-circle-fill',
                 'severity' => 'warning',
+            ],
+            'violation' => [
+                'label'    => 'Violations',
+                'singular' => 'Violation',
+                'icon'     => 'bi-file-earmark-text-fill',
+                'severity' => 'info',
             ],
             'security' => [
                 'label'    => 'Security',
@@ -90,6 +95,57 @@ if (! function_exists('app_notification_system_url')) {
     function app_notification_system_url(): string
     {
         return base_url('notifications?category=system');
+    }
+}
+
+if (! function_exists('app_notification_url_is_safe')) {
+    /**
+     * Only allow links back into this application.
+     *
+     * Notification rows can be raised by several modules; rejecting external,
+     * javascript: and protocol-relative URLs here keeps a compromised or
+     * careless caller from planting a phishing link in the admin feed.
+     */
+    function app_notification_url_is_safe(string $url): bool
+    {
+        $url = trim($url);
+
+        if ($url === '' || preg_match('/[\x00-\x1F\x7F\\\\]/', $url) === 1) {
+            return false;
+        }
+
+        // Root-relative links are internal by definition, but "//host" is not.
+        if ($url[0] === '/') {
+            return ! str_starts_with($url, '//');
+        }
+
+        $parts = parse_url($url);
+        if (! is_array($parts)) {
+            return false;
+        }
+
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        if (! in_array($scheme, ['http', 'https'], true)) {
+            return false;
+        }
+
+        $base = parse_url(base_url());
+        if (! is_array($base)) {
+            return false;
+        }
+
+        $baseHost  = strtolower((string) ($base['host'] ?? ''));
+        $eventHost = strtolower((string) ($parts['host'] ?? ''));
+
+        if ($baseHost === '' || $eventHost === '' || $eventHost !== $baseHost) {
+            return false;
+        }
+
+        $baseScheme = strtolower((string) ($base['scheme'] ?? 'http'));
+        $basePort   = isset($base['port']) ? (int) $base['port'] : ($baseScheme === 'https' ? 443 : 80);
+        $eventPort  = isset($parts['port']) ? (int) $parts['port'] : ($scheme === 'https' ? 443 : 80);
+
+        return $basePort === $eventPort;
     }
 }
 
@@ -207,8 +263,26 @@ if (! function_exists('app_notification_event')) {
         $title = function_exists('mb_substr') ? mb_substr($title, 0, 191) : substr($title, 0, 191);
 
         $message = trim((string) ($event['message'] ?? ''));
-        $url     = trim((string) ($event['url'] ?? ''));
-        $icon    = trim((string) ($event['icon'] ?? ''));
+        // Notifications are summaries, not log transports. Keep very long
+        // caller-supplied messages from bloating the feed and its polling
+        // payload while preserving the full record elsewhere.
+        $message = function_exists('mb_substr') ? mb_substr($message, 0, 500) : substr($message, 0, 500);
+
+        $url = trim((string) ($event['url'] ?? ''));
+        if ($url !== '' && ! app_notification_url_is_safe($url)) {
+            // Never persist a link that could redirect an admin off-site.
+            log_message('error', 'Notification event {key} had an unsafe URL; it was discarded.', [
+                'key' => $key,
+            ]);
+            $url = '';
+        }
+
+        $icon = trim((string) ($event['icon'] ?? ''));
+        if ($icon !== '' && preg_match('/^[a-z0-9-]{1,64}$/', $icon) !== 1) {
+            // Icons become CSS classes; never let a caller smuggle extra
+            // classes or attribute-like text into that value.
+            $icon = '';
+        }
         $actor   = trim((string) ($event['actor'] ?? ''));
         $ip      = trim((string) ($event['ip_address'] ?? app_notification_request_ip()));
         $agent   = trim((string) ($event['user_agent'] ?? app_notification_request_user_agent()));
@@ -434,6 +508,200 @@ if (! function_exists('app_notification_record_system_event')) {
         }
 
         app_notification_event($event);
+    }
+}
+
+if (! function_exists('app_notification_ticket_key')) {
+    /**
+     * Build a bounded, URL/JSON-safe event key from a ticket number or
+     * violation record id.
+     *
+     * One key per citation issuance means several infractions produce one row
+     * whose occurrence count can grow, instead of a burst of near-identical
+     * rows. Operational events key on the record id as well, so a cancelled
+     * TCT number that is later released and reused cannot overwrite the older
+     * notification.
+     */
+    function app_notification_ticket_key(string $prefix, string $ticketId, int $fallbackId = 0): string
+    {
+        $ticketId = trim($ticketId);
+        if ($ticketId === '' && $fallbackId > 0) {
+            $ticketId = 'record-' . $fallbackId;
+        }
+
+        $slug = trim((string) preg_replace('/[^A-Za-z0-9._-]+/', '-', $ticketId), '-.');
+        if ($slug === '') {
+            $slug = 'record-' . max(1, $fallbackId);
+        }
+
+        return substr($prefix . '.' . $slug, 0, 80);
+    }
+}
+
+if (! function_exists('app_notification_record_violation_event')) {
+    /**
+     * Announce a newly issued citation to the admin activity feed.
+     *
+     * Called only after the citation transaction has committed. The helper
+     * swallows its own failures so a notification problem can never make a
+     * successfully recorded ticket look like a failed issuance.
+     */
+    function app_notification_record_violation_event(
+        string $ticketId,
+        int $violationId,
+        string $driverName,
+        int $infractionCount,
+        float $totalFine,
+        string $officerName,
+        string $location = ''
+    ): void {
+        try {
+            $ticketId = trim($ticketId);
+            if ($ticketId === '' || $violationId <= 0) {
+                return;
+            }
+
+            $infractionCount = max(1, $infractionCount);
+            $totalFine       = max(0.0, $totalFine);
+            $parts           = [
+                $infractionCount . ' ' . ($infractionCount === 1 ? 'infraction' : 'infractions'),
+                '₱' . number_format($totalFine, 2),
+            ];
+
+            if (trim($driverName) !== '') {
+                $parts[] = trim($driverName);
+            }
+            if (trim($location) !== '') {
+                $parts[] = trim($location);
+            }
+
+            app_notification_event([
+                'key'        => app_notification_ticket_key('violation.record', (string) $violationId),
+                'category'   => 'violation',
+                'type'       => 'recorded',
+                'severity'   => 'info',
+                'title'      => 'New violation ticket ' . $ticketId,
+                'message'    => implode(' · ', $parts),
+                'url'        => base_url('penalties/view/' . $violationId),
+                'icon'       => 'bi-file-earmark-text-fill',
+                'actor'      => $officerName,
+                'details'    => [
+                    'ticket_id'    => $ticketId,
+                    'violation_id' => $violationId,
+                    'infractions'  => $infractionCount,
+                    'total_fine'   => $totalFine,
+                    'location'     => trim($location),
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            log_message('error', 'Unable to record violation notification: {message}', [
+                'message' => $e->getMessage(),
+            ]);
+        }
+    }
+}
+
+if (! function_exists('app_notification_record_payment_event')) {
+    /**
+     * Announce a settled citation. Payment rows are a reconciliation signal
+     * for the admin team, so they stay in the activity centre instead of
+     * disappearing into the payment history.
+     */
+    function app_notification_record_payment_event(
+        string $ticketId,
+        int $violationId,
+        string $driverName,
+        float $amount,
+        string $method,
+        string $actor
+    ): void {
+        try {
+            $ticketId = trim($ticketId);
+            if ($ticketId === '' || $violationId <= 0) {
+                return;
+            }
+
+            $parts = ['₱' . number_format(max(0.0, $amount), 2)];
+            if (trim($method) !== '') {
+                $parts[] = 'via ' . trim($method);
+            }
+            if (trim($driverName) !== '') {
+                $parts[] = trim($driverName);
+            }
+
+            app_notification_event([
+                'key'      => app_notification_ticket_key('payment.record', (string) $violationId),
+                'category' => 'payment',
+                'type'     => 'received',
+                'severity' => 'info',
+                'title'    => 'Payment received · ' . $ticketId,
+                'message'  => implode(' · ', $parts),
+                'url'      => base_url('penalties/view/' . $violationId),
+                'icon'     => 'bi-cash-coin',
+                'actor'    => $actor,
+                'details'  => [
+                    'ticket_id'    => $ticketId,
+                    'violation_id' => $violationId,
+                    'amount'       => max(0.0, $amount),
+                    'method'       => trim($method),
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            log_message('error', 'Unable to record payment notification: {message}', [
+                'message' => $e->getMessage(),
+            ]);
+        }
+    }
+}
+
+if (! function_exists('app_notification_record_cancellation_event')) {
+    /**
+     * Announce a cancelled citation. The ticket keeps its original number in
+     * the message for the audit trail even though its rows move to a void id.
+     */
+    function app_notification_record_cancellation_event(
+        string $ticketId,
+        int $violationId,
+        string $driverName,
+        string $reason,
+        string $actor
+    ): void {
+        try {
+            $ticketId = trim($ticketId);
+            if ($violationId <= 0) {
+                return;
+            }
+
+            $display = $ticketId !== '' ? $ticketId : 'record #' . $violationId;
+            $parts   = [];
+            if (trim($reason) !== '') {
+                $parts[] = trim($reason);
+            }
+            if (trim($driverName) !== '') {
+                $parts[] = trim($driverName);
+            }
+
+            app_notification_event([
+                'key'      => app_notification_ticket_key('cancellation.record', (string) $violationId),
+                'category' => 'cancellation',
+                'type'     => 'cancelled',
+                'severity' => 'warning',
+                'title'    => 'Ticket ' . $display . ' cancelled',
+                'message'  => implode(' · ', $parts),
+                'url'      => base_url('penalties/view/' . $violationId),
+                'icon'     => 'bi-x-circle-fill',
+                'actor'    => $actor,
+                'details'  => [
+                    'ticket_id'    => $ticketId,
+                    'violation_id' => $violationId,
+                    'reason'       => trim($reason),
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            log_message('error', 'Unable to record cancellation notification: {message}', [
+                'message' => $e->getMessage(),
+            ]);
+        }
     }
 }
 

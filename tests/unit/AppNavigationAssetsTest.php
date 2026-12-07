@@ -108,20 +108,36 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
         $this->assertStringContainsString("base_url('inspections')", $group);
         $this->assertStringContainsString("base_url('violation-types')", $group);
         $this->assertStringContainsString("base_url('users')", $group);
-        $this->assertStringContainsString("base_url('password-reset-requests')", $group);
+        $this->assertStringContainsString("base_url('settings/support-contact')", $group);
+        $this->assertStringContainsString("base_url('settings/backup')", $group);
+        $this->assertStringNotContainsString("base_url('password-reset-requests')", $group);
 
         // No duplicate top-level rows survived the restore.
         $this->assertSame(1, substr_count($sidebar, "base_url('inspections')"));
         $this->assertSame(1, substr_count($sidebar, "base_url('users')"));
-        $this->assertSame(1, substr_count($sidebar, "base_url('password-reset-requests')"));
+        $this->assertSame(0, substr_count($sidebar, "base_url('password-reset-requests')"));
         $this->assertSame(1, substr_count($sidebar, "base_url('email-delivery')"));
+        $this->assertSame(1, substr_count($sidebar, "base_url('settings/support-contact')"));
+        $this->assertSame(1, substr_count($sidebar, "base_url('settings/backup')"));
 
         $this->assertMatchesRegularExpression(
-            '/\$onSettings\s*=\s*\$onViolationTypes\s*\|\|\s*\$onUsers\s*\|\|\s*\$onInspections\s*\|\|\s*\$onPasswordReqs\s*\|\|\s*\$onEmailDelivery;/',
+            '/\$onSettings\s*=\s*\$onViolationTypes\s*\|\|\s*\$onUsers\s*\|\|\s*\$onInspections\s*\|\|\s*\$onPasswordReqs\s*\|\|\s*\$onEmailDelivery\s*\|\|\s*\$onSupportContact\s*\|\|\s*\$onBackup;/',
             $sidebar
         );
         $this->assertStringContainsString('aria-expanded="<?= $onSettings', $sidebar);
         $this->assertStringContainsString('id="settingsSubmenu"', $sidebar);
+    }
+
+    public function testPasswordRequestsMovedIntoUserManagement(): void
+    {
+        $users = (string) file_get_contents(APPPATH . 'Views/admin/users/index.php');
+
+        // The review queue remains reachable, but its entry point is the user
+        // directory so the sidebar does not grow another permanent row.
+        $this->assertStringContainsString('Password Requests', $users);
+        $this->assertStringContainsString('$pendingPasswordRequests', $users);
+        $this->assertStringContainsString('rounded-pill text-bg-danger', $users);
+        $this->assertStringContainsString('href="<?= esc($requestsPath) ?>"', $users);
     }
 
     public function testHamburgerWorksAfterAnInPlaceNavigation(): void

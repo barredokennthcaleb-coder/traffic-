@@ -56,7 +56,7 @@
                     <option value="">All enforcers</option>
                     <?php foreach ($enforcers as $officer): ?>
                         <?php
-                            $officerName = trim(($officer['firstname'] ?? '') . ' ' . ($officer['lastname'] ?? ''));
+                            $officerName = user_full_name($officer);
                             $officerName = $officerName !== '' ? $officerName : (string) $officer['username'];
                         ?>
                         <option value="<?= (int) $officer['id'] ?>" <?= $enforcerId === (int) $officer['id'] ? 'selected' : '' ?>>

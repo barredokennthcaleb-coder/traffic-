@@ -79,4 +79,36 @@ final class TrafficWorkflowHelpersTest extends CIUnitTestCase
         $this->assertStringNotContainsString('"><script', tricycle_icon('"><script'));
         $this->assertStringContainsString('&quot;&gt;&lt;script', tricycle_icon('"><script'));
     }
+
+    public function testNormalizesKnownUserSuffixesAndKeepsUnknownOnes(): void
+    {
+        $this->assertSame('Jr.', user_name_suffix('jr'));
+        $this->assertSame('Sr.', user_name_suffix('SR.'));
+        $this->assertSame('III', user_name_suffix('iii'));
+        $this->assertSame('Esq.', user_name_suffix('  Esq.  '));
+        $this->assertSame('', user_name_suffix(''));
+    }
+
+    public function testUserFullNamePlacesTheSuffixAfterTheLastName(): void
+    {
+        $user = [
+            'firstname'      => 'Juan',
+            'middle_initial' => 'D',
+            'lastname'       => 'Dela Cruz',
+            'name_suffix'    => 'Jr.',
+        ];
+
+        $this->assertSame('Juan Dela Cruz Jr.', user_full_name($user));
+        $this->assertSame('Juan D Dela Cruz Jr.', user_full_name($user, true));
+    }
+
+    public function testUserFullNameOmitsBlankNameParts(): void
+    {
+        $this->assertSame('', user_full_name(['firstname' => '', 'lastname' => '', 'name_suffix' => '']));
+        $this->assertSame('Dela Cruz III', user_full_name([
+            'firstname'   => '',
+            'lastname'    => 'Dela Cruz',
+            'name_suffix' => 'III',
+        ]));
+    }
 }

@@ -24,7 +24,7 @@ if (! function_exists('app_nav_section_active')) {
      *
      * @param string $section dashboard|violators|reports|payments|settings|
      *                        users|violations|lookup|profile|inspections|history|
-     *                        password_requests|email_delivery
+     *                        password_requests|email_delivery|support_contact|backup
      */
     function app_nav_section_active(string $section, ?string $role = ''): bool
     {
@@ -73,6 +73,10 @@ if (! function_exists('app_nav_section_active')) {
                     return strpos($uri, 'password-reset-requests') === 0;
                 case 'email_delivery':
                     return strpos($uri, 'email-delivery') === 0;
+                case 'support_contact':
+                    return strpos($uri, 'settings/support-contact') === 0;
+                case 'backup':
+                    return strpos($uri, 'settings/backup') === 0;
                 case 'inspections':
                     return strpos($uri, 'inspections') === 0;
                 default:
@@ -329,13 +333,12 @@ if (! function_exists('app_notification_mark_seen')) {
         try {
             $db = db_connect();
 
-            // Admin notifications are limited to admin/security/system events.
-            // Payment and cancellation reports belong to the driver portal.
+            // Every admin-visible event category participates in the badge,
+            // including enforcement and payment activity.
             if (app_notification_event_table_exists()) {
                 $eventBuilder = $db->table('notification_events')
                     ->select('event_key')
-                    ->where('last_seen_at >=', app_notification_event_cutoff())
-                    ->whereNotIn('category', ['payment', 'cancellation']);
+                    ->where('last_seen_at >=', app_notification_event_cutoff());
 
                 if ($state['dismissed'] !== []) {
                     $eventBuilder->whereNotIn('event_key', $state['dismissed']);
@@ -423,24 +426,30 @@ if (! function_exists('app_admin_notifications')) {
     /**
      * Admin activity feed for the header bell and the full notifications page.
      *
-     * Only admin/security/system events are shown here. Payment and
-     * cancellation reports belong to the driver portal, not the admin change
-     * feed. Dismissed items are hidden; turned-off items stay visible (dimmed)
-     * so they can be switched back on without losing the record.
+     * Security, enforcement, payment, cancellation and system events all live
+     * in one feed. Dismissed items are hidden; turned-off items stay visible
+     * (dimmed) so they can be switched back on without losing the record.
      *
      * "Unread" is the number of active items that have not been marked seen by
      * opening the bell or the inbox. It is what the badge shows, and it can be
      * smaller than the total active count.
      *
-     * @return array{count:int, unread_count:int, visible_count:int, muted_count:int, security_count:int, security_unread_count:int, items:list<array<string, mixed>>}
+     * @return array{count:int, unread_count:int, visible_count:int, muted_count:int, security_count:int, security_unread_count:int, category_counts:array<string,int>, items:list<array<string, mixed>>}
      */
-    function app_admin_notifications(int $limit = 20): array
+    function app_admin_notifications(int $limit = 20, ?string $category = null, int $offset = 0): array
     {
         static $cache = [];
 
-        $limit = max(1, $limit);
-        if (isset($cache[$limit])) {
-            return $cache[$limit];
+        $limit  = max(1, min(200, $limit));
+        $offset = max(0, $offset);
+        $category = $category === null ? null : strtolower(trim($category));
+        if ($category !== null && preg_match('/^[a-z0-9_-]{1,32}$/', $category) !== 1) {
+            $category = null;
+        }
+
+        $cacheKey = $limit . '|' . ($category ?? '') . '|' . $offset;
+        if (isset($cache[$cacheKey])) {
+            return $cache[$cacheKey];
         }
 
         $feed = [
@@ -450,6 +459,7 @@ if (! function_exists('app_admin_notifications')) {
             'muted_count'           => 0,
             'security_count'        => 0,
             'security_unread_count' => 0,
+            'category_counts'       => [],
             'items'                 => [],
         ];
 
@@ -472,8 +482,7 @@ if (! function_exists('app_admin_notifications')) {
             if (app_notification_event_table_exists()) {
                 $eventCount = static function (callable $configure) use ($db, $eventCutoff, $dismissed): int {
                     $builder = $db->table('notification_events')
-                        ->where('last_seen_at >=', $eventCutoff)
-                        ->whereNotIn('category', ['payment', 'cancellation']);
+                        ->where('last_seen_at >=', $eventCutoff);
 
                     if ($dismissed !== []) {
                         $builder->whereNotIn('event_key', $dismissed);
@@ -510,6 +519,24 @@ if (! function_exists('app_admin_notifications')) {
                         $builder->whereNotIn('event_key', $unreadExcluded);
                     }
                 });
+
+                // Counts per filter chip come from the whole 90-day window, not
+                // from the rows that happen to fit on the current page.
+                $countBuilder = $db->table('notification_events')
+                    ->select('category, COUNT(*) AS total', false)
+                    ->where('last_seen_at >=', $eventCutoff);
+
+                if ($dismissed !== []) {
+                    $countBuilder->whereNotIn('event_key', $dismissed);
+                }
+
+                foreach ($countBuilder->groupBy('category')->get()->getResultArray() as $countRow) {
+                    $countCategory = strtolower(trim((string) ($countRow['category'] ?? 'system')));
+                    if ($countCategory === '') {
+                        $countCategory = 'system';
+                    }
+                    $feed['category_counts'][$countCategory] = max(0, (int) ($countRow['total'] ?? 0));
+                }
             }
 
             $feed['visible_count']         = $eventVisible;
@@ -523,16 +550,19 @@ if (! function_exists('app_admin_notifications')) {
 
             if ($eventVisible > 0) {
                 $eventBuilder = $db->table('notification_events')
-                    ->where('last_seen_at >=', $eventCutoff)
-                    ->whereNotIn('category', ['payment', 'cancellation']);
+                    ->where('last_seen_at >=', $eventCutoff);
 
                 if ($dismissed !== []) {
                     $eventBuilder->whereNotIn('event_key', $dismissed);
                 }
 
+                if ($category !== null) {
+                    $eventBuilder->where('category', $category);
+                }
+
                 $rows = $eventBuilder
                     ->orderBy('last_seen_at', 'DESC')
-                    ->limit($limit)
+                    ->limit($limit, $offset)
                     ->get()
                     ->getResultArray();
 
@@ -546,6 +576,11 @@ if (! function_exists('app_admin_notifications')) {
                     $meta           = app_notification_category_meta($category);
                     $isManualUnread = in_array($key, $manualUnread, true);
                     $eventUrl       = trim((string) ($row['url'] ?? ''));
+                    if ($eventUrl !== '' && ! app_notification_url_is_safe($eventUrl)) {
+                        // Old rows written before URL validation existed must
+                        // not become an off-site redirect in this feed either.
+                        $eventUrl = '';
+                    }
                     if ($eventUrl === '') {
                         $eventUrl = base_url('notifications?category=' . rawurlencode($category));
                     }
@@ -598,7 +633,7 @@ if (! function_exists('app_admin_notifications')) {
             ]);
         }
 
-        return $cache[$limit] = $feed;
+        return $cache[$cacheKey] = $feed;
     }
 }
 

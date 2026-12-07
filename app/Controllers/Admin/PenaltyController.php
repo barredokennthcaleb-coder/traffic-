@@ -180,6 +180,26 @@ class PenaltyController extends BaseController
         }
 
         if ($this->violationRecord->recordPayment($violationId, $paymentMethod, $remarks, $receiptNumber, $collectingOfficerName, $collectingOfficerSignature)) {
+            $infractions = $this->violationRecord->getTicketInfractions($violation['ticket_id'] ?? '');
+            $amount      = array_sum(array_map(
+                static fn (array $row): float => (float) ($row['penalty_amount'] ?? 0),
+                $infractions
+            ));
+            if ($amount <= 0) {
+                $amount = (float) ($violation['penalty_amount'] ?? 0);
+            }
+
+            app_notification_record_payment_event(
+                (string) ($violation['ticket_id'] ?? ''),
+                (int) ($violation['id'] ?? 0),
+                (string) ($violation['driver_name'] ?? ''),
+                (float) $amount,
+                $paymentMethod,
+                $collectingOfficerName !== ''
+                    ? $collectingOfficerName
+                    : (string) (session()->get('full_name') ?? 'Administrator')
+            );
+
             log_message('info', 'OR {or} recorded for ticket {ticket} by user {user}.', [
                 'or'     => $receiptNumber,
                 'ticket' => $violation['ticket_id'] ?? '',
@@ -561,6 +581,14 @@ class PenaltyController extends BaseController
                     $msg .= ' TCT number ' . tct_display_ticket_id($ticketId) . ' is available for the next new record.';
                 }
             }
+
+            app_notification_record_cancellation_event(
+                $ticketId,
+                (int) $id,
+                (string) ($violation['driver_name'] ?? ''),
+                $reason,
+                (string) (session()->get('full_name') ?? 'Administrator')
+            );
 
             return redirect()->to(base_url('violators'))->with('success', $msg);
         } else {

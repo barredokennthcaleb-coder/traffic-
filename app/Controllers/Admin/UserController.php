@@ -4,6 +4,8 @@ namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
 use App\Libraries\RecoveryCodeService;
+use App\Libraries\RememberMe;
+use App\Models\PasswordResetRequestModel;
 use App\Models\UserModel;
 use App\Models\ViolatorRecord;
 
@@ -53,17 +55,39 @@ class UserController extends BaseController
 
         $stats = [];
         if (! $isPartial) {
+            // One grouped query replaces the previous seven count round-trips
+            // (total, two roles, and four duty states). The user directory is
+            // a small table today, but the aggregate stays constant-cost as it
+            // grows and keeps the full-page render fast.
+            $counts = $this->userModel
+                ->select('role, duty_status, COUNT(*) AS aggregate')
+                ->whereIn('role', $allowedRoles)
+                ->groupBy(['role', 'duty_status'])
+                ->findAll();
+
             $stats = [
-                'total'    => $this->userModel->whereIn('role', $allowedRoles)->countAllResults(),
-                'admin'    => $this->userModel->where('role', 'admin')->countAllResults(),
-                'enforcer' => $this->userModel->where('role', 'enforcer')->countAllResults(),
-                'duty'     => [],
+                'total'    => 0,
+                'admin'    => 0,
+                'enforcer' => 0,
+                'duty'     => array_fill_keys(self::DUTY_STATUSES, 0),
             ];
-            foreach (self::DUTY_STATUSES as $dutyStatus) {
-                $stats['duty'][$dutyStatus] = $this->userModel
-                    ->where('role', 'enforcer')
-                    ->where('duty_status', $dutyStatus)
-                    ->countAllResults();
+
+            foreach ($counts as $row) {
+                $count = (int) ($row['aggregate'] ?? 0);
+                $rowRole = (string) ($row['role'] ?? '');
+                $stats['total'] += $count;
+
+                if ($rowRole === 'admin') {
+                    $stats['admin'] += $count;
+                }
+
+                if ($rowRole === 'enforcer') {
+                    $stats['enforcer'] += $count;
+                    $dutyStatus = (string) ($row['duty_status'] ?? '');
+                    if (array_key_exists($dutyStatus, $stats['duty'])) {
+                        $stats['duty'][$dutyStatus] += $count;
+                    }
+                }
             }
         }
 
@@ -81,18 +105,36 @@ class UserController extends BaseController
                 ->orLike('email', $search)
                 ->orLike('firstname', $search)
                 ->orLike('lastname', $search)
+                ->orLike('name_suffix', $search)
                 ->groupEnd();
         }
 
+        // The review queue no longer has its own sidebar row. Surface the
+        // pending count here so it is still visible from the screen admins use
+        // to manage accounts.
+        $pendingPasswordRequests = 0;
+        if (! $isPartial) {
+            try {
+                $pendingPasswordRequests = (new PasswordResetRequestModel())
+                    ->where('status', 'pending')
+                    ->countAllResults();
+            } catch (\Throwable $e) {
+                log_message('error', 'Pending password request count could not be read: {message}', [
+                    'message' => $e->getMessage(),
+                ]);
+            }
+        }
+
         $data = [
-            'title'           => 'User Management',
-            'selectedRole'    => $role,
-            'selectedDuty'    => $duty,
-            'selectedSearch'  => $search,
-            'dutyStatuses'    => self::DUTY_STATUSES,
-            'stats'           => $stats,
-            'users'           => $this->userModel->paginate(10, 'users'),
-            'pager'           => $this->userModel->pager,
+            'title'                   => 'User Management',
+            'selectedRole'            => $role,
+            'selectedDuty'            => $duty,
+            'selectedSearch'          => $search,
+            'dutyStatuses'            => self::DUTY_STATUSES,
+            'stats'                   => $stats,
+            'pendingPasswordRequests' => $pendingPasswordRequests,
+            'users'                   => $this->userModel->paginate(10, 'users'),
+            'pager'                   => $this->userModel->pager,
         ];
 
         // A search/filter/pagination refresh gets only the rows, cards and
@@ -386,6 +428,8 @@ class UserController extends BaseController
         $rules = [
             'email' => 'required|valid_email|is_unique[users.email]',
             'role'  => 'required|in_list[admin,enforcer]',
+            'assigned_station' => 'permit_empty|max_length[255]',
+            'assigned_area' => 'permit_empty|max_length[255]',
         ];
 
         // Personal details are opt-in and every field is optional. Only
@@ -396,11 +440,11 @@ class UserController extends BaseController
                 'firstname'        => 'permit_empty|max_length[100]',
                 'lastname'         => 'permit_empty|max_length[100]',
                 'middle_initial'   => 'permit_empty|max_length[10]',
+                'name_suffix'      => 'permit_empty|max_length[20]',
                 'birthdate'        => 'permit_empty|valid_date',
                 'address'          => 'permit_empty|max_length[255]',
                 'contact_number'   => 'permit_empty|max_length[20]',
                 'license_number'   => 'permit_empty|max_length[50]',
-                'assigned_station' => 'permit_empty|max_length[255]',
             ];
         }
 
@@ -489,11 +533,15 @@ class UserController extends BaseController
         $firstname = $fillProfile ? $cleanOptional($this->request->getPost('firstname')) : null;
         $lastname  = $fillProfile ? $cleanOptional($this->request->getPost('lastname')) : null;
         $middle    = $fillProfile ? $cleanOptional($this->request->getPost('middle_initial')) : null;
+        $suffix    = $fillProfile ? user_name_suffix($cleanOptional($this->request->getPost('name_suffix'))) : null;
         $address   = $fillProfile ? $cleanOptional($this->request->getPost('address')) : null;
         $license   = $fillProfile ? $cleanOptional($this->request->getPost('license_number')) : null;
-        $station   = $fillProfile && $role === 'enforcer'
-            ? $cleanOptional($this->request->getPost('assigned_station'))
-            : null;
+
+        // Work assignment is part of the enforcer account, not the optional
+        // personal details, so it can be filled in even when the admin skips
+        // the profile section. Admin accounts never carry a duty station.
+        $assignedStation = $role === 'enforcer' ? $cleanOptional($this->request->getPost('assigned_station')) : null;
+        $assignedArea    = $role === 'enforcer' ? $cleanOptional($this->request->getPost('assigned_area')) : null;
 
         $data = [
             'username'             => $this->uniqueUsernameFromEmail($email),
@@ -504,14 +552,17 @@ class UserController extends BaseController
             'firstname'            => $firstname,
             'lastname'             => $lastname,
             'middle_initial'       => $middle,
+            'name_suffix'          => $suffix !== '' ? $suffix : null,
             'age'                  => $age,
             'birthdate'            => $birthdate,
             'address'              => $address,
             'contact_number'       => $contactNumber,
             'license_number'       => $license,
-            'assigned_station'     => $station,
-            'recovery_code_hash'   => password_hash($this->normalizeRecoveryCode($setupCode), PASSWORD_DEFAULT),
-            'recovery_code_set_at' => date('Y-m-d H:i:s'),
+            'assigned_station'     => $assignedStation,
+            'assigned_area'        => $assignedArea,
+            'recovery_code_hash'       => password_hash($this->normalizeRecoveryCode($setupCode), PASSWORD_DEFAULT),
+            'recovery_code_set_at'     => date('Y-m-d H:i:s'),
+            'recovery_code_expires_at' => date('Y-m-d H:i:s', strtotime('+' . RecoveryCodeService::SETUP_CODE_TTL_HOURS . ' hours')),
         ];
 
         if (! $this->userModel->save($data)) {
@@ -521,7 +572,7 @@ class UserController extends BaseController
         }
 
         $userId   = (int) $this->userModel->getInsertID();
-        $fullName = trim(implode(' ', array_filter([$firstname, $middle, $lastname], static fn ($part) => $part !== null && $part !== '')));
+        $fullName = trim(implode(' ', array_filter([$firstname, $middle, $lastname, $suffix], static fn ($part) => $part !== null && $part !== '')));
 
         log_message('info', 'Gmail account {username} ({email}, role {role}) registered by admin {admin} from IP {ip}.', [
             'username' => $data['username'],
@@ -720,10 +771,10 @@ class UserController extends BaseController
                 'firstname' => '',
                 'lastname'  => '',
                 'middle_initial' => '',
+                'name_suffix' => '',
                 'age'       => '',
                 'birthdate' => '',
                 'address'   => '',
-                'password'  => '',
                 'role'      => 'enforcer',
             ],
         ];
@@ -732,7 +783,6 @@ class UserController extends BaseController
 
     public function store()
     {
-        $defaultPassword = (string) (env('auth.defaultUserPassword') ?? '');
         $defaultRole = 'driver';
 
         $rules = [
@@ -740,19 +790,16 @@ class UserController extends BaseController
             'firstname'=> 'required|min_length[2]|max_length[100]',
             'lastname' => 'required|min_length[2]|max_length[100]',
             'middle_initial' => 'permit_empty|max_length[10]',
+            'name_suffix' => 'permit_empty|max_length[20]',
             'age'      => 'required|integer|greater_than_equal_to[1]|less_than_equal_to[120]',
             'birthdate'=> 'required|valid_date',
             'address'  => 'required|max_length[255]',
             'contact_number' => 'permit_empty|max_length[20]',
             'license_number' => 'permit_empty|max_length[50]',
             'email'    => 'required|valid_email|is_unique[users.email]',
-            // allow shorter password when default env password is used
-            'password' => $defaultPassword !== '' ? 'permit_empty|min_length[5]' : 'required|min_length[8]',
-            'confirm_password' => 'matches[password]',
-            'backup_password' => 'permit_empty|min_length[5]',
-            'confirm_backup_password' => 'permit_empty|matches[backup_password]',
             'role'     => 'permit_empty|in_list[admin,driver,enforcer]',
             'assigned_station' => 'permit_empty|max_length[255]',
+            'assigned_area' => 'permit_empty|max_length[255]',
         ];
 
         if (!$this->validate($rules)) {
@@ -767,24 +814,22 @@ class UserController extends BaseController
         }
 
         $role = (string) ($this->request->getPost('role') ?: $defaultRole);
-        $password = (string) $this->request->getPost('password');
-        if ($password === '' && $defaultPassword !== '') {
-            $password = $defaultPassword;
-        }
+
+        // Administrators never choose or see the account password. A random
+        // value is stored so the account cannot be signed into until the
+        // owner sets a private password with the one-time setup code below.
+        $password    = bin2hex(random_bytes(24));
+        $setupCode   = RecoveryCodeService::generateCode();
+        $setupExpires = date('Y-m-d H:i:s', strtotime('+' . RecoveryCodeService::SETUP_CODE_TTL_HOURS . ' hours'));
 
         $data = array_merge($this->accountFieldsFromPost(), [
-            'password'  => $password,
-            'role'      => $role,
-            'status'    => 'active',
+            'password'                 => $password,
+            'role'                     => $role,
+            'status'                   => 'active',
+            'recovery_code_hash'       => password_hash($this->normalizeRecoveryCode($setupCode), PASSWORD_DEFAULT),
+            'recovery_code_set_at'     => date('Y-m-d H:i:s'),
+            'recovery_code_expires_at' => $setupExpires,
         ]);
-
-        // Optional second sign-in credential, used if the main password is
-        // forgotten. Only its bcrypt hash is persisted.
-        $backupPassword = (string) $this->request->getPost('backup_password');
-        if ($backupPassword !== '') {
-            $data['backup_password_hash']   = password_hash($backupPassword, PASSWORD_DEFAULT);
-            $data['backup_password_set_at'] = date('Y-m-d H:i:s');
-        }
 
         if ($this->userModel->save($data)) {
             $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
@@ -802,7 +847,14 @@ class UserController extends BaseController
                 ]
             );
 
-            return redirect()->to($this->usersPath() . ($data['role'] ? '?role=' . $data['role'] : ''))->with('success', 'User created successfully.');
+            session()->setFlashdata('recovery_code_once', [
+                'username'           => $data['username'],
+                'code'               => $setupCode,
+                'expires_at_display' => RecoveryCodeService::displayTime($setupExpires),
+            ]);
+
+            return redirect()->to($this->usersPath() . ($data['role'] ? '?role=' . $data['role'] : ''))
+                ->with('success', 'User created. Hand the one-time setup code to the account owner.');
         } else {
             return redirect()->back()->withInput()->with('errors', $this->userModel->errors());
         }
@@ -836,6 +888,7 @@ class UserController extends BaseController
             'firstname'=> 'required|min_length[2]|max_length[100]',
             'lastname' => 'required|min_length[2]|max_length[100]',
             'middle_initial' => 'permit_empty|max_length[10]',
+            'name_suffix' => 'permit_empty|max_length[20]',
             'age'      => 'required|integer|greater_than_equal_to[1]|less_than_equal_to[120]',
             'birthdate'=> 'required|valid_date',
             'address'  => 'required|max_length[255]',
@@ -844,20 +897,9 @@ class UserController extends BaseController
             'email'    => "required|valid_email|is_unique[users.email,id,{$id}]",
             'role'     => 'required|in_list[admin,driver,enforcer]',
             'assigned_station' => 'permit_empty|max_length[255]',
+            'assigned_area' => 'permit_empty|max_length[255]',
             'status'   => 'required|in_list[active,inactive,suspended]',
         ];
-
-        if ($this->request->getPost('password')) {
-            $rules['password'] = 'min_length[8]';
-            $rules['confirm_password'] = 'matches[password]';
-        }
-
-        // Optional backup password. Leaving it blank keeps the current one;
-        // supplying a new value replaces it.
-        if ($this->request->getPost('backup_password')) {
-            $rules['backup_password'] = 'min_length[5]';
-            $rules['confirm_backup_password'] = 'matches[backup_password]';
-        }
 
         if (!$this->validate($rules)) {
             return redirect()->back()->withInput()->with('errors', $this->validator->getErrors());
@@ -900,15 +942,6 @@ class UserController extends BaseController
             'status'    => $newStatus,
         ]);
 
-        if ($this->request->getPost('password')) {
-            $data['password'] = $this->request->getPost('password');
-        }
-
-        if ($this->request->getPost('backup_password')) {
-            $data['backup_password_hash']   = password_hash((string) $this->request->getPost('backup_password'), PASSWORD_DEFAULT);
-            $data['backup_password_set_at'] = date('Y-m-d H:i:s');
-        }
-
         $changes = [];
         if ((string) ($user['role'] ?? '') !== $newRole) {
             $changes[] = 'role ' . ($user['role'] ?? 'unknown') . ' to ' . $newRole;
@@ -916,13 +949,6 @@ class UserController extends BaseController
         if ($currentStatus !== $newStatus) {
             $changes[] = 'status ' . $currentStatus . ' to ' . $newStatus;
         }
-        if ($this->request->getPost('password')) {
-            $changes[] = 'password reset';
-        }
-        if ($this->request->getPost('backup_password')) {
-            $changes[] = 'backup password updated';
-        }
-
         if ($this->userModel->save($data)) {
             if ($changes !== []) {
                 $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
@@ -952,6 +978,124 @@ class UserController extends BaseController
         } else {
             return redirect()->back()->withInput()->with('errors', $this->userModel->errors());
         }
+    }
+
+    /**
+     * Set a new password for one account from User Management.
+     *
+     * The administrator types the password and hands it to the owner. The
+     * current password is not required, but the change is recorded as a
+     * security event, the owner is emailed, every outstanding recovery code
+     * and backup password is burned, and auth_version is bumped so any open
+     * session or remember-me token stops working.
+     */
+    public function changePassword($id = null)
+    {
+        $user = $this->userModel->find($id);
+
+        if (! $user) {
+            return $this->passwordChangeResponse(false, 'User not found.', 404);
+        }
+
+        $new     = (string) $this->request->getPost('new_password');
+        $confirm = (string) $this->request->getPost('confirm_password');
+
+        if (strlen($new) < 10) {
+            return $this->passwordChangeResponse(false, 'The new password must be at least 10 characters long.');
+        }
+
+        if ($new !== $confirm) {
+            return $this->passwordChangeResponse(false, 'The new passwords do not match.');
+        }
+
+        if (password_verify($new, (string) ($user['password'] ?? ''))) {
+            return $this->passwordChangeResponse(false, 'Choose a password different from the current one.');
+        }
+
+        $version = max(1, (int) ($user['auth_version'] ?? 1)) + 1;
+
+        $saved = $this->userModel->update((int) $id, [
+            'password'                 => $new,
+            'auth_version'             => $version,
+            'backup_password_hash'     => null,
+            'backup_password_set_at'   => null,
+            'recovery_code_hash'       => null,
+            'recovery_code_set_at'     => null,
+            'recovery_code_expires_at' => null,
+        ]);
+
+        if (! $saved) {
+            return $this->passwordChangeResponse(false, 'The password could not be saved. Please try again.');
+        }
+
+        // The administrator's own session must survive their own change; the
+        // version bump still ends every other device on its next request.
+        if ((int) $id === (int) session()->get('id')) {
+            session()->set('auth_version', $version);
+        }
+
+        RememberMe::revoke((int) $id);
+
+        // A waiting recovery request is moot once the admin has set the
+        // password directly; close it so the review queue stays honest.
+        (new RecoveryCodeService())->markCompletedForUser((int) $id);
+
+        $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
+        $ipAddress = (string) $this->request->getIPAddress();
+        $changedAt = date('Y-m-d H:i:s');
+
+        log_message('info', 'Password changed for user {id} by admin {admin} from IP {ip}.', [
+            'id'    => (int) $id,
+            'admin' => session()->get('id'),
+            'ip'    => $ipAddress,
+        ]);
+
+        // Best-effort alert to the account owner; delivery problems must not
+        // undo a change that already happened.
+        try {
+            (new \App\Libraries\EmailDeliveryService())->sendPasswordChanged($user, $changedAt, $ipAddress);
+        } catch (\Throwable $e) {
+            log_message('error', 'Password-changed email could not be sent for user {id}: {message}', [
+                'id'      => (int) $id,
+                'message' => $e->getMessage(),
+            ]);
+        }
+
+        app_notification_record_security_event(
+            'account-password-changed',
+            'Password changed',
+            $adminName . ' changed the password for ' . $user['username'] . ' (' . $user['email'] . ').',
+            [
+                'user_id' => (int) $id,
+                'email'   => (string) $user['email'],
+                'role'    => (string) ($user['role'] ?? ''),
+                'url'     => base_url('users/edit/' . (int) $id),
+                'icon'    => 'bi-key-fill',
+                'details' => ['source' => 'user-management'],
+            ],
+            'warning'
+        );
+
+        return $this->passwordChangeResponse(
+            true,
+            'Password changed for ' . $user['username'] . '. Hand the new password to the account owner.'
+        );
+    }
+
+    /**
+     * JSON for the directory modal, a flash + redirect for plain form posts.
+     * The password is never flashed back, even on failure.
+     */
+    private function passwordChangeResponse(bool $success, string $message, int $status = 200)
+    {
+        if ($this->request->isAJAX()) {
+            return $this->response->setStatusCode($status)->setJSON([
+                'success' => $success,
+                'message' => $message,
+            ]);
+        }
+
+        return redirect()->back()->with($success ? 'success' : 'error', $message);
     }
 
     public function delete($id = null)
@@ -995,55 +1139,15 @@ class UserController extends BaseController
         }
     }
 
-    public function resetPassword($id = null)
-    {
-        $user = $this->userModel->find($id);
-
-        if (!$user) {
-            return redirect()->back()->with('error', 'User not found.');
-        }
-
-        $newPassword = (string) $this->request->getPost('password');
-
-        if (empty($newPassword)) {
-            return redirect()->back()->with('error', 'Please enter a new password.');
-        }
-
-        if (strlen($newPassword) < 5) {
-            return redirect()->back()->with('error', 'Password must be at least 5 characters long.');
-        }
-
-        if ($this->userModel->update($id, ['password' => $newPassword])) {
-            $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
-            app_notification_record_security_event(
-                'admin-password-reset',
-                'Password reset by administrator',
-                $adminName . ' reset the password for ' . $user['username'] . ' (' . $user['email'] . ').',
-                [
-                    'user_id' => (int) $id,
-                    'email'   => (string) $user['email'],
-                    'role'    => (string) ($user['role'] ?? ''),
-                    'url'     => base_url('users/edit/' . (int) $id),
-                    'icon'    => 'bi-key-fill',
-                    'details' => ['action' => 'admin-password-reset'],
-                ],
-                'warning'
-            );
-
-            return redirect()->to($this->usersPath() . ($user['role'] ? '?role=' . $user['role'] : ''))->with('success', "Password for <strong>{$user['username']}</strong> has been reset successfully.");
-        } else {
-            return redirect()->back()->with('error', 'Failed to reset password.');
-        }
-    }
-
     /**
      * Issue a one-time recovery code for an account.
      *
      * The administrator must explicitly confirm that the account owner's
      * identity was verified. The code is emailed to the registered Gmail
-     * address; only when that delivery fails is the plaintext code shown once
-     * for manual handover. Every code still gets a request record so there is
-     * an audit trail even for walk-in requests.
+     * address. If that delivery fails, the code is invalidated and the request
+     * is returned to the pending queue; the plaintext is never shown or
+     * handed over. Every code still gets a request record so there is an
+     * audit trail even for walk-in requests.
      */
     public function generateRecoveryCode($id = null)
     {
@@ -1107,7 +1211,7 @@ class UserController extends BaseController
             'recovery-code-generated',
             'Recovery code generated',
             $adminName . ' generated a new one-time recovery code for ' . $user['username'] . ' (' . $user['email'] . '). '
-                . ($result['email_sent'] ? 'It was emailed to ' . $result['email_masked'] . '.' : 'Email delivery failed; the code was shown once for manual handover.'),
+                . 'It was emailed to ' . $result['email_masked'] . '.',
             [
                 'user_id' => (int) $user['id'],
                 'email'   => (string) $user['email'],
@@ -1117,46 +1221,27 @@ class UserController extends BaseController
                 'details' => [
                     'action'      => 'recovery-code-generated',
                     'request_id'  => (int) ($result['request_id'] ?? 0),
-                    'email_sent'  => (bool) $result['email_sent'],
+                    'email_sent'  => true,
                 ],
             ],
             'warning'
         );
 
-        // AJAX: return the code only when email delivery failed. On a successful
-        // send the code never leaves the server.
+        // AJAX: the code is only ever delivered by email. The response never
+        // contains the plaintext code.
         if ($this->request->isAJAX()) {
-            $payload = [
+            return $this->response->setJSON([
                 'success'            => true,
                 'username'           => $user['username'],
-                'email_sent'         => (bool) $result['email_sent'],
+                'email_sent'         => true,
                 'email_masked'       => $result['email_masked'],
                 'expires_at_display' => $result['expires_at_display'],
                 'message'            => $result['message'],
-            ];
-
-            if (! $result['email_sent']) {
-                $payload['code']           = $result['code'];
-                $payload['delivery_error'] = $result['email_error'];
-            }
-
-            return $this->response->setJSON($payload);
+            ]);
         }
-
-        if ($result['email_sent']) {
-            return redirect()->to($this->usersPath() . ($user['role'] ? '?role=' . $user['role'] : ''))
-                ->with('success', 'A recovery code was emailed to ' . $result['email_masked'] . '.');
-        }
-
-        session()->setFlashdata('recovery_code_once', [
-            'username'           => $user['username'],
-            'code'               => $result['code'],
-            'email_failed'       => true,
-            'expires_at_display' => $result['expires_at_display'],
-        ]);
 
         return redirect()->to($this->usersPath() . ($user['role'] ? '?role=' . $user['role'] : ''))
-            ->with('warning', 'A recovery code was generated, but email delivery failed. Hand it to the verified account owner now.');
+            ->with('success', 'A recovery code was emailed to ' . $result['email_masked'] . '.');
     }
 
     /**
@@ -1255,6 +1340,7 @@ class UserController extends BaseController
             'firstname'       => trim((string) $this->request->getPost('firstname')),
             'lastname'        => trim((string) $this->request->getPost('lastname')),
             'middle_initial'  => trim((string) $this->request->getPost('middle_initial')),
+            'name_suffix'     => user_name_suffix((string) $this->request->getPost('name_suffix')),
             'age'             => (int) $this->request->getPost('age'),
             'birthdate'       => $this->request->getPost('birthdate'),
             'address'         => trim((string) $this->request->getPost('address')),
@@ -1262,6 +1348,7 @@ class UserController extends BaseController
             'license_number'  => trim((string) $this->request->getPost('license_number')),
             'email'           => strtolower(trim((string) $this->request->getPost('email'))),
             'assigned_station' => trim((string) $this->request->getPost('assigned_station')),
+            'assigned_area'    => trim((string) $this->request->getPost('assigned_area')),
         ];
     }
 }

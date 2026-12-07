@@ -2,11 +2,11 @@
     /**
      * Shared notification trigger + feed shell.
      *
-     * The admin bell is an activity feed for admin/security/system events.
-     * Payment and cancellation reports stay in the driver portal. A new admin
-     * event category only needs a notification_events row and it will appear
-     * here. Each row can be dismissed or switched off and back on without
-     * touching the underlying audit record.
+     * The admin bell is the shared activity feed for security, enforcement,
+     * payment, cancellation and system events. A new admin event category only
+     * needs a notification_events row and it will appear here. Each row can be
+     * dismissed or switched off and back on without touching the underlying
+     * audit record.
      *
      * The inner content lives in notification_feed.php so GET
      * notifications/feed can refresh the panel without a full page reload.
@@ -18,11 +18,12 @@
     $triggerClass   = $triggerClass ?? 'dashboard-notification';
     $menuId         = $notificationId . 'Menu';
 
-    $notificationFeed = app_admin_notifications(50);
-    $summary          = app_admin_notification_summary($notificationFeed);
-    $unreadCount      = (int) $summary['unread_count'];
-    $badgeLabel       = (string) $summary['badge'];
-    $triggerLabel     = (string) $summary['aria_label'];
+    $notificationFeed     = app_admin_notifications(50);
+    $summary              = app_admin_notification_summary($notificationFeed);
+    $pendingRecoveryCount = app_recovery_pending_count();
+    $unreadCount          = (int) $summary['unread_count'];
+    $badgeLabel           = (string) $summary['badge'];
+    $triggerLabel         = (string) $summary['aria_label'];
 ?>
 <div class="notification-wrap"
      data-notification-id="<?= esc($notificationId, 'attr') ?>"
@@ -47,16 +48,18 @@
         <?php endif; ?>
     </button>
 
-    <div class="dropdown-menu dropdown-menu-end notification-menu"
+    <div class="dropdown-menu dropdown-menu-end notification-menu notification-menu--social notification-menu--admin"
          id="<?= esc($menuId, 'attr') ?>"
          aria-labelledby="<?= esc($notificationId, 'attr') ?>"
          data-notification-active-total="<?= (int) $summary['count'] ?>"
          data-notification-unread-total="<?= (int) $summary['unread_count'] ?>"
          data-notification-muted-total="<?= (int) $summary['muted_count'] ?>">
         <?= view('theme/notification_feed', [
-            'notifications' => $notificationFeed['items'],
-            'visibleCount'  => $summary['visible_count'],
-            'countLabel'    => $summary['count_label'],
+            'notifications'        => $notificationFeed['items'],
+            'visibleCount'         => $summary['visible_count'],
+            'countLabel'           => $summary['count_label'],
+            'unreadCount'          => $summary['unread_count'],
+            'pendingRecoveryCount' => $pendingRecoveryCount,
         ]) ?>
     </div>
 </div>

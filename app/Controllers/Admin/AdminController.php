@@ -1044,7 +1044,7 @@ class AdminController extends BaseController
         // with no apprehensions that day keeps its row and prints blank, which
         // is the whole point of a duty tally.
         $roster = $this->users
-            ->select('id, firstname, lastname, username, role')
+            ->select('id, firstname, lastname, name_suffix, username, role')
             ->whereIn('role', ['enforcer', 'admin'])
             ->orderBy('lastname', 'ASC')
             ->orderBy('firstname', 'ASC')
@@ -1167,8 +1167,13 @@ class AdminController extends BaseController
      */
     private function personnelName(array $officer): string
     {
-        $last  = $this->personnelNamePart((string) ($officer['lastname'] ?? ''));
-        $first = $this->personnelNamePart((string) ($officer['firstname'] ?? ''));
+        $last   = $this->personnelNamePart((string) ($officer['lastname'] ?? ''));
+        $first  = $this->personnelNamePart((string) ($officer['firstname'] ?? ''));
+        $suffix = $this->personnelNamePart((string) ($officer['name_suffix'] ?? ''));
+
+        if ($last !== '') {
+            $last .= $suffix !== '' ? ' ' . $suffix : '';
+        }
 
         if ($last !== '' || $first !== '') {
             return $last !== '' ? $last . ', ' . $first : $first;

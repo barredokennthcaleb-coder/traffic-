@@ -1250,18 +1250,12 @@
                 const ticketId = this.dataset.ticket || ('#' + this.dataset.id);
                 const action   = `<?= base_url('officer/delete') ?>/${this.dataset.id}`;
 
-                const ask = window.AppConfirm
-                    ? window.AppConfirm({
+                const ask = window.AppDanger
+                    ? window.AppDanger({
                         title: 'Delete this ticket?',
-                        html: 'Ticket <strong>' + ticketId + '</strong> and all of its infractions will be removed from the records. This cannot be undone.',
-                        icon: 'warning',
-                        // The shared warning icon is amber; this dialog is the one
-                        // that removes a ticket for good, so it is allowed to be red.
-                        customClass: { popup: 'swal-danger' },
+                        html: 'Ticket <strong>' + ticketId + '</strong> and all of its infractions will be removed from the records.<br><span class="swal-danger-note"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> This action cannot be undone.</span>',
                         confirmText: '<i class="bi bi-trash3 me-1"></i> Delete',
-                        confirmColor: '#be123c',
-                        cancelText: 'Cancel',
-                        cancelColor: '#475569'
+                        cancelText: 'Cancel'
                     })
                     : Promise.resolve({ isConfirmed: window.confirm('Delete ticket ' + ticketId + '? This cannot be undone.') });
 
@@ -1374,13 +1368,12 @@
 
     if (btnRemove) {
         btnRemove.addEventListener('click', function () {
-            const ask = window.AppConfirm
-                ? window.AppConfirm({
+            const ask = window.AppDanger
+                ? window.AppDanger({
                     title: 'Remove this photo?',
-                    html: 'The photo will be deleted and the record falls back to its initials.',
+                    html: 'The photo will be deleted and the record falls back to its initials.<br><span class="swal-danger-note"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> This cannot be undone.</span>',
                     confirmText: '<i class="bi bi-trash3 me-1"></i> Remove',
-                    confirmColor: '#be123c',
-                    customClass: { popup: 'swal-danger' }
+                    cancelText: 'Keep photo'
                 })
                 : Promise.resolve({ isConfirmed: window.confirm('Remove this violator photo?') });
 

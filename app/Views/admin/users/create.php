@@ -496,7 +496,7 @@ $usersPath = $routePath('users');
                 <?= csrf_field() ?>
 
                 <?php
-                    $defaults = $defaults ?? ['username' => '', 'firstname' => '', 'lastname' => '', 'middle_initial' => '', 'age' => '', 'birthdate' => '', 'address' => '', 'password' => '', 'role' => 'enforcer'];
+                    $defaults = $defaults ?? ['username' => '', 'firstname' => '', 'lastname' => '', 'middle_initial' => '', 'name_suffix' => '', 'age' => '', 'birthdate' => '', 'address' => '', 'role' => 'enforcer'];
                     $currentRoleVal = old('role', $defaults['role'] ?? 'enforcer');
                 ?>
 
@@ -542,9 +542,9 @@ $usersPath = $routePath('users');
                     2. Personal Information
                 </div>
 
-                <!-- First Name, Last Name, Middle Initial -->
+                <!-- First Name, Last Name, Middle Initial, Suffix -->
                 <div class="row g-2.5 g-md-3 mb-3">
-                    <div class="col-12 col-sm-6 col-md-5">
+                    <div class="col-12 col-sm-6 col-md-4">
                         <label for="firstname" class="form-label">First Name <span class="text-danger">*</span></label>
                         <div class="field-group">
                             <i class="bi bi-person field-icon"></i>
@@ -554,7 +554,7 @@ $usersPath = $routePath('users');
                         </div>
                     </div>
 
-                    <div class="col-12 col-sm-6 col-md-5">
+                    <div class="col-12 col-sm-6 col-md-4">
                         <label for="lastname" class="form-label">Last Name <span class="text-danger">*</span></label>
                         <div class="field-group">
                             <i class="bi bi-person field-icon"></i>
@@ -564,13 +564,23 @@ $usersPath = $routePath('users');
                         </div>
                     </div>
 
-                    <div class="col-12 col-sm-12 col-md-2">
+                    <div class="col-6 col-md-2">
                         <label for="middle_initial" class="form-label">M.I. <span class="text-muted fw-normal small">(Optional)</span></label>
                         <div class="field-group">
                             <i class="bi bi-fonts field-icon"></i>
                             <input type="text" name="middle_initial" id="middle_initial" class="form-control text-center"
                                    maxlength="10" autocomplete="off"
                                    value="<?= esc(old('middle_initial', $defaults['middle_initial'] ?? '')) ?>">
+                        </div>
+                    </div>
+
+                    <div class="col-6 col-md-2">
+                        <label for="name_suffix" class="form-label">Suffix <span class="text-muted fw-normal small">(Optional)</span></label>
+                        <div class="field-group">
+                            <i class="bi bi-person-badge field-icon"></i>
+                            <input type="text" name="name_suffix" id="name_suffix" class="form-control text-center"
+                                   maxlength="20" autocomplete="off" placeholder="Jr., Sr., III"
+                                   value="<?= esc(old('name_suffix', $defaults['name_suffix'] ?? '')) ?>">
                         </div>
                     </div>
                 </div>
@@ -644,6 +654,22 @@ $usersPath = $routePath('users');
                                    value="<?= esc(old('assigned_station', $defaults['assigned_station'] ?? '')) ?>">
                         </div>
                     </div>
+
+                    <div class="mb-3">
+                        <label for="assigned_area" class="form-label">Assigned Place / Area <span class="text-muted fw-normal small">(Enforcers Only)</span></label>
+                        <div class="field-group">
+                            <i class="bi bi-pin-map field-icon"></i>
+                            <input type="text" name="assigned_area" id="assigned_area" class="form-control"
+                                   list="assignedAreaOptions" placeholder="e.g. Ceres Terminal" autocomplete="off"
+                                   value="<?= esc(old('assigned_area', $defaults['assigned_area'] ?? '')) ?>">
+                            <datalist id="assignedAreaOptions">
+                                <?php foreach (tct_location_options() as $place): ?>
+                                    <option value="<?= esc($place) ?>"></option>
+                                <?php endforeach; ?>
+                            </datalist>
+                        </div>
+                        <div class="form-text">The place or duty post this enforcer covers while on duty.</div>
+                    </div>
                 </div>
 
                 <!-- 3. THEN: USERNAME & EMAIL -->
@@ -675,88 +701,30 @@ $usersPath = $routePath('users');
                     </div>
                 </div>
 
-                <!-- 4. LASTLY: PASSWORD WITH 2 CONFIRMATION FIELDS -->
+                <!-- 4. SECURE ACCOUNT SETUP -->
                 <div class="section-divider">
                     <span class="section-icon bg-secondary bg-opacity-10 text-secondary"><i class="bi bi-key-fill"></i></span>
-                    4. Security &amp; Password
+                    4. Secure Account Setup
                 </div>
 
-                <div class="row g-2.5 g-md-3 mb-2">
-                    <!-- Password 1: Masked text field to suppress Chrome Password Manager popup -->
-                    <div class="col-12 col-md-6">
-                        <label for="password" class="form-label">
-                            <span>Password <span class="text-danger">*</span></span>
-                            <span class="text-muted fw-normal small" style="font-size: 0.72rem;">Min. 5 characters</span>
-                        </label>
-                        <div class="field-group">
-                            <i class="bi bi-lock field-icon"></i>
-                            <input type="text" name="password" id="password" class="form-control pe-5 masked-secret-field is-masked" 
-                                   required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
-                                   data-lpignore="true" data-1p-ignore="true">
-                            <button class="field-eye-btn" type="button" id="togglePasswordBtn" aria-label="Toggle password visibility">
-                                <i class="bi bi-eye" id="togglePasswordIcon"></i>
-                            </button>
+                <div class="p-3 p-md-4 rounded-4 border bg-light bg-opacity-50 mb-4">
+                    <div class="d-flex align-items-start gap-3">
+                        <div class="bg-success bg-opacity-10 text-success rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
+                            <i class="bi bi-shield-check fs-5" aria-hidden="true"></i>
+                        </div>
+                        <div>
+                            <h6 class="fw-bold text-dark mb-1">The system creates the first password</h6>
+                            <p class="text-muted small mb-2">
+                                No password is chosen or shown here. After saving, a one-time setup code appears once.
+                                Hand it to the account owner; they will choose their own private password on the
+                                Forgot Password page. The code expires in
+                                <?= (int) \App\Libraries\RecoveryCodeService::SETUP_CODE_TTL_HOURS ?> hours and can be used only once.
+                            </p>
+                            <span class="small text-muted">
+                                Want the fastest setup? Use <strong>Add New User</strong> from the directory to register a Gmail account in one step.
+                            </span>
                         </div>
                     </div>
-
-                    <!-- Password 2: Confirmation -->
-                    <div class="col-12 col-md-6">
-                        <label for="confirm_password" class="form-label">
-                            <span>Confirm Password <span class="text-danger">*</span></span>
-                            <span class="match-status-tag" id="matchStatusTag"></span>
-                        </label>
-                        <div class="field-group">
-                            <i class="bi bi-shield-lock field-icon"></i>
-                            <input type="text" name="confirm_password" id="confirm_password" class="form-control pe-5 masked-secret-field is-masked" 
-                                   required autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
-                                   data-lpignore="true" data-1p-ignore="true">
-                            <button class="field-eye-btn" type="button" id="toggleConfirmPasswordBtn" aria-label="Toggle confirm password visibility">
-                                <i class="bi bi-eye" id="toggleConfirmPasswordIcon"></i>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <div class="hint-note mb-3">
-                    <i class="bi bi-info-circle" aria-hidden="true"></i>
-                    <span>Type the same password in both fields. The status badge confirms the two entries match.</span>
-                </div>
-
-                <!-- Optional backup password: a second credential for sign-in -->
-                <div class="row g-2.5 g-md-3 mb-2">
-                    <div class="col-12 col-md-6">
-                        <label for="backup_password" class="form-label">
-                            <span>Backup Password <span class="text-muted fw-normal" style="font-size: 0.72rem;">Optional</span></span>
-                            <span class="text-muted fw-normal small" style="font-size: 0.72rem;">Min. 5 characters</span>
-                        </label>
-                        <div class="field-group">
-                            <i class="bi bi-shield-check field-icon"></i>
-                            <input type="text" name="backup_password" id="backup_password" class="form-control pe-5 masked-secret-field is-masked"
-                                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
-                                   data-lpignore="true" data-1p-ignore="true">
-                            <button class="field-eye-btn" type="button" id="toggleBackupPasswordBtn" aria-label="Toggle backup password visibility">
-                                <i class="bi bi-eye" id="toggleBackupPasswordIcon"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="col-12 col-md-6">
-                        <label for="confirm_backup_password" class="form-label">
-                            <span>Confirm Backup Password</span>
-                            <span class="match-status-tag" id="backupMatchStatusTag"></span>
-                        </label>
-                        <div class="field-group">
-                            <i class="bi bi-shield-lock field-icon"></i>
-                            <input type="text" name="confirm_backup_password" id="confirm_backup_password" class="form-control pe-5 masked-secret-field is-masked"
-                                   autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
-                                   data-lpignore="true" data-1p-ignore="true">
-                            <button class="field-eye-btn" type="button" id="toggleConfirmBackupPasswordBtn" aria-label="Toggle confirm backup password visibility">
-                                <i class="bi bi-eye" id="toggleConfirmBackupPasswordIcon"></i>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <div class="hint-note mb-4">
-                    <i class="bi bi-shield-check" aria-hidden="true"></i>
-                    <span>Optional. This works as a second password at sign-in if the main password is forgotten. Only its hash is stored.</span>
                 </div>
 
                 <!-- Footer Actions -->
@@ -783,152 +751,6 @@ $usersPath = $routePath('users');
 <?= $this->section('scripts') ?>
 <script>
     document.addEventListener('DOMContentLoaded', function () {
-        const passwordInput = document.getElementById('password');
-        const toggleBtn = document.getElementById('togglePasswordBtn');
-        const toggleIcon = document.getElementById('togglePasswordIcon');
-
-        const confirmInput = document.getElementById('confirm_password');
-        const toggleConfirmBtn = document.getElementById('toggleConfirmPasswordBtn');
-        const toggleConfirmIcon = document.getElementById('toggleConfirmPasswordIcon');
-
-        const matchTag = document.getElementById('matchStatusTag');
-
-        // Check CSS -webkit-text-security support; fallback to type=password if missing
-        const supportsTextSecurity = ('webkitTextSecurity' in document.body.style) || 
-            (window.CSS && CSS.supports && (CSS.supports('-webkit-text-security', 'disc') || CSS.supports('text-security', 'disc')));
-
-        if (!supportsTextSecurity) {
-            if (passwordInput) passwordInput.type = 'password';
-            if (confirmInput) confirmInput.type = 'password';
-        }
-
-        // Toggle Password 1 Visibility
-        if (toggleBtn && passwordInput && toggleIcon) {
-            toggleBtn.addEventListener('click', function () {
-                if (supportsTextSecurity) {
-                    const isMasked = passwordInput.classList.contains('is-masked');
-                    if (isMasked) {
-                        passwordInput.classList.remove('is-masked');
-                        toggleIcon.className = 'bi bi-eye-slash';
-                    } else {
-                        passwordInput.classList.add('is-masked');
-                        toggleIcon.className = 'bi bi-eye';
-                    }
-                } else {
-                    const isPass = passwordInput.type === 'password';
-                    passwordInput.type = isPass ? 'text' : 'password';
-                    toggleIcon.className = isPass ? 'bi bi-eye-slash' : 'bi bi-eye';
-                }
-            });
-        }
-
-        // Toggle Password 2 (Confirm) Visibility
-        if (toggleConfirmBtn && confirmInput && toggleConfirmIcon) {
-            toggleConfirmBtn.addEventListener('click', function () {
-                if (supportsTextSecurity) {
-                    const isMasked = confirmInput.classList.contains('is-masked');
-                    if (isMasked) {
-                        confirmInput.classList.remove('is-masked');
-                        toggleConfirmIcon.className = 'bi bi-eye-slash';
-                    } else {
-                        confirmInput.classList.add('is-masked');
-                        toggleConfirmIcon.className = 'bi bi-eye';
-                    }
-                } else {
-                    const isPass = confirmInput.type === 'password';
-                    confirmInput.type = isPass ? 'text' : 'password';
-                    toggleConfirmIcon.className = isPass ? 'bi bi-eye-slash' : 'bi bi-eye';
-                }
-            });
-        }
-
-        // Live Password Match Indicator
-        function validatePasswordMatch() {
-            if (!passwordInput || !confirmInput || !matchTag) return;
-            const p1 = passwordInput.value;
-            const p2 = confirmInput.value;
-
-            if (p2.length === 0) {
-                matchTag.className = 'match-status-tag';
-                matchTag.style.display = 'none';
-                confirmInput.style.borderColor = '#e2e8f0';
-                return;
-            }
-
-            if (p1 === p2) {
-                matchTag.className = 'match-status-tag is-match';
-                matchTag.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Passwords match';
-                confirmInput.style.borderColor = '#10b981';
-            } else {
-                matchTag.className = 'match-status-tag is-mismatch';
-                matchTag.innerHTML = '<i class="bi bi-x-circle-fill me-1"></i>Passwords do not match';
-                confirmInput.style.borderColor = '#ef4444';
-            }
-        }
-
-        if (passwordInput && confirmInput) {
-            passwordInput.addEventListener('input', validatePasswordMatch);
-            confirmInput.addEventListener('input', validatePasswordMatch);
-        }
-
-        // Backup password: masking, reveal toggles and live match indicator
-        const backupInput = document.getElementById('backup_password');
-        const backupConfirmInput = document.getElementById('confirm_backup_password');
-        const backupToggleBtn = document.getElementById('toggleBackupPasswordBtn');
-        const backupToggleIcon = document.getElementById('toggleBackupPasswordIcon');
-        const backupConfirmToggleBtn = document.getElementById('toggleConfirmBackupPasswordBtn');
-        const backupConfirmToggleIcon = document.getElementById('toggleConfirmBackupPasswordIcon');
-        const backupMatchTag = document.getElementById('backupMatchStatusTag');
-
-        if (!supportsTextSecurity) {
-            if (backupInput) backupInput.type = 'password';
-            if (backupConfirmInput) backupConfirmInput.type = 'password';
-        }
-
-        function wireSecretToggle(btn, input, icon) {
-            if (!btn || !input || !icon) return;
-            btn.addEventListener('click', function () {
-                if (supportsTextSecurity) {
-                    const masked = input.classList.contains('is-masked');
-                    input.classList.toggle('is-masked', !masked);
-                    icon.className = masked ? 'bi bi-eye-slash' : 'bi bi-eye';
-                } else {
-                    const isPass = input.type === 'password';
-                    input.type = isPass ? 'text' : 'password';
-                    icon.className = isPass ? 'bi bi-eye-slash' : 'bi bi-eye';
-                }
-            });
-        }
-        wireSecretToggle(backupToggleBtn, backupInput, backupToggleIcon);
-        wireSecretToggle(backupConfirmToggleBtn, backupConfirmInput, backupConfirmToggleIcon);
-
-        function validateBackupMatch() {
-            if (!backupInput || !backupConfirmInput || !backupMatchTag) return;
-            const p1 = backupInput.value;
-            const p2 = backupConfirmInput.value;
-
-            if (p2.length === 0) {
-                backupMatchTag.className = 'match-status-tag';
-                backupMatchTag.style.display = 'none';
-                backupConfirmInput.style.borderColor = '#e2e8f0';
-                return;
-            }
-
-            if (p1 === p2) {
-                backupMatchTag.className = 'match-status-tag is-match';
-                backupMatchTag.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>Passwords match';
-                backupConfirmInput.style.borderColor = '#10b981';
-            } else {
-                backupMatchTag.className = 'match-status-tag is-mismatch';
-                backupMatchTag.innerHTML = '<i class="bi bi-x-circle-fill me-1"></i>Passwords do not match';
-                backupConfirmInput.style.borderColor = '#ef4444';
-            }
-        }
-        if (backupInput && backupConfirmInput) {
-            backupInput.addEventListener('input', validateBackupMatch);
-            backupConfirmInput.addEventListener('input', validateBackupMatch);
-        }
-
         // Role Cards Selection
         const roleCards = document.querySelectorAll('.role-card-item');
         const roleInput = document.getElementById('roleInput');
@@ -1014,30 +836,6 @@ $usersPath = $routePath('users');
                     input.value = '';
                     input.style.borderColor = '#e2e8f0';
                 });
-                if (passwordInput) {
-                    passwordInput.classList.add('is-masked');
-                    if (toggleIcon) toggleIcon.className = 'bi bi-eye';
-                }
-                if (confirmInput) {
-                    confirmInput.classList.add('is-masked');
-                    if (toggleConfirmIcon) toggleConfirmIcon.className = 'bi bi-eye';
-                }
-                if (matchTag) {
-                    matchTag.style.display = 'none';
-                    matchTag.className = 'match-status-tag';
-                }
-                if (backupInput) {
-                    backupInput.classList.add('is-masked');
-                    if (backupToggleIcon) backupToggleIcon.className = 'bi bi-eye';
-                }
-                if (backupConfirmInput) {
-                    backupConfirmInput.classList.add('is-masked');
-                    if (backupConfirmToggleIcon) backupConfirmToggleIcon.className = 'bi bi-eye';
-                }
-                if (backupMatchTag) {
-                    backupMatchTag.style.display = 'none';
-                    backupMatchTag.className = 'match-status-tag';
-                }
                 const defaultCard = document.querySelector('.role-card-item[data-role="enforcer"]');
                 if (defaultCard) selectRole(defaultCard);
                 if (roleInput) roleInput.value = 'enforcer';

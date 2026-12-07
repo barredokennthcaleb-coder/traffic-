@@ -11,6 +11,7 @@
             (string) session()->get('firstname'),
             (string) session()->get('middle_initial'),
             (string) session()->get('lastname'),
+            (string) session()->get('name_suffix'),
         ], static fn ($part) => trim($part) !== ''))));
     }
     if ($topDisplayName === '') {
@@ -153,6 +154,17 @@
             --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
             --shadow-md: 0 4px 14px rgba(15, 23, 42, 0.08);
             --shadow-lg: 0 10px 30px rgba(15, 23, 42, 0.12);
+            /* One red for every destructive answer (delete, decline, remove)
+               and one neutral slate for the safe answer (cancel, keep). The
+               SweetAlert helper and the .swal-danger styles both read these
+               values, so a delete dialog cannot drift to another red. */
+            --danger-500: #ef4444;
+            --danger-600: #dc2626;
+            --danger-700: #b91c1c;
+            --danger-800: #991b1b;
+            --danger-tint: #fef2f2;
+            --danger-rgb: 220, 38, 38;
+            --cancel-600: #475569;
         }
 
         .btn-back-electric {
@@ -299,6 +311,67 @@
             letter-spacing: -0.02em;
             line-height: 1.2;
         }
+        .notification-menu__queue {
+            display: flex;
+            flex: 0 0 auto;
+            align-items: center;
+            gap: 0.7rem;
+            padding: 0.7rem 0.95rem;
+            border-bottom: 1px solid var(--border-soft);
+            background: rgba(245, 158, 11, 0.1);
+            color: var(--text-strong);
+            text-decoration: none;
+            transition: background-color 0.15s ease;
+        }
+        .notification-menu__queue:hover,
+        .notification-menu__queue:focus-visible {
+            background: rgba(245, 158, 11, 0.17);
+            color: var(--text-strong);
+        }
+        .notification-menu__queue:focus-visible {
+            outline: 2px solid var(--focus-ring);
+            outline-offset: -2px;
+        }
+        .notification-menu__queue-icon {
+            display: inline-flex;
+            flex: 0 0 34px;
+            align-items: center;
+            justify-content: center;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            background: rgba(245, 158, 11, 0.18);
+            color: #b45309;
+            font-size: 0.95rem;
+        }
+        .notification-menu__queue-copy {
+            display: flex;
+            flex: 1 1 auto;
+            flex-direction: column;
+            min-width: 0;
+            line-height: 1.3;
+        }
+        .notification-menu__queue-copy strong {
+            color: var(--text-strong);
+            font-size: 0.82rem;
+        }
+        .notification-menu__queue-copy span {
+            margin-top: 0.1rem;
+            color: var(--text-muted);
+            font-size: 0.72rem;
+        }
+        .notification-menu__queue > .bi-chevron-right {
+            margin-left: auto;
+            color: var(--text-muted);
+            font-size: 0.72rem;
+        }
+        [data-bs-theme="dark"] .notification-menu__queue {
+            background: rgba(245, 158, 11, 0.14);
+        }
+        [data-bs-theme="dark"] .notification-menu__queue:hover,
+        [data-bs-theme="dark"] .notification-menu__queue:focus-visible {
+            background: rgba(245, 158, 11, 0.2);
+        }
         .notification-menu__count {
             margin-left: auto;
             padding: 0.18rem 0.55rem;
@@ -393,6 +466,18 @@
             background: rgba(37, 99, 235, 0.11);
             color: #1d4ed8;
         }
+        .notification-menu__icon--event.notification-menu__icon--violation {
+            background: rgba(245, 158, 11, 0.15);
+            color: #b45309;
+        }
+        .notification-menu__icon--event.notification-menu__icon--payment {
+            background: rgba(var(--brand-rgb), 0.13);
+            color: var(--brand-primary);
+        }
+        .notification-menu__icon--event.notification-menu__icon--cancellation {
+            background: rgba(220, 38, 38, 0.12);
+            color: #b91c1c;
+        }
         .notification-menu__copy {
             display: flex;
             min-width: 0;
@@ -428,6 +513,10 @@
         .notification-menu__row--security .notification-menu__unread-dot {
             background: #dc2626;
             box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.14);
+        }
+        .notification-menu__row--violation .notification-menu__unread-dot {
+            background: #d97706;
+            box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.16);
         }
         .notification-menu__item-text {
             overflow: hidden;
@@ -808,6 +897,10 @@
             background: #f87171;
             box-shadow: 0 0 0 2px rgba(248, 113, 113, 0.18);
         }
+        [data-bs-theme="dark"] .notification-menu__row--violation .notification-menu__unread-dot {
+            background: #fbbf24;
+            box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.18);
+        }
         [data-bs-theme="dark"] .notification-menu__icon {
             background: hsl(var(--avatar-hue, 222), 55%, 22%);
             color: hsl(var(--avatar-hue, 222), 85%, 82%);
@@ -828,6 +921,18 @@
         [data-bs-theme="dark"] .notification-menu__icon--event.notification-menu__icon--system {
             background: rgba(96, 165, 250, 0.16);
             color: #93c5fd;
+        }
+        [data-bs-theme="dark"] .notification-menu__icon--event.notification-menu__icon--violation {
+            background: rgba(245, 158, 11, 0.18);
+            color: #fbbf24;
+        }
+        [data-bs-theme="dark"] .notification-menu__icon--event.notification-menu__icon--payment {
+            background: rgba(var(--brand-rgb), 0.2);
+            color: var(--brand-tint-300);
+        }
+        [data-bs-theme="dark"] .notification-menu__icon--event.notification-menu__icon--cancellation {
+            background: rgba(248, 113, 113, 0.17);
+            color: #fca5a5;
         }
         [data-bs-theme="dark"] .notification-menu__row--security:not(.is-seen):not(.is-muted) {
             background: rgba(248, 113, 113, 0.075);
@@ -1059,14 +1164,14 @@
 
         .sidebar-toggle {
             position: absolute;
-            right: -30px;
+            right: -17px;
             top: 50%;
             transform: translateY(-50%);
-            width: 60px;
-            height: 60px;
+            width: 34px;
+            height: 34px;
             padding: 0;
             background: #0066ff;
-            border: 1px solid #0066ff;
+            border: 1px solid rgba(255, 255, 255, 0.28);
             border-radius: 50%;
             color: #ffffff;
             display: flex;
@@ -1076,14 +1181,14 @@
             z-index: 1001;
             transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
             opacity: 1;
-            box-shadow: 0 2px 8px rgba(0, 102, 255, 0.45);
-            font-size: 1.4rem;
+            box-shadow: 0 2px 8px rgba(0, 102, 255, 0.35);
+            font-size: 0.95rem;
         }
 
         .role-admin .sidebar-toggle {
-            right: -29.5px;
-            width: 59px;
-            height: 59px;
+            right: -17px;
+            width: 34px;
+            height: 34px;
         }
 
         .sidebar-toggle:hover,
@@ -2942,13 +3047,31 @@
                         0 4px 14px rgba(var(--brand-rgb), 0.32) !important;
         }
 
-        /* Dangerous confirmations (deleting a ticket, a user, a record) opt in
-           with customClass: { popup: 'swal-danger' }. The icon, the title and
-           the confirm button turn red so the destructive answer cannot be
-           mistaken for a routine one. */
+        /* Dangerous confirmations (deleting a ticket, a user, a record) use
+           the one shared red. AppDanger() adds this class automatically, and
+           the Swal.fire wrapper also adds it to any warning that offers
+           Cancel, so a destructive question cannot drift back to blue. */
+        .swal2-popup:not(.swal2-toast).swal-danger {
+            position: relative;
+            border-color: rgba(220, 38, 38, 0.26) !important;
+            background-image: linear-gradient(180deg, rgba(220, 38, 38, 0.055) 0%, rgba(220, 38, 38, 0) 132px) !important;
+            box-shadow: 0 25px 60px -15px rgba(15, 23, 42, 0.24),
+                        0 0 0 1px rgba(220, 38, 38, 0.10) !important;
+        }
+        /* A single red hairline across the top: visible at a glance, gone
+           before it competes with the icon. */
+        .swal2-popup.swal-danger::before {
+            content: '';
+            position: absolute;
+            inset: 0 0 auto 0;
+            height: 4px;
+            border-radius: 22px 22px 0 0;
+            background: linear-gradient(90deg, #ef4444 0%, #dc2626 55%, #b91c1c 100%);
+            pointer-events: none;
+        }
         .swal2-popup.swal-danger .swal2-icon.swal2-warning {
-            border-color: #dc2626 !important;
-            color: #dc2626 !important;
+            border-color: var(--danger-600) !important;
+            color: var(--danger-600) !important;
             animation: swal2ContentIn 0.28s var(--ease-premium) both,
                        swalDangerPulse 2.6s ease-out 0.5s infinite;
         }
@@ -2958,7 +3081,7 @@
             100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
         }
         .swal2-popup.swal-danger .swal2-title {
-            color: #b91c1c !important;
+            color: var(--danger-700) !important;
         }
         /* Consequence pill under the message (e.g. "This action cannot be
            undone."), so the warning reads as a deliberate red flag. */
@@ -2969,30 +3092,45 @@
             margin-top: 10px;
             padding: 6px 12px;
             border-radius: 999px;
-            background: #fef2f2;
-            color: #b91c1c;
+            background: var(--danger-tint);
+            color: var(--danger-700);
             font-size: 0.82rem;
             font-weight: 600;
             line-height: 1.3;
         }
-        .swal2-popup.swal-danger .swal2-styled.swal2-confirm {
-            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important;
+        .swal2-popup.swal-danger .swal2-styled.swal2-confirm,
+        .swal2-popup.swal-danger .swal2-styled.swal2-deny {
+            background: linear-gradient(135deg, var(--danger-600) 0%, var(--danger-700) 100%) !important;
             color: #ffffff !important;
-            box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35),
+            box-shadow: 0 4px 14px rgba(var(--danger-rgb), 0.35),
                         inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
         }
-        .swal2-popup.swal-danger .swal2-styled.swal2-confirm:hover {
-            background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
-            box-shadow: 0 6px 20px rgba(220, 38, 38, 0.46),
+        .swal2-popup.swal-danger .swal2-styled.swal2-confirm:hover,
+        .swal2-popup.swal-danger .swal2-styled.swal2-deny:hover {
+            background: linear-gradient(135deg, var(--danger-700) 0%, var(--danger-800) 100%) !important;
+            box-shadow: 0 6px 20px rgba(var(--danger-rgb), 0.46),
                         inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
         }
-        .swal2-popup.swal-danger .swal2-styled.swal2-confirm:focus-visible {
-            box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.32),
-                        0 4px 14px rgba(220, 38, 38, 0.35) !important;
+        .swal2-popup.swal-danger .swal2-styled.swal2-confirm:focus-visible,
+        .swal2-popup.swal-danger .swal2-styled.swal2-deny:focus-visible {
+            box-shadow: 0 0 0 3px rgba(var(--danger-rgb), 0.32),
+                        0 4px 14px rgba(var(--danger-rgb), 0.35) !important;
         }
-        .swal2-popup.swal-danger .swal2-styled.swal2-confirm:active {
-            background: linear-gradient(135deg, #dc2626 0%, #991b1b 100%) !important;
-            box-shadow: 0 2px 8px rgba(220, 38, 38, 0.32) !important;
+        .swal2-popup.swal-danger .swal2-styled.swal2-confirm:active,
+        .swal2-popup.swal-danger .swal2-styled.swal2-deny:active {
+            background: linear-gradient(135deg, var(--danger-800) 0%, #7f1d1d 100%) !important;
+            box-shadow: 0 2px 8px rgba(var(--danger-rgb), 0.32) !important;
+        }
+        /* The safe answer stays neutral: two red buttons would blur which
+           one actually destroys something. */
+        .swal2-popup.swal-danger .swal2-styled.swal2-cancel {
+            border-color: #e2e8f0 !important;
+        }
+        :root[data-theme="dark"] .swal2-popup:not(.swal2-toast).swal-danger {
+            border-color: rgba(248, 113, 113, 0.30) !important;
+            background-image: linear-gradient(180deg, rgba(248, 113, 113, 0.10) 0%, rgba(248, 113, 113, 0) 132px) !important;
+            box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.65),
+                        0 0 0 1px rgba(248, 113, 113, 0.16) !important;
         }
         :root[data-theme="dark"] .swal2-popup.swal-danger .swal2-title {
             color: #fca5a5 !important;
@@ -3000,6 +3138,9 @@
         :root[data-theme="dark"] .swal2-popup.swal-danger .swal2-icon.swal2-warning {
             border-color: #f87171 !important;
             color: #f87171 !important;
+        }
+        :root[data-theme="dark"] .swal2-popup.swal-danger .swal2-styled.swal2-cancel {
+            border-color: rgba(255, 255, 255, 0.12) !important;
         }
         :root[data-theme="dark"] .swal-danger-note {
             background: rgba(239, 68, 68, 0.14);
@@ -3009,7 +3150,7 @@
         /* Cancel button */
         .swal2-styled.swal2-cancel {
             background: #f1f5f9 !important;
-            color: #475569 !important;
+            color: var(--cancel-600) !important;
             border: 1px solid #cbd5e1 !important;
         }
         .swal2-styled.swal2-cancel:hover {
@@ -3155,6 +3296,9 @@
                 margin-top: 8px;
                 padding: 5px 10px;
                 font-size: 0.78rem;
+            }
+            .swal2-popup.swal-danger::before {
+                border-radius: 18px 18px 0 0;
             }
             /* Toast positioning on mobile */
             .swal2-container.swal2-top-end,
@@ -3810,6 +3954,13 @@
            engine swaps settled markup and reveals it with one short fade of
            the whole block, never a separate animation per piece. */
     ?>
+    <!-- Enforcer bell + live payment/warning feed. Loaded after the shell's
+         inline styles so the header component keeps its officer surface and
+         survives in-place navigation with the rest of the shell. -->
+    <link rel="stylesheet" href="<?= base_url('css/officer-notifications.css') ?>?v=<?= filemtime(FCPATH . 'css/officer-notifications.css') ?>">
+    <!-- Facebook-style notification panel shared by both roles. Loaded after
+         the older feed rules so this is the current panel surface. -->
+    <link rel="stylesheet" href="<?= base_url('css/notification-panel.css') ?>?v=<?= filemtime(FCPATH . 'css/notification-panel.css') ?>">
     <!-- app:page-styles:start -->
     <?= $this->renderSection('styles') ?>
     <!-- app:page-styles:end -->
@@ -3878,6 +4029,11 @@
                         'notificationId' => 'adminNotificationsMobile',
                         'triggerClass'   => 'mobile-header-icon',
                     ]) ?>
+                <?php elseif ($layoutRole === 'enforcer'): ?>
+                    <?= view('officer/partials/notification_menu', [
+                        'notificationId' => 'officerNotificationsMobile',
+                        'triggerClass'   => 'mobile-header-icon',
+                    ]) ?>
                 <?php endif; ?>
                 <select class="form-select form-select-sm theme-select" id="themeSelectMobile" aria-label="Theme mode">
                     <option value="auto">Auto</option>
@@ -3919,6 +4075,11 @@
                     </a>
                     <?= view('theme/notification_menu', [
                         'notificationId' => 'adminNotificationsDesktop',
+                        'triggerClass'   => 'dashboard-notification',
+                    ]) ?>
+                <?php elseif ($layoutRole === 'enforcer'): ?>
+                    <?= view('officer/partials/notification_menu', [
+                        'notificationId' => 'officerNotificationsDesktop',
                         'triggerClass'   => 'dashboard-notification',
                     ]) ?>
                 <?php endif; ?>
@@ -3966,13 +4127,65 @@
 <script src="<?= base_url('js/mobile-print.js') ?>?v=<?= filemtime(FCPATH . 'js/mobile-print.js') ?>"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
+        /* ── SweetAlert design contract ─────────────────────────────────
+           One red means "this destroys something" everywhere:
+             #dc2626  destructive confirm (delete, decline, remove)
+             #475569  the safe answer (cancel, keep, go back)
+             .swal-danger  red icon, title, top hairline and confirm button
+
+           AppDanger() is the mandatory entry point for destructive dialogs.
+           The Swal.fire wrapper below also catches any warning dialog that
+           offers a Cancel button, so a page that forgets the class still
+           gets the same red instead of drifting back to brand blue. */
+        const SWAL_DANGER_CLASS = 'swal-danger';
+        const SWAL_DANGER_COLOR = '#dc2626';
+        const SWAL_CANCEL_COLOR = '#475569';
+
+        const hasClassToken = (value, token) =>
+            String(value || '').split(/\s+/).includes(token);
+
+        const withDangerClass = (customClass) => {
+            const classes = (customClass && typeof customClass === 'object')
+                ? Object.assign({}, customClass)
+                : {};
+            const tokens = String(classes.popup || '').split(/\s+/).filter(Boolean);
+            if (!tokens.includes(SWAL_DANGER_CLASS)) tokens.push(SWAL_DANGER_CLASS);
+            classes.popup = tokens.join(' ');
+            return classes;
+        };
+
+        // A destructive question is a warning dialog with a Cancel button.
+        // The two colors are written last, so no page can override them.
+        const normalizeSwalOptions = (options) => {
+            const config = Object.assign({}, options);
+            const popupClass = config.customClass && typeof config.customClass === 'object'
+                ? config.customClass.popup
+                : '';
+            const destructive = config.danger === true
+                || hasClassToken(popupClass, SWAL_DANGER_CLASS)
+                || (config.icon === 'warning'
+                    && config.showCancelButton === true
+                    && config.toast !== true);
+
+            if (destructive) {
+                config.customClass = withDangerClass(config.customClass);
+                config.confirmButtonColor = SWAL_DANGER_COLOR;
+                config.cancelButtonColor = SWAL_CANCEL_COLOR;
+            } else if (config.showCancelButton === true && !config.cancelButtonColor) {
+                config.cancelButtonColor = SWAL_CANCEL_COLOR;
+            }
+
+            delete config.danger;
+            return config;
+        };
+
         // Every dialog opens without the page jumping underneath it: SweetAlert
         // otherwise pads <body> to hide the scrollbar and the whole screen
         // shifts sideways for a frame. Options passed by a caller still win.
         const swalFire = Swal.fire;
         Swal.fire = function (...args) {
             if (args.length === 1 && args[0] && typeof args[0] === 'object') {
-                args[0] = Object.assign({ heightAuto: false }, args[0]);
+                args[0] = normalizeSwalOptions(Object.assign({ heightAuto: false }, args[0]));
             }
             // Keep the callee's own `this`: a Swal.mixin() class (the toast
             // helper) carries its defaults there, and binding to Swal would
@@ -3989,7 +4202,7 @@
             const mixinFire = mixin.fire;
             mixin.fire = function (...fireArgs) {
                 if (fireArgs.length === 1 && fireArgs[0] && typeof fireArgs[0] === 'object') {
-                    fireArgs[0] = Object.assign({ heightAuto: false }, fireArgs[0]);
+                    fireArgs[0] = normalizeSwalOptions(Object.assign({ heightAuto: false }, fireArgs[0]));
                 }
                 return mixinFire.apply(this, fireArgs);
             };
@@ -4019,21 +4232,53 @@
         window.Toast = Toast;
         window.AppToast = Toast;
 
-        // Unified Smooth Confirm Dialog Helper
+        // Unified Smooth Confirm Dialog Helper.
+        // Aliases `confirmColor` / `cancelColor` are accepted for old callers;
+        // destructive dialogs always resolve to the shared red. Pass
+        // icon: 'question' for a non-destructive confirmation — a warning
+        // with a Cancel button is treated as destructive by the wrapper.
         window.AppConfirm = function(options) {
-            return Swal.fire({
-                title: options.title || 'Are you sure?',
-                text: options.text || '',
-                html: options.html || undefined,
-                icon: options.icon || 'warning',
-                showCancelButton: true,
-                confirmButtonText: options.confirmText || '<i class="bi bi-check2 me-1"></i> Confirm',
-                cancelButtonText: options.cancelText || 'Cancel',
-                confirmButtonColor: options.confirmColor || (window.__brand && window.__brand.primary) || '#0066ff',
-                reverseButtons: true,
-                focusCancel: true,
-                ...options
-            });
+            const opts = Object.assign({}, options);
+            const danger = opts.danger === true
+                || hasClassToken(opts.customClass && opts.customClass.popup, SWAL_DANGER_CLASS);
+            const confirmColor = danger
+                ? SWAL_DANGER_COLOR
+                : (opts.confirmColor || (window.__brand && window.__brand.primary) || '#0066ff');
+            const cancelColor = opts.cancelColor || opts.cancelButtonColor || SWAL_CANCEL_COLOR;
+
+            const config = Object.assign(
+                {
+                    title: 'Are you sure?',
+                    text: '',
+                    html: undefined,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: '<i class="bi bi-check2 me-1"></i> Confirm',
+                    cancelButtonText: 'Cancel',
+                    reverseButtons: true,
+                    focusCancel: true
+                },
+                opts,
+                {
+                    // Enforced last: the aliases are converted and a page
+                    // cannot accidentally bring back the blue confirm.
+                    icon: danger ? 'warning' : (opts.icon || 'warning'),
+                    confirmButtonColor: confirmColor,
+                    cancelButtonColor: cancelColor,
+                    customClass: danger ? withDangerClass(opts.customClass) : opts.customClass
+                }
+            );
+
+            delete config.danger;
+            delete config.confirmColor;
+            delete config.cancelColor;
+            return Swal.fire(config);
+        };
+
+        // Destructive dialogs have one spelling: AppDanger({ ... }).
+        // It forces the red icon, title, top hairline and confirm button.
+        window.AppDanger = function(options) {
+            return window.AppConfirm(Object.assign({}, options, { danger: true }));
         };
 
         // Skip flash popups when in print mode
@@ -4341,10 +4586,11 @@
 
     var EMPTY_STATE = '<div class="notification-menu__empty">'
         + '<span class="notification-menu__check" aria-hidden="true"><i class="bi bi-check2"></i></span>'
-        + '<div><strong>You\'re all caught up</strong><span>No new notifications right now.</span></div>'
+        + '<div><strong>You\'re all caught up</strong><span>No notifications right now.</span></div>'
         + '</div>';
     var feedBusy = false;
     var seenBusy = false;
+    var seenPromise = null;
     // A background feed request that started before the panel was marked seen
     // must not put the badge back. Bumping this on a seen write makes those
     // older responses no-ops.
@@ -4426,6 +4672,66 @@
         );
     }
 
+    function unreadSlot(row) {
+        return row.querySelector('[data-notification-unread-slot]')
+            || row.querySelector('.notification-menu__item-title');
+    }
+
+    function addUnreadDot(row) {
+        var slot = unreadSlot(row);
+        if (!slot || row.classList.contains('is-muted') || slot.querySelector('.notification-menu__unread-dot')) return;
+
+        slot.insertAdjacentHTML('beforeend', '<span class="notification-menu__unread-dot" aria-hidden="true"></span>');
+    }
+
+    function removeUnreadDot(row) {
+        var dot = row.querySelector('.notification-menu__unread-dot');
+        if (dot) dot.remove();
+    }
+
+    // The visible tab only filters the rows already returned by the server.
+    // It deliberately does not re-query, so switching between All and Unread
+    // is instant and keeps the current scroll position.
+    function applyFilter(menu, filter) {
+        if (!menu) return;
+
+        filter = filter === 'unread' ? 'unread' : 'all';
+        menu.dataset.notificationFilter = filter;
+
+        menu.querySelectorAll('[data-notification-filter]').forEach(function (button) {
+            var active = button.getAttribute('data-notification-filter') === filter;
+            button.classList.toggle('is-active', active);
+            button.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+
+        var rows = menu.querySelectorAll('.notification-menu__row');
+        var visibleRows = 0;
+
+        rows.forEach(function (row) {
+            var show = filter === 'all' || row.dataset.notificationNew === '1';
+            row.hidden = !show;
+            if (show) visibleRows += 1;
+        });
+
+        menu.querySelectorAll('.notification-menu__group').forEach(function (header) {
+            var group = header.getAttribute('data-notification-group');
+            var hasVisibleRows = false;
+
+            rows.forEach(function (row) {
+                if (row.getAttribute('data-notification-group') === group && !row.hidden) {
+                    hasVisibleRows = true;
+                }
+            });
+
+            header.hidden = !hasVisibleRows;
+        });
+
+        var empty = menu.querySelector('[data-notification-filter-empty]');
+        if (empty) {
+            empty.hidden = !(filter === 'unread' && rows.length > 0 && visibleRows === 0);
+        }
+    }
+
     function updateMenu(menu) {
         var rows = menu.querySelectorAll('.notification-menu__row');
         var totals = readTotals(menu);
@@ -4452,10 +4758,22 @@
         }
 
         if (count) {
-            count.textContent = unread + ' unread';
+            count.textContent = unread > 0 ? unread + ' unread' : 'Nothing new';
+        }
+
+        var allTab = menu.querySelector('[data-notification-filter="all"]');
+        if (allTab) {
+            allTab.setAttribute('aria-label', 'All notifications, ' + (totals.active + totals.muted) + ' total');
+        }
+
+        var unreadTab = menu.querySelector('[data-notification-filter="unread"]');
+        if (unreadTab) {
+            unreadTab.setAttribute('aria-label', 'Unread notifications, ' + unread + ' unread');
         }
 
         if (trigger) {
+            trigger.classList.toggle('has-unread', unread > 0);
+
             var label = 'Notifications';
             if (unread > 0) label += ': ' + unread + ' unread';
             if (muted > 0) label += (unread > 0 ? ', ' : ': ') + muted + ' turned off';
@@ -4474,6 +4792,10 @@
             var footer = menu.querySelector('.notification-menu__footer');
             if (footer) footer.remove();
         }
+
+        // A closed panel always starts on All; an open panel keeps the tab the
+        // reader is currently using when a live refresh replaces its markup.
+        applyFilter(menu, menu.classList.contains('show') ? (menu.dataset.notificationFilter || 'all') : 'all');
     }
 
     function updateAllMenus() {
@@ -4482,21 +4804,16 @@
 
     function refreshUnread(notificationKey, unread) {
         findRows(notificationKey).forEach(function (row) {
-            var title = row.querySelector('.notification-menu__item-title');
-            var dot = title ? title.querySelector('.notification-menu__unread-dot') : null;
-            var isMuted = row.classList.contains('is-muted');
-
             row.classList.toggle('is-seen', !unread);
             row.classList.toggle('is-manual-unread', unread);
             row.dataset.notificationSeen = unread ? '0' : '1';
+            row.dataset.notificationNew = unread ? '1' : '0';
             row.dataset.notificationManualUnread = unread ? '1' : '0';
 
             if (unread) {
-                if (!isMuted && title && !dot) {
-                    title.insertAdjacentHTML('beforeend', '<span class="notification-menu__unread-dot" aria-hidden="true"></span>');
-                }
-            } else if (dot) {
-                dot.remove();
+                addUnreadDot(row);
+            } else {
+                removeUnreadDot(row);
             }
 
             var form = row.querySelector('form[data-notification-action="unread"], form[data-notification-action="read"]');
@@ -4542,24 +4859,23 @@
             }
 
             row.classList.toggle('is-muted', muted);
+            row.dataset.notificationNew = (! muted && ! isSeen) ? '1' : '0';
 
-            var title = row.querySelector('.notification-menu__item-title');
-            if (title) {
-                var state = title.querySelector('.notification-menu__state');
-                var dot = title.querySelector('.notification-menu__unread-dot');
+            var slot = unreadSlot(row);
+            if (slot) {
+                var state = slot.querySelector('.notification-menu__state');
 
                 if (muted) {
-                    if (dot) dot.remove();
+                    removeUnreadDot(row);
                     if (!state) {
-                        title.insertAdjacentHTML('beforeend', '<span class="notification-menu__state">Off</span>');
+                        slot.insertAdjacentHTML('beforeend', '<span class="notification-menu__state">Off</span>');
                     }
                 } else {
                     if (state) state.remove();
-                    if (!isSeen && !dot) {
-                        title.insertAdjacentHTML('beforeend', '<span class="notification-menu__unread-dot" aria-hidden="true"></span>');
-                    }
-                    if (isSeen && dot) {
-                        dot.remove();
+                    if (!isSeen) {
+                        addUnreadDot(row);
+                    } else {
+                        removeUnreadDot(row);
                     }
                 }
             }
@@ -4619,9 +4935,24 @@
         var wrap = menu ? menu.closest('.notification-wrap') : null;
         var trigger = wrap ? wrap.querySelector('[data-notification-trigger]') : null;
 
+        // A deliberate row click is an acknowledgement. keepalive lets the
+        // write finish even if app-nav replaces the page immediately after.
+        markSeen(true);
+
         if (trigger && window.bootstrap) {
             window.bootstrap.Dropdown.getOrCreateInstance(trigger).hide();
         }
+    });
+
+    document.addEventListener('click', function (event) {
+        var tab = event.target.closest ? event.target.closest('[data-notification-filter]') : null;
+        if (!tab) return;
+
+        var menu = tab.closest('.notification-menu');
+        if (!menu) return;
+
+        event.preventDefault();
+        applyFilter(menu, tab.getAttribute('data-notification-filter'));
     });
 
     // Closing the panel must not leave one of its fixed-position action menus
@@ -4766,34 +5097,37 @@
 
                 row.classList.add('is-seen');
                 row.dataset.notificationSeen = '1';
-
-                var dot = row.querySelector('.notification-menu__unread-dot');
-                if (dot) dot.remove();
+                row.dataset.notificationNew = '0';
+                removeUnreadDot(row);
             });
+
+            applyFilter(menu, menu.dataset.notificationFilter || 'all');
         });
     }
 
-    // Opening the bell is the admin's acknowledgement, like opening a social
-    // inbox. The server marks the whole current feed, then returns fresh
-    // counts; a notification that arrived during the request stays unread.
-    function markSeen() {
-        if (seenBusy || !hasUnread()) return;
+    // Closing the panel (or opening one of its rows) is the acknowledgement
+    // point. The server marks the whole current feed, then returns fresh counts;
+    // a notification that arrived during the request stays unread. Marking on
+    // close, rather than on open, keeps the Unread tab and blue dots useful
+    // while the reader is looking at the panel.
+    function markSeen(keepalive) {
+        if (seenPromise) return seenPromise;
+        if (!hasUnread()) return Promise.resolve(false);
 
         var url = seenEndpoint();
         var csrf = seenCsrf();
-        if (!url || !csrf) return;
+        if (!url || !csrf) return Promise.resolve(false);
 
         var body;
         try {
             body = new FormData();
             body.append(csrf.name, csrf.value);
         } catch (error) {
-            return;
+            return Promise.resolve(false);
         }
 
         seenBusy = true;
-
-        fetch(url, {
+        seenPromise = fetch(url, {
             method: 'POST',
             body: body,
             headers: {
@@ -4801,7 +5135,8 @@
                 'Accept': 'application/json'
             },
             credentials: 'same-origin',
-            cache: 'no-store'
+            cache: 'no-store',
+            keepalive: !!keepalive
         }).then(function (response) {
             return response.json().then(function (data) {
                 if (!response.ok || !data.ok) {
@@ -4823,11 +5158,17 @@
 
             // Invalidate any feed request that was captured before this write.
             feedGeneration += 1;
+            return true;
         }).catch(function () {
             // Keep the badge and dots in place so the next open retries.
-        }).then(function () {
+            return false;
+        }).then(function (result) {
             seenBusy = false;
+            seenPromise = null;
+            return result;
         });
+
+        return seenPromise;
     }
 
     // The header is outside the app-nav swap target, so it would otherwise keep
@@ -4866,8 +5207,33 @@
 
                 writeTotals(menu, active, unread, muted);
 
-                if (!menu.classList.contains('show') && typeof data.html === 'string') {
+                // Closed panels always take the latest markup. An open admin
+                // panel is left alone because the reader may be acting on it.
+                // The officer panel has no row actions, so it can refresh live
+                // when its content actually changed, as long as keyboard focus
+                // is not inside it. Scroll position survives the swap.
+                var open = menu.classList.contains('show');
+                var officer = menu.closest('.notification-wrap[data-notification-scope="officer"]');
+                var signature = typeof data.signature === 'string' ? data.signature : '';
+                var signatureChanged = signature !== ''
+                    && signature !== (menu.getAttribute('data-notification-signature') || '');
+                var canReplace = typeof data.html === 'string'
+                    && (!open || (officer && signatureChanged && !menu.contains(document.activeElement)));
+
+                if (canReplace) {
+                    var list = menu.querySelector('[data-notification-list]');
+                    var scrollTop = open && list ? list.scrollTop : 0;
+
                     menu.innerHTML = data.html;
+
+                    if (signature !== '') {
+                        menu.setAttribute('data-notification-signature', signature);
+                    }
+
+                    if (open) {
+                        var freshList = menu.querySelector('[data-notification-list]');
+                        if (freshList) freshList.scrollTop = scrollTop;
+                    }
                 }
 
                 updateMenu(menu);
@@ -4884,12 +5250,19 @@
         var trigger = event.target.closest ? event.target.closest('[data-notification-trigger]') : null;
         if (!trigger) return;
 
-        // Let the panel paint first, then resolve the unread count. The small
-        // delay also keeps the transition from looking like a failed click.
-        window.setTimeout(markSeen, 220);
+        // Every fresh open starts on All, matching the social panel's default.
+        // The unread state is acknowledged on close instead of on open so the
+        // Unread tab and blue dots remain useful while the panel is visible.
+        var wrap = trigger.closest('.notification-wrap');
+        var menu = wrap ? wrap.querySelector('.notification-menu') : null;
+        if (menu) applyFilter(menu, 'all');
     });
 
     window.addEventListener('app:navigated', refreshFeed);
+
+    // Returning to the tab or window after the cashier records a payment
+    // should reveal it immediately instead of waiting for the next poll.
+    window.addEventListener('focus', refreshFeed);
 
     document.addEventListener('visibilitychange', function () {
         if (!document.hidden) {
@@ -4901,10 +5274,25 @@
         var trigger = event.target.closest ? event.target.closest('[data-notification-trigger]') : null;
         if (!trigger) return;
 
-        window.setTimeout(refreshFeed, 150);
+        // Closing is the acknowledgement point. Wait for the seen write before
+        // refreshing so the fresh markup has the correct New/Earlier split and
+        // the Unread tab is empty the next time the panel opens.
+        window.setTimeout(function () {
+            markSeen().then(function () {
+                window.setTimeout(refreshFeed, 120);
+            });
+        }, 80);
     });
 
-    window.setInterval(refreshFeed, 45000);
+    // Page scripts can ask for a faster refresh than the shell's slow poll.
+    // The officer ledger uses this because payments can arrive from the
+    // cashier while the enforcer is watching the current tab.
+    window.AppNotifications = {
+        refresh: refreshFeed,
+        markSeen: markSeen
+    };
+
+    window.setInterval(refreshFeed, 30000);
 })();
 </script>
 

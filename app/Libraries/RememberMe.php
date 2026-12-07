@@ -117,6 +117,7 @@ class RememberMe
             (string) ($user['firstname'] ?? ''),
             (string) ($user['middle_initial'] ?? ''),
             (string) ($user['lastname'] ?? ''),
+            (string) ($user['name_suffix'] ?? ''),
         ], static fn ($part) => trim($part) !== '');
 
         $fullName = trim(preg_replace('/\s+/', ' ', implode(' ', $nameParts)));
@@ -130,8 +131,10 @@ class RememberMe
             'firstname'      => (string) ($user['firstname'] ?? ''),
             'middle_initial' => (string) ($user['middle_initial'] ?? ''),
             'lastname'       => (string) ($user['lastname'] ?? ''),
+            'name_suffix'    => (string) ($user['name_suffix'] ?? ''),
             'full_name'      => $fullName,
             'license_number' => (string) ($user['license_number'] ?? ''),
+            'auth_version'   => max(1, (int) ($user['auth_version'] ?? 1)),
             'isLoggedIn'     => true,
         ]);
     }

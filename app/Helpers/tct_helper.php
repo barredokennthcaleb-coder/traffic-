@@ -184,7 +184,8 @@ if (! function_exists('tct_split_name')) {
 if (! function_exists('kabankalan_areas')) {
     /**
      * Coverage areas (barangays) served by the CTRAMO Kabankalan stations.
-     * Used by the citation place selector and the officer jurisdiction panel.
+     * Reference list only; the citation Place field and the officer's
+     * assigned-area picker use tct_location_options() instead.
      */
     function kabankalan_areas(): array
     {
@@ -194,6 +195,59 @@ if (! function_exists('kabankalan_areas')) {
             'Barangay 9 (Poblacion)', 'Bantayan', 'Binicuil', 'Camansi', 'Camingawan', 'Camugao', 'Carol-an',
             'Daan Banua', 'Hilamonan', 'Inapoy', 'Linao', 'Locotan', 'Magballo', 'Oringao', 'Orong',
             'Pinaguinpinan', 'Salong', 'Tabugon', 'Tagoc', 'Tagukon', 'Talubangi', 'Tampalon', 'Tan-Awan', 'Tapi',
+        ];
+    }
+}
+
+if (! function_exists('tct_location_options')) {
+    /**
+     * Place suggestions printed on the citation form.
+     *
+     * These are the DETAIL entries on the CTRAMO Kabankalan assigned-area
+     * duty postings (Mon–Fri, Sat, Sun and the 24/7 detail), kept verbatim so
+     * a ticket's Place matches the officer's assigned-area sheet. The Place
+     * field stays free-text for anything else.
+     *
+     * @return list<string>
+     */
+    function tct_location_options(): array
+    {
+        return [
+            // Monday to Friday detail
+            'City Mall / G-Mall & Fenez Avenue',
+            'Ceres / Col. Health / City Mall',
+            'Shell, Cor. Nolod',
+            'ICC Gimenez Blanco Pharmacy',
+            'LGU-Guimbangon (Main)',
+            'Gasoline / Lights',
+            'Bingkingan',
+            'Broadway / M&S',
+            'Bread Box (Main)',
+            'Groceries / Meat Sec.',
+            'Unloading',
+            'Tagula',
+            'G-Mall / Crock Stock Farm',
+            'Rivision / Nolod',
+            'By-Pass / Shell Station',
+            'B-Ri / Kab.',
+            'District Hospital',
+            'Patrol / 24/7',
+            'City Hall',
+            'Public Plaza / Cathedral Church, Brgy. 6, Cross Street',
+            // Saturday / Sunday detail
+            'E-Bus',
+            'Ceres Terminal',
+            'Cagayan Central College',
+            'Tire Bums',
+            'Traffic Lights',
+            'Bread Box',
+            'Loading / Unloading',
+            'G-Mall / Stockfarm',
+            'Rounding',
+            'Radio Operator',
+            // 24/7 post detail
+            'Ceres',
+            'Bus',
         ];
     }
 }
@@ -396,6 +450,54 @@ if (! function_exists('tct_join_name_suffix')) {
         }
 
         return trim($parts['last'] . ' ' . $suffix);
+    }
+}
+
+if (! function_exists('user_name_suffix')) {
+    /**
+     * Normalize a user account's name suffix for display and storage.
+     *
+     * Known suffixes take their conventional form regardless of how they were
+     * typed ("jr" -> "Jr.", "iii" -> "III"); anything else is kept as entered,
+     * with whitespace collapsed. An empty value stays empty.
+     */
+    function user_name_suffix(?string $suffix): string
+    {
+        $suffix = trim((string) preg_replace('/\s+/', ' ', (string) $suffix));
+
+        if ($suffix === '') {
+            return '';
+        }
+
+        $bare = rtrim($suffix, '.');
+
+        foreach (tct_known_suffixes() as $known) {
+            if (strcasecmp(rtrim($known, '.'), $bare) === 0) {
+                return $known;
+            }
+        }
+
+        return $suffix;
+    }
+}
+
+if (! function_exists('user_full_name')) {
+    /**
+     * Compose a user account's display name from its stored name parts.
+     *
+     * The suffix follows the last name ("Dimagiba Jr."). The middle initial
+     * is opt-in because most directory views show first + last only.
+     */
+    function user_full_name(array $user, bool $includeMiddle = false): string
+    {
+        $parts = array_filter([
+            trim((string) ($user['firstname'] ?? '')),
+            $includeMiddle ? trim((string) ($user['middle_initial'] ?? '')) : '',
+            trim((string) ($user['lastname'] ?? '')),
+            trim((string) ($user['name_suffix'] ?? '')),
+        ], static fn (string $part): bool => $part !== '');
+
+        return trim((string) preg_replace('/\s+/', ' ', implode(' ', $parts)));
     }
 }
 

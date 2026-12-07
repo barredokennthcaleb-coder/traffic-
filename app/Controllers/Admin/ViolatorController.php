@@ -83,7 +83,7 @@ class ViolatorController extends BaseController
 
         // Every enforcer, so the filter can answer "who recorded which violator".
         $enforcers = $this->users
-            ->select('id, username, firstname, lastname')
+            ->select('id, username, firstname, lastname, name_suffix')
             ->where('role', 'enforcer')
             ->orderBy('lastname', 'ASC')
             ->orderBy('firstname', 'ASC')
@@ -132,10 +132,12 @@ class ViolatorController extends BaseController
         // print above the apprehending officer's signature box.
         $officerAccount = $this->users->find((int) $session->get('id'));
         $middleInitial  = trim((string) ($officerAccount['middle_initial'] ?? ''));
+        $nameSuffix     = trim((string) ($officerAccount['name_suffix'] ?? ''));
         $officerPrintName = trim(implode(' ', array_filter([
             trim((string) ($officerAccount['firstname'] ?? '')),
             $middleInitial !== '' ? $middleInitial . '.' : '',
             trim((string) ($officerAccount['lastname'] ?? '')),
+            $nameSuffix,
         ]))) ?: (string) $session->get('username');
 
         $data = [

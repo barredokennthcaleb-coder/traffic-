@@ -11,7 +11,8 @@ use Config\Services;
  *
  * The page accepts a dedicated Gmail address and its 16-character App
  * Password. The password is encrypted before it is stored and is never
- * rendered back to the browser.
+ * rendered back to the browser. Test messages are restricted to the signed-in
+ * administrator; the page never accepts an arbitrary test recipient.
  */
 class EmailDeliveryController extends BaseController
 {
@@ -20,7 +21,7 @@ class EmailDeliveryController extends BaseController
         $service = new EmailDeliveryService();
 
         return view('admin/email_delivery/index', [
-            'title'              => 'Email Delivery - Admin',
+            'title'              => 'Password Recovery Email - Admin',
             'status'             => $service->status(),
             'settings'           => $service->settingsForDisplay(),
             'old'                => session()->getFlashdata('email_delivery_old') ?: [],
@@ -57,13 +58,15 @@ class EmailDeliveryController extends BaseController
         }
 
         if ((string) $this->request->getPost('send_test') === '1') {
-            $test = $service->test((string) $input['from_email']);
+            // Keep test delivery on the signed-in administrator. If that
+            // address is unavailable, the service falls back to the sender.
+            $test = $service->test($this->adminEmail());
 
             session()->setFlashdata('email_test_result', $test);
 
             if (! $test['ok']) {
                 return redirect()->to(base_url('email-delivery'))
-                    ->with('error', 'Settings saved, but the test email failed. ' . $test['message']);
+                    ->with('error', 'Sender saved, but the test email failed. ' . $test['message']);
             }
         }
 
@@ -78,12 +81,34 @@ class EmailDeliveryController extends BaseController
         $throttleKey = 'email-delivery-test-' . $adminId;
 
         if (! $throttler->check($throttleKey, 3, MINUTE * 5)) {
-            return redirect()->to(base_url('email-delivery'))
-                ->with('error', 'Too many test emails. Please wait a few minutes before trying again.');
+            $message = 'Too many test emails. Please wait a few minutes before trying again.';
+
+            if ($this->request->isAJAX()) {
+                return $this->response->setStatusCode(429)->setJSON([
+                    'ok'      => false,
+                    'message' => $message,
+                    'detail'  => '',
+                ]);
+            }
+
+            return redirect()->to(base_url('email-delivery'))->with('error', $message);
         }
 
         $service = new EmailDeliveryService();
-        $result  = $service->test((string) $this->request->getPost('test_email'));
+        // The endpoint deliberately ignores any posted recipient. An
+        // administrator can only test to their own account address (or the
+        // saved sender when the account has no email).
+        $result  = $service->test($this->adminEmail());
+
+        if ($this->request->isAJAX()) {
+            return $this->response
+                ->setStatusCode($result['ok'] ? 200 : 422)
+                ->setJSON([
+                    'ok'      => (bool) $result['ok'],
+                    'message' => (string) $result['message'],
+                    'detail'  => (string) ($result['detail'] ?? ''),
+                ]);
+        }
 
         session()->setFlashdata('email_test_result', $result);
 

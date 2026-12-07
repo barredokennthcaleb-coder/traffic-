@@ -704,10 +704,11 @@ class ViolatorRecord extends Model
     /**
      * SQL that resolves the name an apprehending officer is printed under.
      *
-     * A citation carries the officer's real name (first name, middle initial
-     * and last name) so the printed ticket shows "Janrey L. Calamba" instead
-     * of the bare login handle. If the account has no name on file the
-     * username is used as the fallback, so the ticket never prints blank.
+     * A citation carries the officer's real name (first name, middle initial,
+     * last name and optional suffix) so the printed ticket shows
+     * "Janrey L. Calamba Jr." instead of the bare login handle. If the account
+     * has no name on file the username is used as the fallback, so the ticket
+     * never prints blank.
      */
     public static function officerNameSql(string $table = 'users'): string
     {
@@ -715,7 +716,8 @@ class ViolatorRecord extends Model
             . "' ', "
             . "NULLIF(TRIM({$table}.firstname), ''), "
             . "NULLIF(CONCAT(NULLIF(TRIM({$table}.middle_initial), ''), '.'), '.'), "
-            . "NULLIF(TRIM({$table}.lastname), '')"
+            . "NULLIF(TRIM({$table}.lastname), ''), "
+            . "NULLIF(TRIM({$table}.name_suffix), '')"
             . ")), ''), {$table}.username)";
     }
 

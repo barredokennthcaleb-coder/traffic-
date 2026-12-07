@@ -507,16 +507,11 @@
         btn.addEventListener('click', function() {
             const id = this.dataset.id;
             
-            Swal.fire({
+            window.AppDanger({
                 title: 'Confirm Delete',
-                text: 'Are you sure you want to delete this record permanently? This action cannot be undone.',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#dc3545',
-                cancelButtonColor: '#6c757d',
-                confirmButtonText: 'Yes, Delete',
-                cancelButtonText: 'Cancel',
-                reverseButtons: true
+                html: 'Are you sure you want to delete this record permanently?<br><span class="swal-danger-note"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> This action cannot be undone.</span>',
+                confirmText: '<i class="bi bi-trash3 me-1"></i> Yes, Delete',
+                cancelText: 'Cancel'
             }).then((result) => {
                 if (result.isConfirmed) {
                     const form = document.createElement('form');

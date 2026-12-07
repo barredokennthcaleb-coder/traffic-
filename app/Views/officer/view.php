@@ -150,7 +150,7 @@
 
         <div class="vp-topbar">
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <a href="<?= $backUrl ?>" class="vp-back-btn">
+                <a href="<?= $backUrl ?>" class="vp-back-btn btn-back-electric">
                     <i class="bi bi-arrow-left"></i><span><?= esc($backLabel) ?></span>
                 </a>
                 <span class="vp-breadcrumb">/</span>

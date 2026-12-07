@@ -16,7 +16,7 @@
         </div>
 
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <a href="<?= base_url('reports') ?>" class="vdr-back">
+            <a href="<?= base_url('reports') ?>" class="vdr-back btn-back-electric">
                 <i class="bi bi-arrow-left"></i><span>Reports</span>
             </a>
             <!-- Report Type: the same periods the Reports module reads —

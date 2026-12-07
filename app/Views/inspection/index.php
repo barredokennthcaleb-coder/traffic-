@@ -159,15 +159,11 @@
         document.querySelectorAll('.btn-delete').forEach(btn => {
             btn.addEventListener('click', function() {
                 const id = this.dataset.id;
-                (window.AppConfirm || Swal.fire)({
+                window.AppDanger({
                     title: 'Delete Inspection Report?',
-                    text: 'Are you sure you want to delete this inspection report? This action cannot be undone.',
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonText: '<i class="bi bi-trash3 me-1"></i> Yes, Delete',
-                    cancelButtonText: 'Cancel',
-                    confirmButtonColor: '#ef4444',
-                    reverseButtons: true
+                    html: 'Are you sure you want to delete this inspection report?<br><span class="swal-danger-note"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> This action cannot be undone.</span>',
+                    confirmText: '<i class="bi bi-trash3 me-1"></i> Yes, Delete',
+                    cancelText: 'Cancel'
                 }).then(res => {
                     if (res.isConfirmed) {
                         const form = document.createElement('form');

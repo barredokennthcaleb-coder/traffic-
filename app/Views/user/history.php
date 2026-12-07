@@ -11,7 +11,7 @@
             <p class="text-muted small mb-0">Records of all your settled traffic violation payments.</p>
         </div>
         <div class="col-md-6 text-end">
-            <a href="<?= base_url('user/dashboard') ?>" class="btn btn-outline-secondary">
+            <a href="<?= base_url('user/dashboard') ?>" class="btn btn-outline-secondary btn-back-electric">
                 <i class="bi bi-arrow-left me-1"></i> Back to Dashboard
             </a>
         </div>

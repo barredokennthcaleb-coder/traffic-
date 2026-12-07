@@ -121,6 +121,26 @@ class UserController extends BaseController
         }
 
         if ($this->violationRecord->recordPayment($violation['id'], $paymentMethod)) {
+            // The payment is committed by now. Surface it in the admin activity
+            // centre as a best-effort side effect only.
+            $infractions = $this->violationRecord->getTicketInfractions($violation['ticket_id'] ?? '');
+            $amount      = array_sum(array_map(
+                static fn (array $row): float => (float) ($row['penalty_amount'] ?? 0),
+                $infractions
+            ));
+            if ($amount <= 0) {
+                $amount = (float) ($violation['penalty_amount'] ?? 0);
+            }
+
+            app_notification_record_payment_event(
+                (string) ($violation['ticket_id'] ?? ''),
+                (int) ($violation['id'] ?? 0),
+                (string) ($violation['driver_name'] ?? ''),
+                (float) $amount,
+                $paymentMethod,
+                (string) (session()->get('full_name') ?? 'Driver')
+            );
+
             return redirect()->to(base_url('user/receipt/' . $ticketId))->with('success', 'Payment successful!');
         }
 
@@ -203,6 +223,7 @@ class UserController extends BaseController
             (string) $session->get('firstname'),
             (string) $session->get('middle_initial'),
             (string) $session->get('lastname'),
+            (string) $session->get('name_suffix'),
         ], static fn ($part) => trim($part) !== '');
 
         $name = trim(preg_replace('/\s+/', ' ', implode(' ', $parts)));

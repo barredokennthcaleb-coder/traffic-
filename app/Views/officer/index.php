@@ -1415,7 +1415,7 @@
         position: relative;
     }
     .officer-violations-table .dropdown-menu,
-    .dropdown-menu {
+    .dropdown-menu:not(.notification-menu):not(.notification-action-menu) {
         border-radius: 12px !important;
         border: 1px solid #e2e8f0 !important;
         box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16) !important;
@@ -1528,7 +1528,7 @@
     [data-bs-theme="dark"] .btn-action-icon { background: #1e293b; border-color: #334155; color: #94a3b8; }
     [data-bs-theme="dark"] .btn-action-more:hover { background: #334155; color: #f8fafc; }
     [data-bs-theme="dark"] .modern-search-input { background: #1e293b !important; border-color: #334155 !important; color: #f8fafc !important; }
-    [data-bs-theme="dark"] .dropdown-menu { background: #111b2f !important; border-color: #334155 !important; }
+    [data-bs-theme="dark"] .dropdown-menu:not(.notification-menu):not(.notification-action-menu) { background: #111b2f !important; border-color: #334155 !important; }
     [data-bs-theme="dark"] .dropdown-item { color: #e2e8f0 !important; }
     [data-bs-theme="dark"] .dropdown-item:hover { background: #1e293b !important; }
     [data-bs-theme="dark"] .table-responsive::-webkit-scrollbar-track { background: #0f172a; }
@@ -2794,6 +2794,15 @@
     // The centred + in the enforcer tab bar is a persistent quick action:
     // it opens the same "Record New Violation" modal as the header button,
     // so it never needs to hide while the ledger scrolls.
+
+    // Payments are recorded at the cashier in another tab, so check the bell
+    // faster while this ledger is the active screen. The in-place navigator
+    // records page timers and clears them when the section is swapped.
+    if (window.AppNotifications && typeof window.AppNotifications.refresh === 'function') {
+        window.setInterval(function() {
+            window.AppNotifications.refresh();
+        }, 20000);
+    }
 
     // Auto-open the form for validation errors or when recording another
     // violation for a prefilled violator.

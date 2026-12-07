@@ -25,7 +25,7 @@
     <!-- ═══ Toolbar (screen only) ═══ -->
     <div class="vpr-toolbar no-print">
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <a href="<?= esc($back_url) ?>" class="vpr-back-btn">
+            <a href="<?= esc($back_url) ?>" class="vpr-back-btn btn-back-electric">
                 <i class="bi bi-arrow-left"></i><span>Violator Reports</span>
             </a>
             <span class="vpr-crumb">/</span>

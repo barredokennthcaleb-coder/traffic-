@@ -3,6 +3,69 @@
 Daily and weekly full database dumps plus a daily compact file archive, with a
 second copy on the D: drive. Verified, logged, and self-pruning.
 
+## In-app ZIP backups (Settings > Backup)
+
+The admin area has its own backup directory at `writable/backups/database/`.
+This is separate from the legacy `auto-backup.ps1` dumps described below.
+
+- **Downloads are ZIP-only.** Each archive contains exactly `database.sql` and
+  `manifest.json`; raw SQL is never offered by the web app.
+- **Manifest signing.** The manifest is signed with HMAC-SHA256 using the
+  persistent key at `writable/backups/.backup-signing.key` (or
+  `backup.signingKey` from `.env`). Only archives from this installation can be
+  imported.
+- **Verification before import.** The upload must contain exactly the two
+  expected files, match this database name, pass the signature check, match the
+  manifest's byte count, and pass the SHA-256 checksum and dump completion
+  marker. Unsafe or unexpected archive entries are rejected by `ZipKit`.
+- **Safety backup and rollback.** Restoring first creates a signed
+  `pre-restore` ZIP. If the import or its post-import table verification fails,
+  the safety copy is imported again automatically.
+- **No PHP zip extension required.** `app/Libraries/ZipKit.php` creates and reads
+  the ZIP format directly.
+- **Settings are file-based.** Automatic settings, last-run information and the
+  last error live in `writable/backups/database/settings.json`. Actions are
+  appended to `writable/backups/database/backup.log`.
+- **Retention.** Only files matching
+  `traffic-db-YYYYmmdd-HHMMSS-xxxx.zip` are pruned; legacy dumps in
+  `writable/backups/auto/` are untouched.
+
+### Automatic generator
+
+Automatic backups are enabled by default. The web page saves the schedule; the
+included command performs the work:
+
+```powershell
+php spark backup:database          # create a backup now
+php spark backup:database --auto   # create one only when the saved schedule is due
+```
+
+The Settings > Backup page also performs a due check when it opens, so a due
+backup can be created even before a Windows task is registered. That fallback
+may make the first page load take longer. Install the daily task for unattended
+runs:
+
+```powershell
+.\install-app-backup-task.ps1
+.\install-app-backup-task.ps1 -Enable
+```
+
+The task runs the `--auto` command once a day. The app's saved daily/weekly
+setting decides whether that run creates a ZIP, so changing the frequency in
+Settings > Backup does not require editing the task. The PHP CLI and the web
+server must both be able to write to `writable/backups/database/`.
+
+### Restoring from the page
+
+Use **Settings > Backup > Restore from ZIP**. Upload a signed `.zip`, tick the
+confirmation, type `RESTORE`, then confirm the red dialog. Keep the signing key
+file with your archives: a backup cannot be imported after the key is lost or
+replaced.
+
+No scheduled task was registered while adding this feature. Runtime ZIPs in
+`writable/backups/database/` were generated during verification; no database
+restore was run.
+
 ## Files
 
 | File | Purpose |

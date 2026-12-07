@@ -15,7 +15,7 @@
                 <p class="pay-subtitle">Issue official receipt for traffic violation</p>
             </div>
         </div>
-        <a href="<?= base_url('penalties') ?>" class="pay-btn-back">
+        <a href="<?= base_url('penalties') ?>" class="pay-btn-back btn-back-electric">
             <i class="bi bi-arrow-left me-1"></i> Back to Pending
         </a>
     </div>
@@ -368,11 +368,11 @@
     margin: 0;
     font-weight: 500;
 }
+/* The shared .btn-back-electric supplies the electric-blue fill, border and
+   text color. This class only owns the payment page's size and lift. */
 .pay-btn-back {
     display: inline-flex; align-items: center;
-    background: #0f172a;
-    color: #fff;
-    border: none;
+    border: 1px solid #0066ff;
     border-radius: 10px;
     padding: 0.55rem 1.1rem;
     font-size: 0.87rem;
@@ -380,13 +380,12 @@
     text-decoration: none;
     white-space: nowrap;
     transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.2);
+    box-shadow: 0 2px 8px rgba(0, 82, 204, 0.24);
 }
-.pay-btn-back:hover {
-    background: #1e293b;
-    color: #fff;
+.pay-btn-back:hover,
+.pay-btn-back:focus-visible {
     transform: translateY(-1px);
-    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.25);
+    box-shadow: 0 4px 14px rgba(0, 82, 204, 0.3);
 }
 
 /* ── RECEIPT WRAPPER ────────────────────────────────────────── */

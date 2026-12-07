@@ -366,7 +366,7 @@ class ViolatorModel extends Model
             -- GROUP_CONCAT cannot combine DISTINCT with an ORDER BY. Voided
             -- citations are excluded from the offense list as well.
             GROUP_CONCAT(CASE WHEN vi.status <> 'Cancelled' THEN vi.violation_type END ORDER BY vi.violation_date DESC, vi.id DESC SEPARATOR '||') AS violation_type_list,
-            GROUP_CONCAT(DISTINCT CASE WHEN vi.status <> 'Cancelled' THEN COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.firstname, ''), ' ', COALESCE(u.lastname, ''))), ''), u.username) END ORDER BY vi.violation_date DESC SEPARATOR ', ') AS officer_names,
+            GROUP_CONCAT(DISTINCT CASE WHEN vi.status <> 'Cancelled' THEN COALESCE(NULLIF(TRIM(CONCAT(COALESCE(u.firstname, ''), ' ', COALESCE(u.lastname, ''), ' ', COALESCE(u.name_suffix, ''))), ''), u.username) END ORDER BY vi.violation_date DESC SEPARATOR ', ') AS officer_names,
             CASE
                 WHEN SUM(CASE WHEN vi.status <> 'Cancelled' THEN 1 ELSE 0 END) = 0 THEN 'Cancelled'
                 WHEN SUM(CASE WHEN vi.status = 'Pending' THEN 1 ELSE 0 END) > 0 THEN 'Pending'

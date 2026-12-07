@@ -88,5 +88,5 @@ class Autoload extends AutoloadConfig
      *
      * @var list<string>
      */
-    public $helpers = ['tct', 'navigation', 'report', 'notification_events'];
+    public $helpers = ['tct', 'navigation', 'report', 'notification_events', 'officer_notification', 'recovery'];
 }

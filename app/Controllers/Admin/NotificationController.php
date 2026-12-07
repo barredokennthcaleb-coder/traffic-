@@ -11,8 +11,43 @@ class NotificationController extends BaseController
      */
     public function index()
     {
+        $categoryParam     = $this->request->getGet('category');
+        $requestedCategory = is_string($categoryParam) ? strtolower(trim($categoryParam)) : '';
+        $category = preg_match('/^[a-z0-9_-]{1,32}$/', $requestedCategory) === 1
+            ? $requestedCategory
+            : null;
+        $pageParam = $this->request->getGet('page');
+        $page      = is_numeric($pageParam) ? (int) $pageParam : 1;
+        $page      = min(1000, max(1, $page));
+        $perPage   = 25;
+        $offset    = ($page - 1) * $perPage;
+
+        $feed  = app_admin_notifications($perPage, $category, $offset);
+        $total = $category === null
+            ? (int) ($feed['visible_count'] ?? 0)
+            : (int) ($feed['category_counts'][$category] ?? 0);
+        $pages = max(1, (int) ceil($total / $perPage));
+
+        // A bookmarked ?page=99 should land on the last real page, not an
+        // empty list that looks like the feed was wiped.
+        if ($page > $pages) {
+            $page   = $pages;
+            $offset = ($page - 1) * $perPage;
+            $feed   = app_admin_notifications($perPage, $category, $offset);
+        }
+
+        // Capture which visible rows were unread before this visit marks the
+        // feed seen, so the inbox can still show a "New" marker for them.
+        $newKeys = [];
+        foreach ($feed['items'] as $item) {
+            $key = trim((string) ($item['key'] ?? ''));
+            if ($key !== '' && empty($item['is_seen']) && empty($item['is_muted'])) {
+                $newKeys[] = $key;
+            }
+        }
+
         // Opening the inbox is the admin's acknowledgement: resolve the unread
-        // badge before the shell and the page are rendered.
+        // badge before the shell is rendered.
         $seen = app_notification_mark_seen();
         if (! $seen['ok']) {
             log_message('error', 'Could not mark the notification inbox as seen: {message}', [
@@ -20,13 +55,23 @@ class NotificationController extends BaseController
             ]);
         }
 
-        $feed    = app_admin_notifications(100);
         $summary = app_admin_notification_summary($feed);
+        if ($seen['ok']) {
+            // The page has just acknowledged every event, including the
+            // security rows counted before the write.
+            $summary['security_unread_count'] = 0;
+        }
 
         return view('admin/notifications/index', [
-            'title'   => 'Notifications - Admin',
-            'feed'    => $feed,
-            'summary' => $summary,
+            'title'    => 'Notifications - Admin',
+            'feed'     => $feed,
+            'summary'  => $summary,
+            'category' => $category,
+            'page'     => $page,
+            'perPage'  => $perPage,
+            'total'    => $total,
+            'pages'    => $pages,
+            'newKeys'  => $newKeys,
         ]);
     }
 
@@ -64,8 +109,8 @@ class NotificationController extends BaseController
      * Fresh dropdown content for the persistent shell.
      *
      * The admin header survives app-nav swaps, so without this endpoint a
-     * security alert or system event raised in another tab would stay
-     * invisible until a hard reload.
+     * security alert, enforcement event or payment raised in another tab
+     * would stay invisible until a hard reload.
      */
     public function feed()
     {
@@ -73,9 +118,11 @@ class NotificationController extends BaseController
         $summary = app_admin_notification_summary($feed);
 
         $html = view('theme/notification_feed', [
-            'notifications' => $feed['items'],
-            'visibleCount'  => $summary['visible_count'],
-            'countLabel'    => $summary['count_label'],
+            'notifications'        => $feed['items'],
+            'visibleCount'         => $summary['visible_count'],
+            'countLabel'           => $summary['count_label'],
+            'unreadCount'          => $summary['unread_count'],
+            'pendingRecoveryCount' => app_recovery_pending_count(),
         ]);
 
         return $this->response->setJSON([
@@ -101,21 +148,22 @@ class NotificationController extends BaseController
      */
     public function action()
     {
-        $action = strtolower(trim((string) $this->request->getPost('notification_action')));
-        $key    = trim((string) ($this->request->getPost('notification_key') ?? ''));
+        $actionParam = $this->request->getPost('notification_action');
+        $keyParam    = $this->request->getPost('notification_key');
+        $action      = is_string($actionParam) ? strtolower(trim($actionParam)) : '';
+        $key         = is_string($keyParam) ? trim($keyParam) : '';
 
         if (! in_array($action, ['delete', 'toggle', 'unread', 'read'], true) || $key === '' || preg_match('/^[A-Za-z0-9._-]{1,80}$/', $key) !== 1) {
             return $this->failure('Invalid notification action.', 422);
         }
 
-        // The admin bell only renders admin/security/system events. Rejecting
-        // stale payment/cancellation keys keeps the endpoint in step with the
-        // feed instead of mutating state for rows an admin can no longer see.
+        // Reject keys that are not in the live feed before touching per-admin
+        // state, so an old or forged key cannot create unbounded preference
+        // entries.
         $isEvent = false;
         if (app_notification_event_table_exists()) {
             $isEvent = db_connect()->table('notification_events')
                 ->where('event_key', $key)
-                ->whereNotIn('category', ['payment', 'cancellation'])
                 ->countAllResults() > 0;
         }
 

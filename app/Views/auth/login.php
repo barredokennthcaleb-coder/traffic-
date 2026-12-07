@@ -27,7 +27,7 @@
         /* blobs removed for clear white theme */
         .login-shell {
             width: 100%;
-            max-width: 480px;
+            max-width: 520px;
             border-radius: 28px;
             overflow: hidden;
             border: 1px solid rgba(0, 0, 0, 0.08);
@@ -66,7 +66,7 @@
             display: none !important;
         }
         .form-side {
-            padding: 42px 34px;
+            padding: 42px 40px;
             background: #ffffff;
             box-sizing: border-box;
             width: 100%;
@@ -279,11 +279,6 @@
         .google-signin-container > div {
             max-width: 100%;
         }
-        .google-help {
-            margin-top: 10px;
-            font-size: 0.8rem;
-            line-height: 1.45;
-        }
         .alert {
             border: none;
             border-radius: 12px;
@@ -297,6 +292,159 @@
             text-align: center;
             margin-top: 12px;
             margin-bottom: 0;
+        }
+        .login-support {
+            margin-top: 22px;
+            padding-top: 16px;
+            border-top: 1px solid #edf2f7;
+            text-align: center;
+        }
+        .login-support-lead {
+            margin: 0;
+            color: #64748b;
+            font-size: 0.85rem;
+            line-height: 1.45;
+        }
+        .login-support-action {
+            display: inline-block;
+            margin-top: 2px;
+            color: #047857;
+            font-size: 0.86rem;
+            font-weight: 500;
+            line-height: 1.5;
+            text-decoration: none;
+        }
+        .login-support-action:hover {
+            color: #064e3b;
+            text-decoration: underline;
+        }
+        .login-support-action:focus-visible {
+            outline: 3px solid rgba(5, 150, 105, 0.35);
+            outline-offset: 3px;
+            border-radius: 4px;
+        }
+        .login-support-action.is-muted {
+            color: #64748b;
+            font-weight: 600;
+        }
+        button.login-support-action {
+            padding: 0;
+            border: 0;
+            background: transparent;
+            font-family: inherit;
+            cursor: pointer;
+        }
+        .contact-modal {
+            border: 0;
+            border-radius: 20px;
+            box-shadow: 0 24px 70px rgba(15, 23, 42, 0.2);
+            overflow: hidden;
+        }
+        .contact-modal .modal-header {
+            align-items: flex-start;
+            padding: 20px 22px 16px;
+            border-bottom: 1px solid #edf2f7;
+        }
+        .contact-modal .modal-title {
+            margin: 0;
+            color: #1a202c;
+            font-size: 1.08rem;
+            font-weight: 800;
+            line-height: 1.3;
+        }
+        .contact-modal-eyebrow {
+            margin: 0 0 3px;
+            color: #047857;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+        .contact-modal .modal-body {
+            padding: 16px 22px 22px;
+        }
+        .contact-modal-intro {
+            margin: 0 0 14px;
+            color: #64748b;
+            font-size: 0.84rem;
+            line-height: 1.5;
+        }
+        .contact-channel-list {
+            display: grid;
+            gap: 10px;
+        }
+        .contact-channel {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 14px;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            background: #ffffff;
+            color: #1a202c;
+            text-decoration: none;
+            transition: border-color 150ms ease, background-color 150ms ease,
+                        box-shadow 150ms ease, transform 150ms ease;
+        }
+        .contact-channel:hover {
+            border-color: #a7f3d0;
+            background: #f0fdf4;
+            color: #1a202c;
+            box-shadow: 0 8px 20px rgba(5, 150, 105, 0.08);
+            transform: translateY(-1px);
+        }
+        .contact-channel:focus-visible {
+            outline: 3px solid rgba(5, 150, 105, 0.35);
+            outline-offset: 2px;
+        }
+        .contact-channel-icon {
+            display: grid;
+            place-items: center;
+            flex: 0 0 40px;
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: #ecfdf5;
+            color: #047857;
+            font-size: 1.12rem;
+        }
+        .contact-channel-copy {
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+            min-width: 0;
+        }
+        .contact-channel-label {
+            color: #1a202c;
+            font-size: 0.83rem;
+            font-weight: 700;
+            line-height: 1.4;
+        }
+        .contact-channel-value {
+            color: #64748b;
+            font-size: 0.76rem;
+            line-height: 1.4;
+            overflow-wrap: anywhere;
+        }
+        .contact-channel-arrow {
+            flex: 0 0 auto;
+            margin-left: auto;
+            color: #94a3b8;
+            font-size: 0.85rem;
+        }
+        .contact-channel:hover .contact-channel-arrow {
+            color: #047857;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .contact-channel {
+                transition: none;
+            }
+            .contact-channel:hover {
+                transform: none;
+            }
+            .modal.fade .modal-dialog {
+                transition: none;
+            }
         }
         .d-none {
             display: none !important;
@@ -358,11 +506,117 @@
                 font-size: 0.8rem;
                 line-height: 1.4;
             }
+            .contact-modal .modal-header {
+                padding: 18px 18px 14px;
+            }
+            .contact-modal .modal-body {
+                padding: 14px 18px 18px;
+            }
         }
     </style>
 </head>
 <body>
 
+<?php
+$support = is_array($supportContact ?? null) ? $supportContact : [];
+
+$safeContactUrl = static function (mixed $value): string {
+    $url = trim((string) $value);
+
+    if ($url === '') {
+        return '';
+    }
+
+    $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+    $host   = parse_url($url, PHP_URL_HOST);
+
+    return in_array($scheme, ['http', 'https'], true) && is_string($host) && $host !== ''
+        ? $url
+        : '';
+};
+
+$supportEmail = strtolower(trim((string) ($support['email'] ?? '')));
+$supportEmail = filter_var($supportEmail, FILTER_VALIDATE_EMAIL) !== false ? $supportEmail : '';
+$supportPhone = trim((string) ($support['phone'] ?? ''));
+$supportPhoneHref = preg_replace('/[^\d+]/', '', $supportPhone);
+$supportPhoneHref = preg_match('/\d/', $supportPhoneHref) ? $supportPhoneHref : '';
+$supportFacebook = $safeContactUrl($support['facebook'] ?? '');
+$supportMessenger = $safeContactUrl($support['messenger'] ?? '');
+$supportContactPage = $safeContactUrl($support['contactPage'] ?? '');
+
+$supportEmailUrl = $supportEmail !== ''
+    ? 'https://mail.google.com/mail/?view=cm&fs=1&to=' . rawurlencode($supportEmail)
+        . '&su=' . rawurlencode('Traffic System sign-in help')
+    : '';
+
+$contactChannels = [];
+
+if ($supportContactPage !== '') {
+    $contactChannels['contact_page'] = [
+        'label'    => 'Contact page',
+        'detail'   => "Open the administrator's contact page",
+        'href'     => $supportContactPage,
+        'icon'     => 'bi-globe2',
+        'external' => true,
+    ];
+}
+
+if ($supportFacebook !== '') {
+    $contactChannels['facebook'] = [
+        'label'    => 'Facebook',
+        'detail'   => 'Visit the official administrator page',
+        'href'     => $supportFacebook,
+        'icon'     => 'bi-facebook',
+        'external' => true,
+    ];
+}
+
+if ($supportMessenger !== '') {
+    $contactChannels['messenger'] = [
+        'label'    => 'Messenger',
+        'detail'   => 'Start a conversation with the administrator',
+        'href'     => $supportMessenger,
+        'icon'     => 'bi-messenger',
+        'external' => true,
+    ];
+}
+
+if ($supportEmailUrl !== '') {
+    $contactChannels['email'] = [
+        'label'    => 'Email via Gmail',
+        'detail'   => $supportEmail,
+        'href'     => $supportEmailUrl,
+        'icon'     => 'bi-envelope',
+        'external' => true,
+    ];
+}
+
+if ($supportPhoneHref !== '') {
+    $contactChannels['phone'] = [
+        'label'    => 'Call or text',
+        'detail'   => $supportPhone,
+        'href'     => 'tel:' . $supportPhoneHref,
+        'icon'     => 'bi-telephone',
+        'external' => false,
+    ];
+}
+
+$contactChannelCount = count($contactChannels);
+
+// A preferred channel wins over the automatic one-channel / chooser rule.
+// The saved settings store contact_page with an underscore; accepting the
+// older hyphenated spelling keeps hand-written test or .env values working.
+$preferredContactChannel = strtolower(trim((string) ($support['preferred'] ?? '')));
+if ($preferredContactChannel === 'contact-page') {
+    $preferredContactChannel = 'contact_page';
+}
+
+$primaryContactChannel = $preferredContactChannel !== '' && isset($contactChannels[$preferredContactChannel])
+    ? $contactChannels[$preferredContactChannel]
+    : ($contactChannelCount === 1 ? reset($contactChannels) : null);
+
+$contactChannels = array_values($contactChannels);
+?>
 <div class="login-shell">
     <div class="form-side">
         <div class="form-head text-center">
@@ -431,12 +685,12 @@
                 </div>
             </div>
             <div class="login-options">
-                <div class="form-check">
+                 <!--<div class="form-check">
                     <input class="form-check-input" type="checkbox" name="remember" id="rememberMe" value="1" checked style="border-color: #cbd5e0;">
                     <label class="remember-label" for="rememberMe">Remember me</label>
-                </div>
-                <a href="<?= base_url('forgot-password') ?>" class="small text-decoration-none"
-                   style="color: #059669; font-weight: 600;">Forgot password?</a>
+                </div>-->
+                <!--<a href="<?= base_url('forgot-password') ?>" class="small text-decoration-none"
+                   style="color: #059669; font-weight: 600;">Forgot password?</a>-->
             </div>
 
             <div class="login-actions">
@@ -452,16 +706,32 @@
             <div class="google-signin-container">
                 <div id="googleSigninButton"></div>
             </div>
-            <p class="help-text google-help">
-                Google sign-in works only for Gmail addresses already added in User Management.
-            </p>
             <div id="googleSigninError" class="alert alert-danger d-none mt-3" role="alert"></div>
             <noscript>
                 <p class="help-text">Enable JavaScript to sign in with Google.</p>
             </noscript>
         <?php endif; ?>
 
-        <p class="help-text">Need an account? Contact your administrator.</p>
+        <div class="login-support">
+            <p class="login-support-lead">Have trouble logging in?</p>
+
+            <?php if ($primaryContactChannel !== null): ?>
+                <a class="login-support-action" href="<?= esc($primaryContactChannel['href']) ?>"
+                   <?php if ($primaryContactChannel['external']): ?>target="_blank" rel="noopener noreferrer"<?php endif; ?>
+                   aria-label="Contact the administrator<?= $primaryContactChannel['external'] ? ', opens in a new tab' : '' ?>">
+                    Contact admin
+                </a>
+            <?php elseif ($contactChannelCount > 1): ?>
+                <button type="button" class="login-support-action"
+                        data-bs-toggle="modal" data-bs-target="#adminContactModal"
+                        aria-haspopup="dialog" aria-controls="adminContactModal"
+                        aria-label="Open administrator contact options">
+                    Contact admin
+                </button>
+            <?php else: ?>
+                <span class="login-support-action is-muted">Contact your administrator</span>
+            <?php endif; ?>
+        </div>
         <div class="text-center mt-3">
             <button type="button" class="pwa-install-inline" data-pwa-install hidden>
                 <i class="bi bi-download" aria-hidden="true"></i>
@@ -470,6 +740,47 @@
         </div>
     </div>
 </div>
+
+<?php if ($primaryContactChannel === null && $contactChannelCount > 1): ?>
+    <div class="modal fade" id="adminContactModal" tabindex="-1"
+         aria-labelledby="adminContactModalLabel" aria-describedby="adminContactModalIntro" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content contact-modal">
+                <div class="modal-header">
+                    <div>
+                        <p class="contact-modal-eyebrow">Traffic System</p>
+                        <h2 class="modal-title" id="adminContactModalLabel">Contact administrator</h2>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="contact-modal-intro" id="adminContactModalIntro">
+                        Choose how you would like to reach the administrator for account setup,
+                        sign-in, or password recovery help.
+                    </p>
+                    <div class="contact-channel-list">
+                        <?php foreach ($contactChannels as $channel): ?>
+                            <a class="contact-channel" href="<?= esc($channel['href']) ?>"
+                               <?php if ($channel['external']): ?>target="_blank" rel="noopener noreferrer"<?php endif; ?>>
+                                <span class="contact-channel-icon">
+                                    <i class="bi <?= esc($channel['icon'], 'attr') ?>" aria-hidden="true"></i>
+                                </span>
+                                <span class="contact-channel-copy">
+                                    <span class="contact-channel-label"><?= esc($channel['label']) ?></span>
+                                    <span class="contact-channel-value"><?= esc($channel['detail']) ?></span>
+                                </span>
+                                <i class="bi <?= $channel['external'] ? 'bi-box-arrow-up-right' : 'bi-arrow-right' ?> contact-channel-arrow" aria-hidden="true"></i>
+                                <?php if ($channel['external']): ?>
+                                    <span class="visually-hidden"> (opens in a new tab)</span>
+                                <?php endif; ?>
+                            </a>
+                        <?php endforeach; ?>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+<?php endif; ?>
 
 <script src="<?= base_url('vendor/bootstrap/bootstrap.bundle.min.js') ?>"></script>
 <script>

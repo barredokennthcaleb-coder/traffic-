@@ -1707,8 +1707,7 @@
                             title: 'Real-Time Update Detected',
                             text: 'New traffic citation entries were recorded (' + data.total + ' total). Would you like to reload the report?',
                             showCancelButton: true,
-                            confirmButtonText: 'Reload Report',
-                            confirmButtonColor: '#ef4444'
+                            confirmButtonText: 'Reload Report'
                         }).then(function (res) {
                             if (res.isConfirmed && window.AppNavigation) {
                                 window.AppNavigation.reloadInPlace();

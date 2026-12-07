@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Libraries\RememberMe;
 use App\Models\UserModel;
 use CodeIgniter\HTTP\RedirectResponse;
 
@@ -27,7 +28,7 @@ trait ChecksAccountStatus
         }
 
         try {
-            $user = (new UserModel())->select('id, email, status, role')->find($userId);
+            $user = (new UserModel())->select('id, email, status, role, auth_version')->find($userId);
         } catch (\Throwable $e) {
             // A temporary DB outage must not sign the user out. Keep the
             // existing session and let the request continue; the next
@@ -61,6 +62,25 @@ trait ChecksAccountStatus
             $session->destroy();
 
             return redirect()->to('/login')->with('error', 'Your account is not active. Please contact the administrator.');
+        }
+
+        // A password reset increments auth_version. Sessions created before
+        // that reset carry the old value and must be rejected immediately,
+        // even on a device whose remember-me cookie was already revoked.
+        $databaseVersion = max(1, (int) ($user['auth_version'] ?? 1));
+        $sessionVersion  = $session->get('auth_version');
+
+        if ($sessionVersion === null || $sessionVersion === '') {
+            // Upgrade sessions created before this guard shipped.
+            $session->set('auth_version', $databaseVersion);
+        } elseif ((int) $sessionVersion !== $databaseVersion) {
+            RememberMe::revoke((int) $userId);
+            $session->destroy();
+
+            return redirect()->to('/login')->with(
+                'error',
+                'Your password was changed. Please sign in again with your new password.'
+            );
         }
 
         // Pick up role changes made by an administrator without forcing the

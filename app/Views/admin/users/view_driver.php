@@ -8,7 +8,7 @@
         ? base_url('uploads/profile/' . $user['profile_image'])
         : null;
     $driverInitials = strtoupper(substr((string) ($user['username'] ?? 'D'), 0, 1));
-    $fullName = trim(($user['firstname'] ?? '') . ' ' . ($user['lastname'] ?? '')) ?: $user['username'];
+    $fullName = user_full_name($user) ?: $user['username'];
 
     $totalViolations = count($violations);
     $pendingCount = count(array_filter($violations, static fn($v) => ($v['status'] ?? '') === 'Pending'));
@@ -32,13 +32,6 @@
     <!-- Header / Actions -->
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 no-print">
         <div>
-            <div class="d-flex align-items-center gap-2 mb-1">
-                <a href="<?= base_url('users?role=driver') ?>" class="text-decoration-none text-muted small fw-semibold">
-                    <i class="bi bi-arrow-left me-1"></i>Drivers
-                </a>
-                <span class="text-muted small">/</span>
-                <span class="text-primary small fw-semibold">Profile</span>
-            </div>
             <h4 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
                 <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-circle p-2 d-inline-flex">
                     <i class="bi bi-person-badge fs-5"></i>
@@ -50,8 +43,8 @@
             <button onclick="window.print()" class="btn btn-outline-primary shadow-sm px-3">
                 <i class="bi bi-printer me-1.5"></i> Print Records
             </button>
-            <a href="<?= base_url('users?role=driver') ?>" class="btn btn-secondary shadow-sm px-3">
-                <i class="bi bi-arrow-left me-1.5"></i> Back to Drivers
+            <a href="<?= base_url('users?role=driver') ?>" class="btn btn-light border text-secondary px-3 btn-back-electric" style="border-radius: 8px;">
+                <i class="bi bi-arrow-left me-1"></i> Back to Drivers
             </a>
         </div>
     </div>

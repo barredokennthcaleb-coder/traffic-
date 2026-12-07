@@ -7,7 +7,7 @@ use App\Libraries\EmailDeliveryService;
 use CodeIgniter\Test\CIUnitTestCase;
 
 /**
- * Pure validation and formatting rules for the admin email-delivery setup.
+ * Pure validation and formatting rules for the password recovery email setup.
  *
  * @internal
  */
@@ -18,6 +18,14 @@ final class EmailDeliveryServiceTest extends CIUnitTestCase
         $this->assertSame(
             'abcdefghijklmnop',
             EmailDeliveryService::normalizeAppPassword('abcd efgh ijkl mnop')
+        );
+    }
+
+    public function testNormalizeAppPasswordRemovesInvisibleWhitespace(): void
+    {
+        $this->assertSame(
+            'abcdefghijklmnop',
+            EmailDeliveryService::normalizeAppPassword("abcd\u{00A0}efgh\u{200B}ijkl mnop")
         );
     }
 
@@ -38,6 +46,21 @@ final class EmailDeliveryServiceTest extends CIUnitTestCase
         $this->assertSame('traffic.system@gmail.com', $result['values']['smtp_user']);
         $this->assertSame('abcdefghijklmnop', $result['values']['smtp_pass']);
         $this->assertFalse($result['values']['keep_password']);
+    }
+
+    public function testValidateSettingsAcceptsGmailAppPasswordWithInvisibleWhitespace(): void
+    {
+        $result = EmailDeliveryService::validateSettings([
+            'from_email'  => 'sender@gmail.com',
+            'smtp_host'   => 'smtp.gmail.com',
+            'smtp_port'   => 587,
+            'smtp_crypto' => 'tls',
+            'smtp_user'   => 'sender@gmail.com',
+            'smtp_pass'   => "abcd\u{00A0}efgh\u{200B}ijkl mnop",
+        ]);
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('abcdefghijklmnop', $result['values']['smtp_pass']);
     }
 
     public function testValidateSettingsRejectsGmailAddressMismatch(): void
@@ -68,6 +91,9 @@ final class EmailDeliveryServiceTest extends CIUnitTestCase
 
         $this->assertFalse($result['ok']);
         $this->assertStringContainsString('16 characters', $result['message']);
+        $this->assertStringContainsString('You entered 5', $result['message']);
+        $this->assertStringContainsString('not your normal Gmail password', $result['message']);
+        $this->assertStringNotContainsString('Remove the spaces', $result['message']);
     }
 
     public function testValidateSettingsKeepsSavedPasswordWhenFieldIsBlank(): void

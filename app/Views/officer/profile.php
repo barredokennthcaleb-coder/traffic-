@@ -10,7 +10,8 @@
             $mi .= '.';
         }
         
-        $fullName = trim((string) (($officer['firstname'] ?? '') . ' ' . ($mi !== '' ? $mi . ' ' : '') . ($officer['lastname'] ?? '')));
+        $nameSuffix = user_name_suffix($officer['name_suffix'] ?? '');
+        $fullName = trim((string) (($officer['firstname'] ?? '') . ' ' . ($mi !== '' ? $mi . ' ' : '') . ($officer['lastname'] ?? '') . ($nameSuffix !== '' ? ' ' . $nameSuffix : '')));
         $displayName = $fullName !== '' ? $fullName : (string) ($officer['username'] ?? 'Officer');
         $initials = strtoupper(substr((string) $displayName, 0, 1));
         $hasProfileFile = !empty($officer['profile_image']) && is_file(FCPATH . 'uploads/profile/' . $officer['profile_image']);
@@ -21,8 +22,9 @@
         $totalTickets  = (int) ($totalTickets ?? 0);
         $collectionPct = (int) ($collectionPct ?? 0);
 
-        // Assigned jurisdiction panel: duty station, station areas and Google Map target
+        // Assigned jurisdiction panel: duty station, place choices and Google Map target
         $station = trim((string) ($assignedStation ?? ''));
+        $stationLabel = $station !== '' ? $station : 'CTRAMO Kabankalan';
 
         $loggedAreas = [];
         foreach (($areas ?? []) as $areaRow) {
@@ -34,29 +36,43 @@
                 ];
             }
         }
+        $topLoggedArea = $loggedAreas[0]['label'] ?? '';
 
-        // Area the officer confirmed as their assigned jurisdiction; falls back
-        // to their most frequent citation area.
-        $confirmedArea = trim((string) ($assignedArea ?? ''));
-        $cardLocation  = $confirmedArea !== '' ? $confirmedArea : trim((string) $topLocation);
+        // Only a confirmed area counts as the assigned jurisdiction. Citation
+        // history is a suggestion, and a new enforcer has none yet.
+        $confirmedArea    = trim((string) ($assignedArea ?? ''));
+        $hasConfirmedArea = $confirmedArea !== '';
+        $cardLocation     = $confirmedArea !== '' ? $confirmedArea : $topLoggedArea;
+        $cardDisplay      = $cardLocation !== '' ? $cardLocation : 'Not assigned yet';
 
         $mapQuery = $cardLocation;
         if ($mapQuery === '') {
             $mapQuery = $station !== '' ? $station : 'Kabankalan City, Negros Occidental';
         }
-        $selectedArea = $confirmedArea !== '' ? $confirmedArea : $mapQuery;
+        $selectedArea = $cardLocation;
 
-        // The assigned-area picker is a single dropdown of the officer's own
-        // logged areas (the places they actually work). Keep the current
-        // selection as an option even when it has no citation on record, so
-        // opening the modal never silently drops the confirmed value.
-        $areaOptions = [];
-        foreach ($loggedAreas as $loggedArea) {
-            $areaOptions[$loggedArea['label']] = (int) $loggedArea['count'];
+        // The assigned-area picker uses the same place list as the citation
+        // form's Place field. A new enforcer has no citations yet, so this
+        // gives them the real duty-post choices without inventing an
+        // assignment from the generic map fallback. Keep a previously
+        // confirmed value even if it is not on the current list.
+        $confirmedOption = [];
+        if ($hasConfirmedArea) {
+            $confirmedOption[$confirmedArea] = 0;
         }
-        if ($selectedArea !== '' && ! isset($areaOptions[$selectedArea])) {
-            $areaOptions[$selectedArea] = 0;
+
+        $placeAreaOptions = [];
+        $knownAreas = [];
+        foreach (array_keys($confirmedOption) as $knownArea) {
+            $knownAreas[strtolower(trim($knownArea))] = true;
         }
+        foreach (tct_location_options() as $place) {
+            if (! isset($knownAreas[strtolower($place)])) {
+                $placeAreaOptions[$place] = 0;
+            }
+        }
+
+        $areaChoiceOptions = array_keys($confirmedOption + $placeAreaOptions);
 
         $mapSearch = $mapQuery . ', Philippines';
         $mapEmbed  = 'https://www.google.com/maps?q=' . rawurlencode($mapSearch) . '&hl=en&output=embed';
@@ -262,28 +278,26 @@
                  role="button" tabindex="0"
                  data-bs-toggle="modal" data-bs-target="#jurisdictionModal" aria-controls="jurisdictionModal"
                  aria-haspopup="dialog"
-                 aria-label="Assigned jurisdiction: <?= esc($cardLocation) ?>. Activate to view station areas and map."
+                 aria-label="Assigned jurisdiction: <?= esc($cardDisplay) ?>. Activate to view station areas and map."
                  title="Click to view assigned station areas and map">
                 <div class="card-body p-3 d-flex align-items-center gap-3">
                     <div class="op-icon-box bg-danger-subtle text-danger">
                         <i class="bi bi-geo-alt-fill fs-4"></i>
                     </div>
                     <div class="flex-grow-1">
-                        <small class="text-muted text-uppercase d-block fw-semibold" style="font-size:0.68rem; letter-spacing: 0.05em;">Assigned Jurisdiction</small>                        <span class="fw-bold text-dark text-truncate d-block" id="jurisdictionCardValue" style="font-size: 0.95rem; max-width: 100%;" title="<?= esc($cardLocation) ?>">
-                            <?= esc($cardLocation) ?>
+                        <small class="text-muted text-uppercase d-block fw-semibold" style="font-size:0.68rem; letter-spacing: 0.05em;">Assigned Jurisdiction</small>
+                        <span class="fw-bold text-dark text-truncate d-block" id="jurisdictionCardValue" style="font-size: 0.95rem; max-width: 100%;" title="<?= esc($cardDisplay) ?>">
+                            <?= esc($cardDisplay) ?>
                         </span>
-                        <?php if ($confirmedArea !== ''): ?>
+                        <?php if ($hasConfirmedArea): ?>
                             <small class="text-success d-block fw-semibold" style="font-size:0.7rem;">
                                 <i class="bi bi-check2-circle me-1"></i>Confirmed assigned area
                             </small>
                         <?php else: ?>
-                            <small class="text-success d-block fw-semibold" style="font-size:0.7rem;">
-                                <i class="bi bi-shield-check me-1"></i>Traffic Safety Guide
+                            <small class="text-warning fw-semibold d-block" style="font-size:0.7rem;" id="jurisdictionCardPending">
+                                <i class="bi bi-hourglass-split me-1"></i><?= $cardLocation !== '' ? 'Suggested from citations &middot; not yet confirmed' : 'Choose your assigned area' ?>
                             </small>
                         <?php endif; ?>
-                        <small class="text-warning fw-semibold d-none" style="font-size:0.7rem;" id="jurisdictionCardPending">
-                            <i class="bi bi-hourglass-split me-1"></i>Not yet confirmed
-                        </small>
                     </div>
                     <i class="bi bi-chevron-down jurisdiction-caret text-danger"></i>
                 </div>
@@ -321,14 +335,20 @@
                     <div class="d-flex justify-content-between align-items-start gap-2 w-100">
                         <div class="min-w-0">
                             <small id="jurisdictionModalLabel" class="text-muted text-uppercase d-block fw-semibold" style="font-size:0.64rem; letter-spacing: 0.05em;">Assigned Duty Station</small>
-                            <span class="fw-bold text-dark d-block text-truncate" style="font-size: 0.9rem;" title="<?= esc($station !== '' ? $station : 'CTRAMO Kabankalan') ?>">
-                                <i class="bi bi-building me-1 text-danger"></i><?= esc($station !== '' ? $station : 'CTRAMO Kabankalan') ?>
+                            <span class="fw-bold text-dark d-block text-truncate" style="font-size: 0.9rem;" title="<?= esc($stationLabel) ?>">
+                                <i class="bi bi-building me-1 text-danger"></i><?= esc($stationLabel) ?>
                             </span>
                         </div>
                         <div class="d-flex align-items-center gap-2 flex-shrink-0">
-                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 fw-bold" style="font-size:0.62rem;">
-                                <i class="bi bi-shield-check me-1"></i>ASSIGNED
-                            </span>
+                            <?php if ($hasConfirmedArea): ?>
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-1 fw-bold" style="font-size:0.62rem;">
+                                    <i class="bi bi-shield-check me-1"></i>ASSIGNED
+                                </span>
+                            <?php else: ?>
+                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill px-2 py-1 fw-bold" style="font-size:0.62rem;">
+                                    <i class="bi bi-hourglass-split me-1"></i>UNCONFIRMED
+                                </span>
+                            <?php endif; ?>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
                     </div>
@@ -349,22 +369,57 @@
                         <label for="jurisdictionAreaSelect" class="form-label small text-muted text-uppercase fw-semibold mb-1" style="font-size:0.64rem; letter-spacing:0.05em;">
                             <i class="bi bi-geo-alt-fill me-1 text-danger" aria-hidden="true"></i>Your assigned area
                         </label>
-                        <select id="jurisdictionAreaSelect" class="form-select" aria-label="Choose your assigned area">
-                            <?php if ($areaOptions === []): ?>
-                                <option value="" selected disabled>No assigned areas on record yet</option>
-                            <?php else: ?>
-                                <option value="">Choose an assigned area</option>
-                                <?php foreach ($areaOptions as $areaLabel => $areaCount): ?>
-                                    <option value="<?= esc($areaLabel) ?>" <?= $areaLabel === $selectedArea ? 'selected' : '' ?>>
-                                        <?= esc($areaLabel) ?><?= $areaCount > 0 ? ' &mdash; ' . $areaCount . ' citation' . ($areaCount === 1 ? '' : 's') : '' ?>
-                                    </option>
+                        <div class="jurisdiction-area-combo">
+                            <div class="combo-wrap">
+                                <input type="text"
+                                       id="jurisdictionAreaSelect"
+                                       class="form-control"
+                                       value="<?= esc($selectedArea) ?>"
+                                       placeholder="Choose your assigned area"
+                                       autocomplete="off"
+                                       data-combo-source="jurisdictionAreaOptions"
+                                       role="combobox"
+                                       aria-expanded="false"
+                                       aria-controls="jurisdictionAreaList"
+                                       aria-autocomplete="list"
+                                       aria-label="Choose your assigned area">
+                                <button type="button" class="combo-toggle" id="jurisdictionAreaToggle"
+                                        aria-expanded="false" aria-label="Show assigned area suggestions" tabindex="-1">
+                                    <i class="bi bi-chevron-down"></i>
+                                </button>
+                                <div class="combo-list" id="jurisdictionAreaList" role="listbox" hidden></div>
+                            </div>
+                            <datalist id="jurisdictionAreaOptions">
+                                <?php foreach ($areaChoiceOptions as $areaLabel): ?>
+                                    <option value="<?= esc($areaLabel) ?>"></option>
                                 <?php endforeach; ?>
-                            <?php endif; ?>
-                        </select>
+                            </datalist>
+                        </div>
                         <small class="text-muted d-block mt-2" style="font-size:0.68rem;">
-                            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Based on the areas where you have logged citations.
+                            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Pick the place you are assigned to — the same place options used when recording a new violation. The list scrolls inside this panel.
                         </small>
                     </div>
+
+                    <!-- Search the map without leaving the assigned-area panel.
+                         The search only moves the preview map; the assigned area
+                         stays selected until the officer confirms a new one. -->
+                    <form class="jurisdiction-map-search mb-2" id="jurisdictionMapSearchForm" role="search"
+                          data-initial-area="<?= esc($selectedArea) ?>">
+                        <div class="input-group">
+                            <span class="input-group-text" aria-hidden="true"><i class="bi bi-search"></i></span>
+                            <input type="search" class="form-control" id="jurisdictionMapSearchInput"
+                                   placeholder="Search a place or address..."
+                                   aria-label="Search the map for a place or address"
+                                   autocomplete="off" enterkeyhint="search">
+                            <button class="btn btn-primary" type="submit" id="jurisdictionMapSearchBtn">
+                                Search
+                            </button>
+                            <button class="btn btn-outline-secondary" type="button" id="jurisdictionMapRestoreBtn"
+                                    title="Restore the map to your assigned area" disabled>
+                                <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Assigned area
+                            </button>
+                        </div>
+                    </form>
 
                     <!-- The map grows here instead of handing the area off to a
                          separate Google Maps tab, so the officer never loses the
@@ -393,7 +448,7 @@
 
                 <div class="modal-footer border-top border-light d-flex justify-content-between align-items-center gap-2">
                     <small class="text-muted text-truncate" style="font-size: 0.7rem;">
-                        <i class="bi bi-pin-angle-fill me-1"></i>Selected: <span id="selectedAreaLabel"><?= esc($selectedArea !== '' ? $selectedArea . ', Philippines' : 'none') ?></span>
+                        <i class="bi bi-pin-angle-fill me-1"></i>Selected: <span id="selectedAreaLabel"><?= esc($selectedArea !== '' ? $selectedArea . ', Philippines' : 'No area selected yet') ?></span>
                     </small>
                     <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold flex-shrink-0" id="confirmAreaBtn" title="Confirm this area as your assigned jurisdiction">
                         <i class="bi bi-check2-circle me-1"></i><?= $confirmedArea !== '' ? 'Update Assigned Area' : 'Confirm Assigned Area' ?>
@@ -574,6 +629,16 @@
                             <div class="col-sm-6 cred-field">
                                 <span class="cred-field-label"><i class="bi bi-file-earmark-text" aria-hidden="true"></i>Deputation Order</span>
                                 <span class="cred-field-value cred-field-value-sm">Kabankalan Ordinance 2023-006</span>
+                            </div>
+                            <div class="col-sm-6 cred-field">
+                                <span class="cred-field-label"><i class="bi bi-building" aria-hidden="true"></i>Assigned Duty Station</span>
+                                <span class="cred-field-value cred-field-value-sm"><?= esc($stationLabel) ?></span>
+                            </div>
+                            <div class="col-sm-6 cred-field">
+                                <span class="cred-field-label"><i class="bi bi-pin-map" aria-hidden="true"></i>Assigned Place / Area</span>
+                                <span class="cred-field-value <?= $hasConfirmedArea ? '' : 'cred-field-value-sm text-muted' ?>">
+                                    <?= $hasConfirmedArea ? esc($confirmedArea) : 'Not assigned yet' ?>
+                                </span>
                             </div>
                             <div class="col-12 cred-field">
                                 <span class="cred-field-label"><i class="bi bi-shield-fill-check" aria-hidden="true"></i>Authority Status</span>
@@ -784,11 +849,15 @@
                             <label class="form-label fw-semibold text-dark small">Last Name</label>
                             <input type="text" name="lastname" class="form-control form-control-lg rounded-3 fs-6" value="<?= esc($officer['lastname'] ?? '') ?>" required>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <label class="form-label fw-semibold text-dark small">Middle Initial</label>
                             <input type="text" name="middle_initial" class="form-control form-control-lg rounded-3 fs-6" value="<?= esc($officer['middle_initial'] ?? '') ?>" maxlength="10">
                         </div>
-                        <div class="col-md-8">
+                        <div class="col-md-3">
+                            <label class="form-label fw-semibold text-dark small">Suffix</label>
+                            <input type="text" name="name_suffix" class="form-control form-control-lg rounded-3 fs-6" value="<?= esc($officer['name_suffix'] ?? '') ?>" maxlength="20" placeholder="Jr., Sr., III">
+                        </div>
+                        <div class="col-md-6">
                             <label class="form-label fw-semibold text-dark small">Gmail Address</label>
                             <input type="email" name="email" class="form-control form-control-lg rounded-3 fs-6" value="<?= esc($officer['email'] ?? '') ?>" placeholder="name@gmail.com" required>
                             <div class="form-text small">Only @gmail.com addresses can access the system.</div>
@@ -1830,27 +1899,151 @@ button.duty-option {
     border-color: #475569 !important;
     color: #e2e8f0 !important;
 }
-.jurisdiction-area-select .form-select {
+.jurisdiction-area-combo .combo-wrap {
+    position: relative;
+}
+.jurisdiction-area-combo .combo-wrap .form-control {
     min-height: 44px;
     border-radius: 10px;
     border-color: #dbe3ee;
     color: #1e293b;
     font-size: 0.82rem;
     font-weight: 600;
+    padding-right: 2.2rem;
     text-overflow: ellipsis;
 }
-.jurisdiction-area-select .form-select:focus {
+.jurisdiction-area-combo .combo-wrap .form-control:focus {
     border-color: #0066ff;
     box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.16);
 }
-:root[data-theme="dark"] .jurisdiction-area-select .form-select {
+.jurisdiction-area-combo .combo-toggle {
+    position: absolute;
+    right: 2px;
+    top: 2px;
+    bottom: 2px;
+    width: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: transparent;
+    color: #475569;
+    cursor: pointer;
+    border-radius: 8px;
+    font-size: 0.85rem;
+}
+.jurisdiction-area-combo .combo-toggle:hover,
+.jurisdiction-area-combo .combo-toggle:focus-visible {
+    background: #eff6ff;
+    color: #0052cc;
+}
+.jurisdiction-area-combo .combo-toggle i {
+    pointer-events: none;
+}
+.jurisdiction-area-combo .combo-list {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 1080;
+    background: #fff;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18);
+    max-height: min(15rem, 45vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 0.25rem;
+    text-align: left;
+}
+.jurisdiction-area-combo .combo-list[hidden] {
+    display: none;
+}
+.jurisdiction-area-combo .combo-option {
+    display: block;
+    width: 100%;
+    border: 0;
+    background: transparent;
+    border-radius: 7px;
+    padding: 0.6rem 0.7rem;
+    text-align: left;
+    font-size: 0.82rem;
+    color: #1e293b;
+    cursor: pointer;
+    line-height: 1.3;
+}
+.jurisdiction-area-combo .combo-option:hover,
+.jurisdiction-area-combo .combo-option:focus,
+.jurisdiction-area-combo .combo-option:active {
+    background: #eff6ff;
+    color: #0052cc;
+}
+.jurisdiction-area-combo .combo-empty {
+    padding: 0.6rem 0.7rem;
+    font-size: 0.78rem;
+    color: #64748b;
+    font-style: italic;
+}
+:root[data-theme="dark"] .jurisdiction-area-combo .combo-wrap .form-control {
     background-color: #1e293b;
     border-color: #334155;
     color: #e2e8f0;
 }
-:root[data-theme="dark"] .jurisdiction-area-select .form-select option {
-    background-color: #1e293b;
+:root[data-theme="dark"] .jurisdiction-area-combo .combo-toggle {
+    color: #cbd5e1;
+}
+:root[data-theme="dark"] .jurisdiction-area-combo .combo-toggle:hover,
+:root[data-theme="dark"] .jurisdiction-area-combo .combo-toggle:focus-visible {
+    background: rgba(59, 130, 246, 0.16);
+    color: #93c5fd;
+}
+:root[data-theme="dark"] .jurisdiction-area-combo .combo-list {
+    background: #1e293b;
+    border-color: #475569;
+}
+:root[data-theme="dark"] .jurisdiction-area-combo .combo-option {
     color: #e2e8f0;
+}
+:root[data-theme="dark"] .jurisdiction-area-combo .combo-option:hover,
+:root[data-theme="dark"] .jurisdiction-area-combo .combo-option:focus,
+:root[data-theme="dark"] .jurisdiction-area-combo .combo-option:active {
+    background: rgba(59, 130, 246, 0.16);
+    color: #93c5fd;
+}
+:root[data-theme="dark"] .jurisdiction-area-combo .combo-empty {
+    color: #94a3b8;
+}
+.jurisdiction-map-search .input-group-text,
+.jurisdiction-map-search .form-control,
+.jurisdiction-map-search .btn {
+    min-height: 40px;
+    font-size: 0.78rem;
+}
+.jurisdiction-map-search .form-control {
+    border-color: #dbe3ee;
+    color: #1e293b;
+    font-weight: 600;
+}
+.jurisdiction-map-search .form-control:focus {
+    border-color: #0066ff;
+    box-shadow: 0 0 0 3px rgba(0, 102, 255, 0.16);
+}
+.jurisdiction-map-search .btn {
+    font-weight: 700;
+    white-space: nowrap;
+}
+.jurisdiction-map-search .btn:disabled {
+    cursor: default;
+}
+:root[data-theme="dark"] .jurisdiction-map-search .form-control,
+:root[data-theme="dark"] .jurisdiction-map-search .input-group-text {
+    background-color: #1e293b;
+    border-color: #334155;
+    color: #e2e8f0;
+}
+:root[data-theme="dark"] .jurisdiction-map-search .form-control::placeholder {
+    color: #94a3b8;
 }
 .jurisdiction-map-frame {
     position: relative;
@@ -2686,10 +2879,190 @@ document.addEventListener('DOMContentLoaded', function () {
     }, true);
 
     function googleMapsUrl(path, query) {
-        return path + encodeURIComponent(query + ', Philippines');
+        const value = String(query || '').trim();
+        if (value === '') return '';
+
+        // Do not double the country when the officer already typed it.
+        const decorated = /(^|,\s*)philippines\b/i.test(value) ? value : value + ', Philippines';
+
+        return path + encodeURIComponent(decorated);
     }
 
     const jurisdictionAreaSelect = document.getElementById('jurisdictionAreaSelect');
+    const jurMapForm = document.getElementById('jurisdictionMapSearchForm');
+    const jurMapSearch = document.getElementById('jurisdictionMapSearchInput');
+    const jurMapRestore = document.getElementById('jurisdictionMapRestoreBtn');
+    const initialAssignedArea = jurMapForm ? (jurMapForm.dataset.initialArea || '').trim() : '';
+
+    // ═══ ASSIGNED AREA PLACE PICKER ══════════════════════════
+    // A native <select> popup is drawn by the browser and can spill outside
+    // the dialog. This in-panel picker uses the same place list as the
+    // citation form and scrolls inside the modal instead.
+    (function () {
+        const input = document.getElementById('jurisdictionAreaSelect');
+        const wrap = input ? input.closest('.jurisdiction-area-combo') : null;
+        const list = wrap ? wrap.querySelector('.combo-list') : null;
+        const toggle = wrap ? wrap.querySelector('.combo-toggle') : null;
+        const source = input ? document.getElementById(input.dataset.comboSource || '') : null;
+        const modal = document.getElementById('jurisdictionModal');
+        if (!input || !wrap || !list || !toggle || !source) return;
+
+        const options = Array.from(source.options).map(option => option.value).filter(Boolean);
+
+        function closeList() {
+            list.hidden = true;
+            toggle.setAttribute('aria-expanded', 'false');
+            input.setAttribute('aria-expanded', 'false');
+        }
+
+        function render(showAll) {
+            const term = showAll ? '' : input.value.trim().toLowerCase();
+            const matches = term === ''
+                ? options
+                : options.filter(value => value.toLowerCase().includes(term));
+
+            list.innerHTML = '';
+            if (matches.length === 0) {
+                const empty = document.createElement('div');
+                empty.className = 'combo-empty';
+                empty.textContent = 'No matching place — keep typing to use your own.';
+                list.appendChild(empty);
+                return;
+            }
+
+            matches.forEach(value => {
+                const option = document.createElement('button');
+                option.type = 'button';
+                option.className = 'combo-option';
+                option.setAttribute('role', 'option');
+                option.setAttribute('aria-selected', value === input.value.trim() ? 'true' : 'false');
+                option.textContent = value;
+                option.addEventListener('click', function () {
+                    input.value = value;
+                    closeList();
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                    input.focus();
+                });
+                list.appendChild(option);
+            });
+        }
+
+        function openList() {
+            render(true);
+            list.hidden = false;
+            toggle.setAttribute('aria-expanded', 'true');
+            input.setAttribute('aria-expanded', 'true');
+
+            // Keep the field clear of the scrollable modal edge on phones.
+            if (window.matchMedia('(max-width: 767.98px)').matches) {
+                input.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            }
+        }
+
+        toggle.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (list.hidden) openList(); else closeList();
+        });
+
+        input.addEventListener('click', function () {
+            if (list.hidden) openList();
+        });
+
+        input.addEventListener('input', function () {
+            if (list.hidden) {
+                list.hidden = false;
+                toggle.setAttribute('aria-expanded', 'true');
+                input.setAttribute('aria-expanded', 'true');
+            }
+            render(false);
+        });
+
+        input.addEventListener('keydown', function (event) {
+            if (event.key === 'ArrowDown' && list.hidden) {
+                event.preventDefault();
+                openList();
+            } else if (event.key === 'Escape') {
+                event.stopPropagation();
+                closeList();
+            }
+        });
+
+        // Keep the input from blurring on iOS before the tap lands.
+        list.addEventListener('mousedown', function (event) {
+            event.preventDefault();
+        });
+
+        document.addEventListener('click', function (event) {
+            if (!event.target.closest('.jurisdiction-area-combo')) closeList();
+        });
+
+        if (modal) {
+            modal.addEventListener('hidden.bs.modal', closeList);
+        }
+    })();
+
+    function setJurisdictionMapLocation(query, caption) {
+        const value = String(query || '').trim();
+        if (value === '') return;
+
+        if (jurMap) {
+            jurMap.src = googleMapsUrl('https://www.google.com/maps?q=', value) + '&hl=en&output=embed';
+        }
+
+        if (jurMapLabel) {
+            const text = String(caption || (value + ', Philippines'));
+            jurMapLabel.innerHTML = '<i class="bi bi-pin-angle-fill me-1"></i>';
+            jurMapLabel.appendChild(document.createTextNode(text));
+            jurMapLabel.title = text;
+        }
+    }
+
+    function resetJurisdictionMapSearch() {
+        if (jurMapSearch) jurMapSearch.value = '';
+        if (jurMapRestore) jurMapRestore.disabled = true;
+    }
+
+    function assignedAreaForMap() {
+        const selected = jurisdictionAreaSelect ? (jurisdictionAreaSelect.value || '').trim() : '';
+
+        return selected !== '' ? selected : initialAssignedArea;
+    }
+
+    // Put the map back on the area selected in "Your assigned area" after a
+    // free-text search has moved it somewhere else.
+    function restoreAssignedAreaMap() {
+        const area = assignedAreaForMap();
+        if (area === '') return;
+
+        setJurisdictionMapLocation(area, area + ', Philippines');
+        resetJurisdictionMapSearch();
+    }
+
+    if (jurMapForm) {
+        jurMapForm.addEventListener('submit', function (event) {
+            event.preventDefault();
+
+            const query = jurMapSearch ? jurMapSearch.value.trim() : '';
+
+            if (query === '') {
+                restoreAssignedAreaMap();
+                return;
+            }
+
+            setJurisdictionMapLocation(query, 'Search: ' + (/philippines\b/i.test(query) ? query : query + ', Philippines'));
+
+            if (jurMapRestore) jurMapRestore.disabled = false;
+            if (jurMapSearch) jurMapSearch.blur();
+        });
+    }
+
+    if (jurMapRestore) {
+        jurMapRestore.addEventListener('click', function () {
+            restoreAssignedAreaMap();
+            if (jurMapSearch) jurMapSearch.focus();
+        });
+    }
 
     // Choosing an area moves the embedded map and its caption. The card and
     // the footer label are kept in step by the shared handler further down.
@@ -2698,14 +3071,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const area = (jurisdictionAreaSelect.value || '').trim();
             if (!area) return;
 
-            if (jurMap) {
-                jurMap.src = googleMapsUrl('https://www.google.com/maps?q=', area) + '&hl=en&output=embed';
-            }
-            if (jurMapLabel) {
-                jurMapLabel.innerHTML = '<i class="bi bi-pin-angle-fill me-1"></i>';
-                jurMapLabel.appendChild(document.createTextNode(area + ', Philippines'));
-                jurMapLabel.title = area + ', Philippines';
-            }
+            setJurisdictionMapLocation(area, area + ', Philippines');
+            resetJurisdictionMapSearch();
         });
     }
 
@@ -2718,7 +3085,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (jurMap && !jurMapLoaded && initialMapSrc) {
                 jurMap.src = initialMapSrc;
                 jurMapLoaded = true;
+            } else if (jurMap && jurMapLoaded) {
+                // Reopening starts from the assigned area again instead of
+                // whatever place the last search left on the map.
+                restoreAssignedAreaMap();
             }
+            resetJurisdictionMapSearch();
         });
         jurisdictionModal.addEventListener('hide.bs.modal', function () {
             jurisdictionCard.classList.remove('is-open');
@@ -3139,6 +3511,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // ═══ CONFIRM ASSIGNED AREA ══════════════════════════════════
     const initialJurisdictionValue = <?= json_encode($cardLocation) ?>;
+    const initialAreaConfirmed = <?= json_encode($hasConfirmedArea) ?>;
     const confirmAreaBtn = document.getElementById('confirmAreaBtn');
     const confirmAreaForm = document.getElementById('confirmAreaForm');
     const assignedAreaInput = document.getElementById('assignedAreaInput');
@@ -3174,7 +3547,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
 
             if (jurisdictionCardPending) {
-                jurisdictionCardPending.classList.toggle('d-none', area === initialJurisdictionValue);
+                jurisdictionCardPending.classList.toggle('d-none', initialAreaConfirmed && area === initialJurisdictionValue);
             }
         });
     }
@@ -3247,7 +3620,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     icon: 'error',
                     title: 'Unsupported Image Format',
                     text: 'Please choose a valid JPG, PNG, or WEBP photo.',
-                    confirmButtonColor: '#059669'
+                    confirmButtonColor: '#dc2626'
                 });
                 this.value = '';
                 return;
@@ -3259,7 +3632,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     icon: 'error',
                     title: 'File Too Large',
                     text: 'Photo must be under 10MB.',
-                    confirmButtonColor: '#059669'
+                    confirmButtonColor: '#dc2626'
                 });
                 this.value = '';
                 return;
@@ -3338,7 +3711,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     icon: 'error',
                     title: 'Upload Failed',
                     text: err.message || 'Failed to upload profile photo. Please try again.',
-                    confirmButtonColor: '#059669'
+                    confirmButtonColor: '#dc2626'
                 });
             } finally {
                 if (uploadSpinner) uploadSpinner.classList.add('d-none');
@@ -3351,14 +3724,11 @@ document.addEventListener('DOMContentLoaded', function () {
     // ═══ REMOVE PHOTO HANDLER ══════════════════════════════════
     if (btnRemove) {
         btnRemove.addEventListener('click', async function () {
-            const confirmRes = await Swal.fire({
+            const confirmRes = await window.AppDanger({
                 title: 'Remove Profile Photo?',
-                text: 'Your current photo will be deleted and reset to your initials.',
-                icon: 'warning',
-                showCancelButton: true,
-                confirmButtonColor: '#ef4444',
-                cancelButtonColor: '#64748b',
-                confirmButtonText: 'Yes, remove photo'
+                html: 'Your current photo will be deleted and reset to your initials.<br><span class="swal-danger-note"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> This cannot be undone.</span>',
+                confirmText: 'Yes, remove photo',
+                cancelText: 'Keep photo'
             });
 
             if (!confirmRes.isConfirmed) return;
@@ -3422,7 +3792,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     icon: 'error',
                     title: 'Error',
                     text: err.message || 'Failed to remove photo.',
-                    confirmButtonColor: '#059669'
+                    confirmButtonColor: '#dc2626'
                 });
             } finally {
                 if (uploadSpinner) uploadSpinner.classList.add('d-none');

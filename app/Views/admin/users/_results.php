@@ -57,7 +57,7 @@ $dutyMeta = $dutyMeta ?? static function (string $status): array {
                                 'enforcer' => ['bg' => 'linear-gradient(135deg, #84cc16 0%, #4d7c0f 100%)', 'icon' => 'bi-person-badge']
                             ];
                             $avatarMeta = $roleColors[$userRole] ?? ['bg' => '#64748b', 'icon' => 'bi-person'];
-                            $fullName = trim(($user['firstname'] ?? '') . ' ' . ($user['lastname'] ?? ''));
+                            $fullName = user_full_name($user);
                             if (empty($fullName)) {
                                 $fullName = '—';
                             }
@@ -130,13 +130,13 @@ $dutyMeta = $dutyMeta ?? static function (string $status): array {
                                              <i class="bi bi-three-dots" aria-hidden="true"></i>
                                          </button>
                                          <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="userActions<?= (int) $user['id'] ?>">
-                                             <li><button type="button" class="dropdown-item btn-reset-password"
-                                                         data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>">
-                                                     <i class="bi bi-key me-2" aria-hidden="true"></i>Reset password
-                                                 </button></li>
                                              <li><button type="button" class="dropdown-item btn-recovery-code"
                                                          data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>">
                                                      <i class="bi bi-shield-plus me-2" aria-hidden="true"></i>Generate &amp; email code
+                                                 </button></li>
+                                             <li><button type="button" class="dropdown-item btn-change-password"
+                                                         data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>">
+                                                     <i class="bi bi-key me-2" aria-hidden="true"></i>Change password
                                                  </button></li>
                                              <li><hr class="dropdown-divider"></li>
                                              <li><button type="button" class="dropdown-item text-danger btn-delete-user"
@@ -166,7 +166,7 @@ $dutyMeta = $dutyMeta ?? static function (string $status): array {
                 <?php foreach ($users as $user): ?>
                     <?php
                         $userRole = strtolower((string) ($user['role'] ?? 'enforcer'));
-                        $fullName = trim(($user['firstname'] ?? '') . ' ' . ($user['lastname'] ?? ''));
+                        $fullName = user_full_name($user);
                         if (empty($fullName)) $fullName = '—';
                         $isEnforcer = $userRole === 'enforcer';
                         $dutyStatus = $isEnforcer ? (string) ($user['duty_status'] ?? 'Active Patrol') : '';
@@ -221,7 +221,7 @@ $dutyMeta = $dutyMeta ?? static function (string $status): array {
                                     </a>
                                 </div>
                                 <div class="user-card-actions-secondary">
-                                    <button type="button" class="btn user-card-btn user-card-btn--password btn-reset-password" data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>" title="Reset Password" aria-label="Reset password for <?= esc($user['username']) ?>">
+                                    <button type="button" class="btn user-card-btn user-card-btn--password btn-change-password" data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>" title="Change Password" aria-label="Change password for <?= esc($user['username']) ?>">
                                         <i class="bi bi-key" aria-hidden="true"></i><span>Password</span>
                                     </button>
                                     <button type="button" class="btn user-card-btn user-card-btn--recovery btn-recovery-code" data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>" title="Generate &amp; Email Recovery Code" aria-label="Generate and email recovery code for <?= esc($user['username']) ?>">
