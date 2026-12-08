@@ -81,77 +81,6 @@
     50%      { transform: scale(0.78); opacity: 0.55; }
 }
 
-/* ── Compact payment / warning summary ──────────────────────────────── */
-
-.officer-notif__summary {
-    display: flex;
-    flex: 0 0 auto;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    padding: 0.15rem 1rem 0.62rem;
-    border-bottom: 1px solid var(--border-soft);
-    background: var(--surface-card);
-}
-
-.officer-notif__stat {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.32rem;
-    min-height: 30px;
-    min-width: 0;
-    padding: 0.22rem 0.58rem;
-    border: 1px solid var(--border-soft);
-    border-radius: 999px;
-    background: var(--surface-muted);
-    color: var(--text-body);
-    font-size: 0.7rem;
-    font-weight: 700;
-    line-height: 1.2;
-}
-
-.officer-notif__stat > i {
-    flex: 0 0 auto;
-    font-size: 0.82rem;
-    line-height: 1;
-}
-
-.officer-notif__stat-copy {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 0.22rem;
-    min-width: 0;
-}
-
-.officer-notif__stat-copy strong {
-    color: var(--text-strong);
-    font-size: 0.8rem;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    line-height: 1;
-}
-
-.officer-notif__stat-copy span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.officer-notif__stat--payment > i {
-    color: #059669;
-}
-
-.officer-notif__stat--warning > i {
-    color: #d97706;
-}
-
-.officer-notif__stat--warning.has-critical > i {
-    color: #dc2626;
-}
-
-.officer-notif__stat.is-empty {
-    opacity: 0.55;
-}
-
 /* ── Footer ─────────────────────────────────────────────────────────── */
 
 .officer-notif__footer-note {
@@ -215,39 +144,12 @@
     color: #6ee7b7;
 }
 
-[data-bs-theme="dark"] .officer-notif__summary {
-    background: #0f172a;
-}
-
-[data-bs-theme="dark"] .officer-notif__stat {
-    background: rgba(148, 163, 184, 0.08);
-}
-
 /* ── Phone ──────────────────────────────────────────────────────────── */
 
 @media (max-width: 768px) {
-    .officer-notif__summary {
-        padding: 0.12rem 0.85rem 0.55rem;
-    }
-
     .officer-notif__footer {
         flex-wrap: wrap;
         row-gap: 0.15rem;
-    }
-}
-
-@media (max-width: 360px) {
-    .officer-notif__stat-copy {
-        gap: 0.18rem;
-    }
-
-    .officer-notif__stat {
-        padding-left: 0.45rem;
-        padding-right: 0.45rem;
-    }
-
-    .officer-notif__stat-copy span {
-        font-size: 0.66rem;
     }
 }
 

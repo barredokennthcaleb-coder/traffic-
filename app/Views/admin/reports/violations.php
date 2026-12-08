@@ -14,7 +14,7 @@
             $period_type !== '' ? $period_type : 'yearly',
             $start_date,
             $end_date,
-            ! empty($status_filter) ? $status_filter : 'All Active (Cancelled excluded)',
+            ! empty($status_filter) ? $status_filter : 'All Active',
             $type_filter,
             $all_types
         );
@@ -186,7 +186,6 @@
                         <option value="">All Active (Paid &amp; Pending)</option>
                         <option value="Paid"      <?= ($status_filter === 'Paid')      ? 'selected' : '' ?>>Paid only</option>
                         <option value="Pending"   <?= ($status_filter === 'Pending')   ? 'selected' : '' ?>>Pending</option>
-                        <option value="Cancelled" <?= ($status_filter === 'Cancelled') ? 'selected' : '' ?>>Cancelled</option>
                     </select>
                 </div>
 
@@ -281,7 +280,6 @@
         // Entry-level status split, straight from the rows the report read.
         $sumPaid      = (int) ($status_counts['Paid'] ?? 0);
         $sumPending   = (int) ($status_counts['Pending'] ?? 0);
-        $sumCancelled = (int) ($status_counts['Cancelled'] ?? 0);
 
         // The dashboard's violation palette (--dash-nature-palette), in the
         // same order. The dashboard paints offense ranks with it, so ranking
@@ -334,8 +332,7 @@
                 (<?= number_format($sumPerCitation, 1) ?> per citation).
                 Status of those entries:
                 <strong><?= number_format($sumPaid) ?> paid</strong>,
-                <strong><?= number_format($sumPending) ?> pending</strong><?php if ($sumCancelled > 0): ?>,
-                <strong><?= number_format($sumCancelled) ?> cancelled (void)</strong><?php endif; ?>.
+                <strong><?= number_format($sumPending) ?> pending</strong>.
             </span>
         </div>
 
@@ -459,9 +456,6 @@
                 <i class="bi bi-info-circle me-1"></i>
                 <?= (int) $personnel_matrix['active_officers'] ?> of
                 <?= (int) $personnel_matrix['officer_count'] ?> personnel recorded apprehensions in this period.
-                <?php if ((int) $personnel_matrix['excluded_cancelled'] > 0): ?>
-                    Cancelled (void) citations are excluded.
-                <?php endif; ?>
             </p>
         </div>
 

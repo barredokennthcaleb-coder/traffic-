@@ -456,12 +456,6 @@ class OfficerController extends BaseController
         }
 
         $oldImage = trim((string) ($officer['profile_image'] ?? ''));
-        if ($oldImage !== '') {
-            $oldPath = $uploadPath . $oldImage;
-            if (is_file($oldPath)) {
-                @unlink($oldPath);
-            }
-        }
 
         if (!$this->userModel->update($officerId, ['profile_image' => $newName])) {
             $newPath = $uploadPath . $newName;
@@ -472,6 +466,15 @@ class OfficerController extends BaseController
                 return $this->response->setStatusCode(500)->setJSON(['status' => 'error', 'message' => 'Failed to update profile record in database.']);
             }
             return redirect()->to(base_url('officer/profile'))->with('error', 'Failed to update profile photo.');
+        }
+
+        // Remove the old file only after the new name is safely in the
+        // database; a failed save must never cost the officer their photo.
+        if ($oldImage !== '') {
+            $oldPath = $uploadPath . $oldImage;
+            if (is_file($oldPath)) {
+                @unlink($oldPath);
+            }
         }
 
         // Sync session so topbar and layout update immediately
@@ -923,7 +926,11 @@ class OfficerController extends BaseController
 
         $totalViolators   = $scopedCount();
         $pendingViolators = $scopedCount(['violations.status' => 'Pending']);
-        $paidViolators    = $scopedCount(['violations.status' => 'Paid']);
+        // One standing per person: a violator with any live unpaid ticket is
+        // Pending; everyone else still on the ledger is Paid. Subtracting the
+        // pending people keeps a mixed record from being counted twice, so
+        // All = Pending + Paid.
+        $paidViolators    = max(0, $totalViolators - $pendingViolators);
 
         $violationsQuery = $this->violationRecord
             // The ledger row names what the person was caught for, so the newest
@@ -934,13 +941,18 @@ class OfficerController extends BaseController
             ->where('violations.violator_id IS NOT NULL', null, false)
             ->where('violations.status !=', 'Cancelled');
 
-        if ($statusFilter !== '') {
-            // The tab is a section, not a spotlight: choosing Pending lists only
-            // the pending part of a violator's record, so the row's amounts, its
-            // citation count and its offense list all describe pending citations
-            // alone. A person who has both a paid and an unpaid ticket appears
-            // under each tab with just that side of the record.
-            $violationsQuery->where('violations.status', ucfirst($statusFilter));
+        if ($statusFilter === 'pending') {
+            // The Pending tab shows only the unpaid part of a mixed record, so
+            // its amounts and offense list describe pending citations alone.
+            $violationsQuery->where('violations.status', 'Pending');
+        } elseif ($statusFilter === 'paid') {
+            // Paid is the person's whole standing, not just any settled ticket:
+            // anyone still owing this officer stays under Pending only.
+            $violationsQuery->where(
+                "violations.violator_id NOT IN (SELECT p.violator_id FROM violations p WHERE p.officer_id = {$officerId} AND p.status = 'Pending' AND p.violator_id IS NOT NULL)",
+                null,
+                false
+            );
         }
 
         // The search covers the identifiers shown on each ledger row, so an
@@ -1154,14 +1166,10 @@ class OfficerController extends BaseController
             return redirect()->to(base_url('officer/violations'))->with('error', 'Only pending violations can be cancelled.');
         }
 
-        $reason = $this->request->getPost('reason');
-        $reason = is_string($reason) ? trim($reason) : '';
-        $reason = mb_substr($reason !== '' ? $reason : 'Cancelled by officer', 0, 500);
         $ticketId = trim((string) ($violation['ticket_id'] ?? ''));
 
-        // Cancel the whole ticket in one call. The model renames every
-        // cancelled row to its void history id and releases the printed TCT
-        // number for the next new violation record.
+        // Cancel the whole ticket in one call. The model removes its pending
+        // rows and releases the printed TCT number for the next new record.
         if ($ticketId !== '') {
             $pendingCount = $this->violationRecord
                 ->where('ticket_id', $ticketId)
@@ -1169,7 +1177,7 @@ class OfficerController extends BaseController
                 ->where('status', 'Pending')
                 ->countAllResults();
 
-            if ($this->violationRecord->cancelViolation($id, $reason)) {
+            if ($this->violationRecord->cancelViolation($id)) {
                 $released = $this->violationRecord->isTctNumberReleased($ticketId);
                 $displayTicket = tct_display_ticket_id($ticketId);
                 $msg = $pendingCount > 1
@@ -1180,14 +1188,6 @@ class OfficerController extends BaseController
                     $msg .= " TCT number {$displayTicket} is available for the next new record.";
                 }
 
-                app_notification_record_cancellation_event(
-                    $ticketId,
-                    (int) $id,
-                    (string) ($violation['driver_name'] ?? ''),
-                    $reason,
-                    (string) (session()->get('full_name') ?? 'Officer')
-                );
-
                 return redirect()->to(base_url('officer/violations'))->with('success', $msg);
             }
 
@@ -1195,15 +1195,7 @@ class OfficerController extends BaseController
         }
 
         // Fallback: cancel single violation if no ticket_id
-        if ($this->violationRecord->cancelViolation($id, $reason)) {
-            app_notification_record_cancellation_event(
-                $ticketId,
-                (int) $id,
-                (string) ($violation['driver_name'] ?? ''),
-                $reason,
-                (string) (session()->get('full_name') ?? 'Officer')
-            );
-
+        if ($this->violationRecord->cancelViolation($id)) {
             return redirect()->to(base_url('officer/violations'))->with('success', 'Violation cancelled successfully.');
         } else {
             return redirect()->back()->with('error', 'Failed to cancel violation.');

@@ -364,7 +364,6 @@
         $revAssessed    = (float) $totals['assessed'];
         $revCollected   = (float) $totals['status_amounts']['Paid'];
         $revOutstanding = (float) $totals['status_amounts']['Pending'];
-        $revCancelled   = (float) $totals['status_amounts']['Cancelled'];
         $revRate        = $revAssessed > 0 ? $revCollected / $revAssessed * 100 : 0.0;
         $revEntries     = $totals['status_entries'];
         ?>
@@ -384,7 +383,6 @@
             </h5>
             <p class="vsum-sec-note">
                 Fines assessed in <?= (int) $year ?>, what the cashier actually collected, and what remains due.
-                Voided citations carry no fine and are excluded from revenue.
             </p>
 
             <table class="table table-bordered table-sm report-table vpr-revenue-table">
@@ -408,12 +406,6 @@
                         <td class="text-center"><?= number_format((int) ($revEntries['Pending'] ?? 0)) ?></td>
                         <td class="text-end">&#8369;<?= number_format($revOutstanding, 2) ?></td>
                         <td>Still due from violators &mdash; unpaid citations.</td>
-                    </tr>
-                    <tr>
-                        <td><span class="vpr-pill vpr-pill--cancelled">Cancelled</span></td>
-                        <td class="text-center"><?= number_format((int) ($revEntries['Cancelled'] ?? 0)) ?></td>
-                        <td class="text-end">&#8369;<?= number_format($revCancelled, 2) ?></td>
-                        <td>Voided citations &mdash; no fine and no demerit points.</td>
                     </tr>
                 </tbody>
                 <tfoot>

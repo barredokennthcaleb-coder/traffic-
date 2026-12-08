@@ -13,7 +13,6 @@
     $totalViolations = count($violations);
     $pendingCount = count(array_filter($violations, static fn($v) => ($v['status'] ?? '') === 'Pending'));
     $paidCount = count(array_filter($violations, static fn($v) => ($v['status'] ?? '') === 'Paid'));
-    $cancelledCount = count(array_filter($violations, static fn($v) => ($v['status'] ?? '') === 'Cancelled'));
 
     $totalFines = 0.0;
     $paidFines = 0.0;
@@ -153,7 +152,7 @@
                 <div class="card-body p-4">
                     <!-- KPI Cards Grid -->
                     <div class="row g-3 mb-4">
-                        <div class="col-6 col-md-3">
+                        <div class="col-6 col-md-4">
                             <div class="kpi-card p-3 rounded-3 bg-light border border-light-subtle text-center h-100">
                                 <div class="text-muted small text-uppercase fw-semibold mb-1" style="font-size: 0.7rem; letter-spacing: 0.05em;">Total Infractions</div>
                                 <div class="fs-3 fw-bold text-dark mb-0"><?= number_format($totalViolations) ?></div>
@@ -161,7 +160,7 @@
                             </div>
                         </div>
 
-                        <div class="col-6 col-md-3">
+                        <div class="col-6 col-md-4">
                             <div class="kpi-card p-3 rounded-3 bg-danger-subtle border border-danger-subtle text-center h-100">
                                 <div class="text-danger small text-uppercase fw-semibold mb-1" style="font-size: 0.7rem; letter-spacing: 0.05em;">Pending</div>
                                 <div class="fs-3 fw-bold text-danger mb-0"><?= number_format($pendingCount) ?></div>
@@ -169,19 +168,11 @@
                             </div>
                         </div>
 
-                        <div class="col-6 col-md-3">
+                        <div class="col-6 col-md-4">
                             <div class="kpi-card p-3 rounded-3 bg-success-subtle border border-success-subtle text-center h-100">
                                 <div class="text-success small text-uppercase fw-semibold mb-1" style="font-size: 0.7rem; letter-spacing: 0.05em;">Settled</div>
                                 <div class="fs-3 fw-bold text-success mb-0"><?= number_format($paidCount) ?></div>
                                 <div class="text-muted" style="font-size: 0.72rem;">Paid</div>
-                            </div>
-                        </div>
-
-                        <div class="col-6 col-md-3">
-                            <div class="kpi-card p-3 rounded-3 bg-secondary-subtle border border-secondary-subtle text-center h-100">
-                                <div class="text-secondary small text-uppercase fw-semibold mb-1" style="font-size: 0.7rem; letter-spacing: 0.05em;">Cancelled</div>
-                                <div class="fs-3 fw-bold text-secondary mb-0"><?= number_format($cancelledCount) ?></div>
-                                <div class="text-muted" style="font-size: 0.72rem;">Void</div>
                             </div>
                         </div>
                     </div>

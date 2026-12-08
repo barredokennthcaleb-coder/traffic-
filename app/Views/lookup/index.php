@@ -1057,7 +1057,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                                                 <?= $lkHighlight($rowTicket, $query) ?>
                                                 <?php if ($rowIsSecond || $rowIsRepeat): ?>
                                                     <div class="lookup-ticket-sanction">
-                                                        <span class="lookup-sanction-chip <?= $rowIsSecond ? 'lookup-sanction-chip--second' : 'lookup-sanction-chip--repeat' ?>" title="<?= esc(sanction_label($rowCitations), 'attr') ?> on file — cancelled (void) citations are not counted"><i class="bi <?= $rowIsSecond ? 'bi-exclamation-circle-fill' : 'bi-exclamation-triangle-fill' ?>"></i><?= esc(sanction_label($rowCitations)) ?></span>
+                                                        <span class="lookup-sanction-chip <?= $rowIsSecond ? 'lookup-sanction-chip--second' : 'lookup-sanction-chip--repeat' ?>" title="<?= esc(sanction_label($rowCitations), 'attr') ?> on file"><i class="bi <?= $rowIsSecond ? 'bi-exclamation-circle-fill' : 'bi-exclamation-triangle-fill' ?>"></i><?= esc(sanction_label($rowCitations)) ?></span>
                                                     </div>
                                                 <?php endif; ?>
                                             </td>
@@ -1171,7 +1171,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                         <?php if (!empty($hasSanctionedDriver)): ?>
                             <div class="lookup-sanction-legend">
                                 <i class="bi bi-shield-exclamation"></i>
-                                <span>Badges flag the sanction on file: <strong style="color:#fcd34d;">amber</strong> = 2nd sanction, <strong style="color:#f87171;">red</strong> = 3 or more sanctions. Cancelled (void) citations are not counted, and only pending balances are totaled.</span>
+                                <span>Badges flag the sanction on file: <strong style="color:#fcd34d;">amber</strong> = 2nd sanction, <strong style="color:#f87171;">red</strong> = 3 or more sanctions. Only pending balances are totaled.</span>
                             </div>
                         <?php endif; ?>
                     </div>

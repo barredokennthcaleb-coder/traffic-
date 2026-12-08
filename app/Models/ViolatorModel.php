@@ -250,17 +250,17 @@ class ViolatorModel extends Model
     }
 
     /**
-     * Paginated violator list. The Pending and Paid chips are slices of the
-     * same record: each sums and counts only the citations of that status, so
-     * a person holding both kinds appears in both sections with only the
-     * matching badge. "All" and "Cancelled" still read the whole standing.
+     * Paginated violator list. The Pending and Paid chips are exclusive
+     * standings: a person with any unpaid ticket is Pending; a person whose
+     * live tickets are all settled is Paid. "All" counts each person once, so
+     * All = Pending + Paid. Cancelled rows are void and never join in.
      *
      * @return array{rows: list<array<string, mixed>>, total: int, page: int, per_page: int, stats: array<string, mixed>}
      */
     public function getViolatorList(array $filters = [], int $perPage = 10, int $page = 1, ?int $officerId = null): array
     {
         $db       = $this->db;
-        $where    = [];
+        $where    = ["vi.status <> 'Cancelled'"];
         $having   = [];
         $params   = [];
 
@@ -292,16 +292,16 @@ class ViolatorModel extends Model
         $includeSettled = ! empty($filters['include_settled']);
         $hideSettled    = false;
 
-        if ($status === 'Pending' || $status === 'Paid') {
-            // Sections are slices of the same record, not mutually exclusive
-            // buckets. Scope the joined citations to the chosen status so the
-            // Pending view shows only unpaid tickets (and their amounts and
-            // offenses) while the Paid view shows only settled ones. A driver
-            // holding one of each therefore appears in BOTH sections, each time
-            // with only the matching badge. The inner join already drops anyone
-            // without a ticket of that status, so no HAVING clause is needed.
+        if ($status === 'Pending') {
+            // Pending shows only the unpaid part of a mixed record, so its
+            // amounts and offense list describe the tickets still owed.
             $where[]  = 'vi.status = ?';
-            $params[] = $status;
+            $params[] = 'Pending';
+        } elseif ($status === 'Paid') {
+            // Paid is the person's whole standing: anyone still holding an
+            // unpaid ticket stays under Pending, so the chips add up to All.
+            $having[] = 'overall_status = ?';
+            $params[] = 'Paid';
         } elseif ($status === 'Cancelled') {
             // A cancelled record is one where no live ticket is left, which is
             // exactly what the aggregate's overall_status already reports over
@@ -375,9 +375,9 @@ class ViolatorModel extends Model
         ";
 
         // Group the citations per person; the WHERE clause above scopes every
-        // count and sum to the selected status (and enforcer) before the
-        // person-level totals are calculated. Only the Cancelled chip relies on
-        // the unscoped overall_status in a HAVING clause.
+        // count and sum to the selected enforcer (and the Pending citation
+        // slice) before the person-level totals are calculated. Paid is a
+        // whole-standing filter, so it runs on overall_status in HAVING.
         $baseSql = 'FROM violators v'
             . ' INNER JOIN violations vi ON vi.violator_id = v.id'
             . ' LEFT JOIN users u ON u.id = COALESCE(vi.officer_id, vi.created_by)';
@@ -505,12 +505,10 @@ class ViolatorModel extends Model
     /**
      * Head-counts for the violator registry chips.
      *
-     * Counts follow the same slices the list shows: Pending is everyone with at
-     * least one unpaid ticket, Paid is everyone with at least one settled
-     * ticket, and a person holding both is counted in both. All counts each
-     * person once (linked violators with at least one citation) and Cancelled
-     * means no live ticket is left. Pending and Paid may therefore overlap and
-     * need not add up to All.
+     * Pending and Paid are exclusive standings: Pending is everyone with at
+     * least one unpaid ticket, Paid is everyone whose live tickets are all
+     * settled. Every live violator is one or the other, so All = Pending +
+     * Paid. Cancelled rows are void and never join in.
      *
      * @return array{all: int, pending: int, paid: int, cancelled: int}
      */
@@ -523,16 +521,15 @@ class ViolatorModel extends Model
             "SELECT
                 COUNT(*) AS all_count,
                 COALESCE(SUM(CASE WHEN pending_tickets > 0 THEN 1 ELSE 0 END), 0) AS pending_count,
-                COALESCE(SUM(CASE WHEN paid_tickets > 0 THEN 1 ELSE 0 END), 0) AS paid_count,
+                COALESCE(SUM(CASE WHEN active_tickets > 0 AND pending_tickets = 0 THEN 1 ELSE 0 END), 0) AS paid_count,
                 COALESCE(SUM(CASE WHEN active_tickets = 0 THEN 1 ELSE 0 END), 0) AS cancelled_count
              FROM (
                 SELECT
                     COUNT(DISTINCT CASE WHEN vi.status = 'Pending' THEN vi.ticket_id END) AS pending_tickets,
-                    COUNT(DISTINCT CASE WHEN vi.status = 'Paid' THEN vi.ticket_id END) AS paid_tickets,
                     COUNT(DISTINCT CASE WHEN vi.status <> 'Cancelled' THEN vi.ticket_id END) AS active_tickets
                 FROM violations vi
                 INNER JOIN violators v ON v.id = vi.violator_id
-                WHERE vi.violator_id IS NOT NULL{$officerFilter}
+                WHERE vi.violator_id IS NOT NULL AND vi.status <> 'Cancelled'{$officerFilter}
                 GROUP BY vi.violator_id
              ) AS grouped",
             $params

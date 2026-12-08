@@ -99,24 +99,11 @@
                 <a href="<?= esc($chipUrl('Paid')) ?>"
                    class="vd-chip vd-chip-paid <?= $status === 'Paid' ? 'active' : '' ?>"
                    <?= $status === 'Paid' ? 'aria-current="page"' : '' ?>
-                   title="Everyone with at least one settled ticket — only their settled tickets show here">
+                   title="Everyone whose live tickets are all settled">
                     <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
                     <span class="vd-chip-label">Paid</span>
                     <span class="vd-chip-count"><?= (int) ($counts['paid'] ?? 0) ?></span>
                 </a>
-                <?php
-                    // Cancelled violators are listed under "All" too; the chip
-                    // only appears when at least one such record exists.
-                ?>
-                <?php if ((int) ($counts['cancelled'] ?? 0) > 0): ?>
-                    <!-- <a href="<?= esc($chipUrl('Cancelled')) ?>" class="vd-chip vd-chip-cancelled <?= $status === 'Cancelled' ? 'active' : '' ?>"
-                       <?= $status === 'Cancelled' ? 'aria-current="page"' : '' ?>
-                       title="Everyone whose citations were all cancelled">
-                        <i class="bi bi-slash-circle" aria-hidden="true"></i>
-                        <span class="vd-chip-label">Cancelled</span>
-                        <span class="vd-chip-count"><?= (int) $counts['cancelled'] ?></span>
-                    </a> -->
-                <?php endif; ?>
             </nav>
 
         </div>
@@ -124,12 +111,10 @@
         <div class="vd-banner" id="vdBanner">
             <i class="bi bi-info-circle"></i>
             <span>
-                One row per person. Pending and Paid are sections of the same record: Pending
-                shows only unpaid tickets and amounts, Paid shows only settled ones. Someone
-                with both kinds appears in both sections, each time with only the matching
-                badge. All shows the whole record at once; Cancelled means no live ticket is left.
-                Cancelled citations are void and are excluded from the ticket, offense and
-                amount totals on every row.
+                One row per person. Pending shows violators with at least one unpaid ticket;
+                Paid shows violators whose live tickets are all settled. Every live violator
+                is one or the other, so Pending + Paid = All. Cancelled citations are void
+                and never counted.
             </span>
             <button type="button" class="vd-banner-close" id="vdBannerClose"
                     aria-label="Hide this note" title="Hide this note">
@@ -224,16 +209,14 @@
                                 $mtop    = trim((string) ($v['mtop_number'] ?? ''));
                                 $isBlank = static fn (string $value): bool => in_array(strtolower($value), ['', '-', 'n/a', 'none', 'no'], true);
 
-                                $officers    = $v['officers'] ?? [];
-                                $statusValue = (string) ($v['overall_status'] ?? 'Pending');
+                                $officers = $v['officers'] ?? [];
 
                                 // Money on the row reads the same way the enforcer
                                 // ledger reads it: what is still owed, and what was
                                 // already settled. A status section sums only its
                                 // own tickets, so the other amount is zero there and
                                 // its badge is simply not shown. Pending/Paid are
-                                // based on the individual violator's live tickets,
-                                // not on a cancelled ticket's old amount.
+                                // based on the individual violator's live tickets.
                                 $pendingAmount = (float) ($v['balance'] ?? 0);
                                 $paidAmount    = (float) ($v['total_paid'] ?? 0);
                                 $hasPending    = (int) ($v['pending_ticket_count'] ?? 0) > 0;
@@ -324,19 +307,12 @@
                                         </div>
 
                                         <div class="vd-state">
-                                            <!-- Each pill opens the matching section;
-                                                 a person with both kinds carries both
-                                                 pills here, but each section shows only
-                                                 its own tickets. The click is stopped at
-                                                 the pill: the row opens the record. -->
+                                            <!-- Each pill opens the matching section.
+                                                 A person is either Pending or Paid, so
+                                                 only one pill shows. The click is
+                                                 stopped at the pill: the row opens the
+                                                 record. -->
                                             <div class="vd-state-chips">
-                                                <?php if ($statusValue === 'Cancelled'): ?>
-                                                    <a href="<?= esc($chipUrl('Cancelled')) ?>"
-                                                       class="vd-state-chip vd-state-chip--cancelled"
-                                                       title="Show every record whose tickets were all cancelled">
-                                                        <i class="bi bi-slash-circle"></i>Cancelled
-                                                    </a>
-                                                <?php endif; ?>
                                                 <?php if ($hasPending): ?>
                                                     <a href="<?= esc($chipUrl('Pending')) ?>"
                                                        class="vd-state-chip vd-state-chip--pending"
@@ -364,8 +340,7 @@
                                             <?php endif; ?>
 
                                             <!-- How many tickets and individual infractions
-                                                 stand in this section. Cancelled tickets are
-                                                 void and are not counted in any section. -->
+                                                 stand in this section. -->
                                             <div class="vd-row-meta">
                                                 <?php if ((int) $v['attempt_count'] > 0): ?>
                                                     <span title="Tickets in this section">
@@ -377,7 +352,7 @@
                                                         </span>
                                                     <?php endif; ?>
                                                 <?php else: ?>
-                                                    <span title="Every citation on this record was cancelled">
+                                                    <span title="No tickets on this record">
                                                         <i class="bi bi-slash-circle"></i>No active tickets
                                                     </span>
                                                 <?php endif; ?>
@@ -450,6 +425,9 @@
     </div>
 </div>
 
+<?= $this->endSection() ?>
+
+<?= $this->section('styles') ?>
 <style>
 .vd-page { --vd-line: var(--border-soft, #e2e8f0); }
 
@@ -1280,9 +1258,10 @@ a.vd-state-chip:focus-visible {
     /* TCT citation form — shared with the enforcer ticket */
     <?= $this->include('officer/partials/tct_ticket_styles') ?>
 </style>
+<?= $this->endSection() ?>
 
+<?= $this->section('content') ?>
 <?= $this->include('officer/partials/record_ticket_modal') ?>
-
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>

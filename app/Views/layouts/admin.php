@@ -4689,6 +4689,45 @@
         if (dot) dot.remove();
     }
 
+    // Match the server's New/Earlier split: only an active, unread row is
+    // "New". Turning one off, reading it, or turning it back on has to move it
+    // between sections like a social inbox, not leave it under a stale heading.
+    function moveRowToGroup(row, groupKey) {
+        var list = row.closest('[data-notification-list]');
+        if (!list || row.getAttribute('data-notification-group') === groupKey) return;
+
+        row.setAttribute('data-notification-group', groupKey);
+
+        var header = null;
+        Array.prototype.forEach.call(list.children, function (child) {
+            if (child.classList.contains('notification-menu__group')
+                && child.getAttribute('data-notification-group') === groupKey) {
+                header = child;
+            }
+        });
+
+        // The server omits a heading for an empty group, so recreate it when a
+        // row moves back into that section.
+        if (!header) {
+            header = document.createElement('li');
+            header.className = 'notification-menu__group';
+            header.setAttribute('data-notification-group', groupKey);
+
+            var label = document.createElement('span');
+            label.textContent = groupKey === 'new' ? 'New' : 'Earlier';
+            header.appendChild(label);
+
+            if (groupKey === 'new') {
+                list.insertBefore(header, list.firstElementChild);
+            } else {
+                var empty = list.querySelector('[data-notification-filter-empty]');
+                list.insertBefore(header, empty || null);
+            }
+        }
+
+        header.insertAdjacentElement('afterend', row);
+    }
+
     // The visible tab only filters the rows already returned by the server.
     // It deliberately does not re-query, so switching between All and Unread
     // is instant and keeps the current scroll position.
@@ -4804,17 +4843,21 @@
 
     function refreshUnread(notificationKey, unread) {
         findRows(notificationKey).forEach(function (row) {
+            var muted = row.classList.contains('is-muted');
+
             row.classList.toggle('is-seen', !unread);
             row.classList.toggle('is-manual-unread', unread);
             row.dataset.notificationSeen = unread ? '0' : '1';
-            row.dataset.notificationNew = unread ? '1' : '0';
+            row.dataset.notificationNew = (unread && !muted) ? '1' : '0';
             row.dataset.notificationManualUnread = unread ? '1' : '0';
 
-            if (unread) {
+            if (unread && !muted) {
                 addUnreadDot(row);
             } else {
                 removeUnreadDot(row);
             }
+
+            moveRowToGroup(row, (unread && !muted) ? 'new' : 'earlier');
 
             var form = row.querySelector('form[data-notification-action="unread"], form[data-notification-action="read"]');
             if (!form) return;
@@ -4860,6 +4903,7 @@
 
             row.classList.toggle('is-muted', muted);
             row.dataset.notificationNew = (! muted && ! isSeen) ? '1' : '0';
+            moveRowToGroup(row, (! muted && ! isSeen) ? 'new' : 'earlier');
 
             var slot = unreadSlot(row);
             if (slot) {
@@ -5102,6 +5146,7 @@
                 row.dataset.notificationSeen = '1';
                 row.dataset.notificationNew = '0';
                 removeUnreadDot(row);
+                moveRowToGroup(row, 'earlier');
             });
 
             applyFilter(menu, menu.dataset.notificationFilter || 'all');
@@ -5212,16 +5257,17 @@
 
                 // Closed panels always take the latest markup. An open admin
                 // panel is left alone because the reader may be acting on it.
-                // The officer panel has no row actions, so it can refresh live
-                // when its content actually changed, as long as keyboard focus
-                // is not inside it. Scroll position survives the swap.
+                // The officer panel may refresh live while open, but only when
+                // its content changed and no row action menu or keyboard focus
+                // is in use. Scroll position survives the swap.
                 var open = menu.classList.contains('show');
                 var officer = menu.closest('.notification-wrap[data-notification-scope="officer"]');
                 var signature = typeof data.signature === 'string' ? data.signature : '';
                 var signatureChanged = signature !== ''
                     && signature !== (menu.getAttribute('data-notification-signature') || '');
+                var actionsOpen = !!menu.querySelector('.notification-action-menu.show, .notification-menu__actions-toggle[aria-expanded="true"]');
                 var canReplace = typeof data.html === 'string'
-                    && (!open || (officer && signatureChanged && !menu.contains(document.activeElement)));
+                    && (!open || (officer && signatureChanged && !actionsOpen && !menu.contains(document.activeElement)));
 
                 if (canReplace) {
                     var list = menu.querySelector('[data-notification-list]');

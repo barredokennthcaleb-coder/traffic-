@@ -96,8 +96,7 @@
                 on <strong><?= number_format($attempts) ?> citation<?= $attempts === 1 ? '' : 's' ?></strong>.
                 Sanction status:
                 <strong><?= number_format($paidEntries) ?> paid</strong>,
-                <strong><?= number_format($pendingEntries) ?> pending</strong><?php if ($cancelledEntries > 0): ?>,
-                <strong><?= number_format($cancelledEntries) ?> cancelled (void)</strong><?php endif; ?>.
+                <strong><?= number_format($pendingEntries) ?> pending</strong>.
                 Demerit points on record: <strong><?= number_format($points) ?></strong>.
             </span>
         </div>
@@ -374,12 +373,6 @@
                             <td class="text-center"><?= number_format($status_ledger['Pending']['entries']) ?></td>
                             <td class="text-end">&#8369;<?= number_format((float) $status_ledger['Pending']['amount'], 2) ?></td>
                             <td>Sanction still due &mdash; the person has an unsettled citation.</td>
-                        </tr>
-                        <tr>
-                            <td><span class="vpr-pill vpr-pill--cancelled">Cancelled</span></td>
-                            <td class="text-center"><?= number_format($status_ledger['Cancelled']['entries']) ?></td>
-                            <td class="text-end">&#8369;<?= number_format((float) $status_ledger['Cancelled']['amount'], 2) ?></td>
-                            <td>Voided citation &mdash; carries no fine and no demerit points.</td>
                         </tr>
                     </tbody>
                     <tfoot>

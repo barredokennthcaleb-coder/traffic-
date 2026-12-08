@@ -556,11 +556,13 @@
         </div>
     </div>
 
-    <!-- ═══ OFFICER CREDENTIALS & PERFORMANCE ROW ═══════════════════ -->
-    <div class="row g-4 mb-4">
+    <!-- ═══ IDENTITY & PERFORMANCE — the same two-column split as the
+         admin's Enforcer Profile: credentials on the left, enforcement
+         performance on the right. ═══════════════════════════════════════ -->
+    <div class="row g-4 mb-4 align-items-start">
         <!-- Official CTRAMO Deputized Credential Card -->
-        <div class="col-md-6 premium-reveal" style="--reveal-delay:0.15s">
-            <div class="card border-0 shadow-sm h-100 rounded-4 enforcer-cred-card">
+        <div class="col-lg-6 col-xxl-4 premium-reveal" style="--reveal-delay:0.15s">
+            <div class="card border-0 shadow-sm rounded-4 enforcer-cred-card">
                 <div class="card-header bg-white py-3 border-bottom border-light d-flex justify-content-between align-items-center">
                     <div class="d-flex align-items-center gap-2">
                         <img src="<?= base_url('img/pic-1.png') ?>" alt="City Seal" style="width: 24px; height: 24px; object-fit: contain;">
@@ -640,7 +642,7 @@
                                     <?= $hasConfirmedArea ? esc($confirmedArea) : 'Not assigned yet' ?>
                                 </span>
                             </div>
-                            <div class="col-12 cred-field">
+                            <div class="col-sm-6 cred-field">
                                 <span class="cred-field-label"><i class="bi bi-shield-fill-check" aria-hidden="true"></i>Authority Status</span>
                                 <span class="badge <?= ($officer['status'] ?? '') === 'active' ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-secondary-subtle text-secondary' ?> rounded-pill px-2.5 py-1">
                                     <i class="bi bi-shield-fill-check me-1" aria-hidden="true"></i>Active &amp; Deputized
@@ -653,8 +655,8 @@
         </div>
 
         <!-- Citation Enforcement & Performance Record -->
-        <div class="col-md-6 premium-reveal" style="--reveal-delay:0.2s">
-            <div class="card border-0 shadow-sm h-100 rounded-4 record-card">
+        <div class="col-lg-6 col-xxl-8 premium-reveal" style="--reveal-delay:0.2s">
+            <div class="card border-0 shadow-sm rounded-4 record-card">
                 <div class="card-header bg-white py-3 border-bottom border-light">
                     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
                         <div>
@@ -2280,10 +2282,12 @@ button.duty-option {
     }
     .hero-upload-wrap .d-flex { justify-content: flex-start !important; }
     .hero-upload-wrap small { text-align: left !important; }
+}
 
-    /* A half-width credentials card cannot fit its title, subtitle, badge
-       and Edit button on one row without breaking the title into three
-       lines. Stack the actions underneath instead. */
+/* The credential card now sits in the profile's narrow identity column at
+   every desktop width, not just on laptops. Its title, badge and Edit button
+   cannot share one row there, so stack the actions underneath. */
+@media (min-width: 992px) {
     .enforcer-cred-card > .card-header {
         flex-direction: column;
         align-items: stretch !important;

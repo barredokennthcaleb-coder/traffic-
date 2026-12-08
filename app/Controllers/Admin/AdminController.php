@@ -254,7 +254,7 @@ class AdminController extends BaseController
         $awaitingFilter = ! ReportPeriod::isValid($periodType);
         $periodType     = $awaitingFilter ? 'yearly' : $periodType;
 
-        $status     = $this->request->getGet('status');
+        $status     = $this->reportStatusFilter($this->request->getGet('status'));
         $typeId     = $this->request->getGet('violation_type_id');
 
         ['startDate' => $startDate, 'endDate' => $endDate, 'year' => $year, 'month' => $month]
@@ -457,7 +457,7 @@ class AdminController extends BaseController
         $awaitingFilter = ! ReportPeriod::isValid($periodType);
         $periodType     = $awaitingFilter ? 'yearly' : $periodType;
 
-        $status     = $this->request->getGet('status');
+        $status     = $this->reportStatusFilter($this->request->getGet('status'));
         $typeId     = $this->request->getGet('violation_type_id');
 
         ['startDate' => $startDate, 'endDate' => $endDate, 'year' => $year, 'month' => $month]
@@ -582,7 +582,7 @@ class AdminController extends BaseController
         // cards use, so the figures agree the moment the page loads. The
         // weekly / monthly / custom selectors are still there for drill-down.
         $periodType = $this->request->getGet('period_type') ?? 'yearly';
-        $status     = $this->request->getGet('status');
+        $status     = $this->reportStatusFilter($this->request->getGet('status'));
         $typeId     = $this->request->getGet('violation_type_id');
 
         ['startDate' => $startDate, 'endDate' => $endDate]
@@ -622,7 +622,6 @@ class AdminController extends BaseController
                 number_format((float) $offShare, 1, '.', ''),
             ], $width);
         }
-        $this->csvRow($output, ['Note: Cancelled (void) citations are excluded from this section.'], $width);
         $this->csvRow($output, [], $width);
 
         $this->csvRow($output, ['II. OFFENSE CATEGORY BREAKDOWN'], $width);
@@ -672,7 +671,7 @@ class AdminController extends BaseController
         // cards use, so the figures agree the moment the page loads. The
         // weekly / monthly / custom selectors are still there for drill-down.
         $periodType = $this->request->getGet('period_type') ?? 'yearly';
-        $status     = $this->request->getGet('status');
+        $status     = $this->reportStatusFilter($this->request->getGet('status'));
         $typeId     = $this->request->getGet('violation_type_id');
 
         ['startDate' => $startDate, 'endDate' => $endDate]
@@ -713,7 +712,6 @@ class AdminController extends BaseController
                 number_format((float) $ob['amount'], 2, '.', ''),
             ], $width);
         }
-        $this->csvRow($output, ['Note: Cancelled (void) citations are excluded from this section.'], $width);
         $this->csvRow($output, [], $width);
 
         // Section II — mirrors the on-screen "Offense Category Breakdown"
@@ -824,6 +822,15 @@ class AdminController extends BaseController
         );
 
         fputcsv($output, array_slice($cells, 0, $width), ',', '"', '\\', "\r\n");
+    }
+
+    /**
+     * Reports only expose live sanction statuses. A stale link that still asks
+     * for Cancelled falls back to the unfiltered active report.
+     */
+    private function reportStatusFilter($value): ?string
+    {
+        return in_array($value, ['Paid', 'Pending'], true) ? $value : null;
     }
 
     /**

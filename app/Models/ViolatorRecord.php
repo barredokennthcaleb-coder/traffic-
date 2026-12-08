@@ -999,7 +999,7 @@ class ViolatorRecord extends Model
         return $query->where($numericReceiptColumn . ' =', $number, false)->countAllResults() > 0;
     }
 
-    public function cancelViolation($id, $reason = null)
+    public function cancelViolation($id)
     {
         $violation = $this->find($id);
 
@@ -1007,8 +1007,8 @@ class ViolatorRecord extends Model
             return false;
         }
 
-        $reason = is_string($reason) ? trim($reason) : null;
-        $ticketId = trim((string) ($violation['ticket_id'] ?? ''));
+        $ticketId   = trim((string) ($violation['ticket_id'] ?? ''));
+        $violatorId = (int) ($violation['violator_id'] ?? 0);
 
         // Create the pool before opening the transaction: DDL would otherwise
         // force an implicit commit in the middle of the cancellation.
@@ -1019,25 +1019,22 @@ class ViolatorRecord extends Model
 
         try {
             if ($ticketId !== '' && ! tct_is_voided_ticket($ticketId)) {
-                // Only Pending infractions may be cancelled. This keeps a
-                // payment that lands between the caller's check and this update
-                // from being silently voided, and leaves already-Paid rows
-                // alone.
-                $updated = $this->where('ticket_id', $ticketId)
+                // A cancelled citation is void: remove its pending rows instead
+                // of keeping a Cancelled row that every count and report would
+                // have to remember to exclude. Paid rows stay, because a
+                // partially paid ticket is still a live record.
+                $db->table('violations')
+                    ->where('ticket_id', $ticketId)
                     ->where('status', 'Pending')
-                    ->set([
-                        'status'  => 'Cancelled',
-                        'remarks' => $reason,
-                    ])->update();
+                    ->delete();
 
-                if (! $updated || $db->affectedRows() === 0) {
+                if ($db->affectedRows() === 0) {
                     $db->transRollback();
                     return false;
                 }
 
-                // Keep the cancelled history, but detach it from the printed
-                // number, then return that number to the released pool.
-                $this->voidCancelledRowsForTicket($ticketId);
+                // With the pending rows gone, release the printed number only
+                // if no paid infraction still uses it.
                 $this->releaseTctNumber($ticketId, 'cancelled');
 
                 if ($db->transStatus() === false) {
@@ -1046,6 +1043,7 @@ class ViolatorRecord extends Model
                 }
 
                 $db->transCommit();
+                $this->pruneOrphanViolator($violatorId);
                 return true;
             }
 
@@ -1054,17 +1052,15 @@ class ViolatorRecord extends Model
                 return false;
             }
 
-            $updated = $this->update($id, [
-                'status'  => 'Cancelled',
-                'remarks' => $reason,
-            ]);
+            $db->table('violations')->where('id', (int) $id)->delete();
 
-            if (! $updated) {
+            if ($db->affectedRows() === 0) {
                 $db->transRollback();
                 return false;
             }
 
             $db->transCommit();
+            $this->pruneOrphanViolator($violatorId);
             return true;
         } catch (\Throwable $e) {
             $db->transRollback();
@@ -1074,6 +1070,17 @@ class ViolatorRecord extends Model
             ]);
 
             return false;
+        }
+    }
+
+    private function pruneOrphanViolator(int $violatorId): void
+    {
+        if ($violatorId <= 0) {
+            return;
+        }
+
+        if ($this->db->table('violations')->where('violator_id', $violatorId)->countAllResults() === 0) {
+            $this->db->table('violators')->where('id', $violatorId)->delete();
         }
     }
 
@@ -1098,15 +1105,14 @@ class ViolatorRecord extends Model
     public function getStatistics()
     {
         $db = db_connect();
-        $ticketCount  = $db->query("SELECT COUNT(DISTINCT ticket_id) as cnt FROM violations")->getRow();
+        $ticketCount  = $db->query("SELECT COUNT(DISTINCT ticket_id) as cnt FROM violations WHERE status <> 'Cancelled'")->getRow();
 
         // Counted from the registry side, exactly like the Violators directory
-        // joins them: a person exists only while a citation points at them.
-        // Deleting an enforcer's last ticket prunes the violator, and this count
-        // drops with it on the very next page load instead of holding a stale
-        // head-count from the violations table.
+        // joins them: a person exists only while a live citation points at
+        // them. Deleting an enforcer's last ticket prunes the violator, and
+        // this count drops with it on the very next page load.
         $violatorCount = $db->query(
-            'SELECT COUNT(DISTINCT v.id) as cnt FROM violators v INNER JOIN violations vi ON vi.violator_id = v.id'
+            "SELECT COUNT(DISTINCT v.id) as cnt FROM violators v INNER JOIN violations vi ON vi.violator_id = v.id WHERE vi.status <> 'Cancelled'"
         )->getRow();
 
         return [
@@ -1128,7 +1134,7 @@ class ViolatorRecord extends Model
     {
         $db  = db_connect();
         $row = $db->query(
-            'SELECT COUNT(DISTINCT v.id) as cnt FROM violators v INNER JOIN violations vi ON vi.violator_id = v.id WHERE YEAR(vi.violation_date) = ?',
+            "SELECT COUNT(DISTINCT v.id) as cnt FROM violators v INNER JOIN violations vi ON vi.violator_id = v.id WHERE YEAR(vi.violation_date) = ? AND vi.status <> 'Cancelled'",
             [(int) $year]
         )->getRow();
 
@@ -1155,6 +1161,7 @@ class ViolatorRecord extends Model
                 SUM(v.penalty_amount) AS total_amount
             FROM violations v
             LEFT JOIN violation_types vt ON vt.id = v.violation_type_id
+            WHERE v.status <> 'Cancelled'
             GROUP BY IFNULL(vt.violation_name, v.violation_type)
             ORDER BY count DESC
         ");
@@ -1193,7 +1200,8 @@ class ViolatorRecord extends Model
     public function getTopViolatorsList($limit = 10, $minViolations = 2, $year = null)
     {
         $db = db_connect();
-        $yearFilter = $year !== null ? 'WHERE YEAR(vi.violation_date) = ' . (int) $year : '';
+        $yearFilter = "WHERE vi.status <> 'Cancelled'"
+            . ($year !== null ? ' AND YEAR(vi.violation_date) = ' . (int) $year : '');
         $query = $db->query("
             SELECT
                 v.id AS violator_id,
@@ -1225,7 +1233,8 @@ class ViolatorRecord extends Model
     public function getTopViolationsList($limit = 10, $year = null)
     {
         $db = db_connect();
-        $yearFilter = $year !== null ? 'WHERE YEAR(v.violation_date) = ' . (int) $year : '';
+        $yearFilter = "WHERE v.status <> 'Cancelled'"
+            . ($year !== null ? ' AND YEAR(v.violation_date) = ' . (int) $year : '');
         $query = $db->query("
             SELECT 
                 IFNULL(vt.violation_name, v.violation_type) AS violation_type,
@@ -1250,6 +1259,7 @@ class ViolatorRecord extends Model
 
         $results = $this->select("MONTH(violation_date) as month, COUNT(*) as count, SUM(CASE WHEN status = 'Paid' THEN penalty_amount ELSE 0 END) as revenue")
                         ->where('YEAR(violation_date)', $year)
+                        ->where('status !=', 'Cancelled')
                         ->groupBy('MONTH(violation_date)')
                         ->orderBy('month', 'ASC')
                         ->findAll();
@@ -1278,7 +1288,8 @@ class ViolatorRecord extends Model
     public function getViolatorStatusDistribution($year = null)
     {
         $db = db_connect();
-        $yearFilter = $year !== null ? 'WHERE YEAR(vi.violation_date) = ' . (int) $year : '';
+        $yearFilter = "WHERE vi.status <> 'Cancelled'"
+            . ($year !== null ? ' AND YEAR(vi.violation_date) = ' . (int) $year : '');
 
         return $db->query("
             SELECT overall_status AS status, COUNT(*) AS count
@@ -1286,7 +1297,6 @@ class ViolatorRecord extends Model
                 SELECT
                     v.id,
                     CASE
-                        WHEN SUM(CASE WHEN vi.status <> 'Cancelled' THEN 1 ELSE 0 END) = 0 THEN 'Cancelled'
                         WHEN SUM(CASE WHEN vi.status = 'Pending' THEN 1 ELSE 0 END) > 0 THEN 'Pending'
                         ELSE 'Paid'
                     END AS overall_status
@@ -1296,7 +1306,7 @@ class ViolatorRecord extends Model
                 GROUP BY v.id
             ) AS grouped
             GROUP BY overall_status
-            ORDER BY FIELD(overall_status, 'Pending', 'Paid', 'Cancelled')
+            ORDER BY FIELD(overall_status, 'Pending', 'Paid')
         ")->getResultArray();
     }
 
@@ -1328,9 +1338,9 @@ class ViolatorRecord extends Model
             $weekEnd = date('Y-m-d', $weekEndTs);
 
             $builder = $this->builder();
-            // Assessed value ignores cancelled (void) citations; paid_revenue is
-            // the money actually collected, matching the Revenue Report.
+            // Cancelled citations are void; count and money read live rows only.
             $builder->select("COUNT(*) as count, IFNULL(SUM(CASE WHEN status <> 'Cancelled' THEN penalty_amount ELSE 0 END), 0) as revenue, IFNULL(SUM(CASE WHEN status = 'Paid' THEN penalty_amount ELSE 0 END), 0) as paid_revenue");
+            $builder->where('status !=', 'Cancelled');
             $builder->where('DATE(violation_date) >=', $weekStart);
             $builder->where('DATE(violation_date) <=', $weekEnd);
 
@@ -1391,6 +1401,7 @@ class ViolatorRecord extends Model
 
             $builder = $this->builder();
             $builder->select("COUNT(*) as count, IFNULL(SUM(CASE WHEN status <> 'Cancelled' THEN penalty_amount ELSE 0 END), 0) as revenue, IFNULL(SUM(CASE WHEN status = 'Paid' THEN penalty_amount ELSE 0 END), 0) as paid_revenue");
+            $builder->where('status !=', 'Cancelled');
             $builder->where('DATE(violation_date) >=', $startDate);
             $builder->where('DATE(violation_date) <=', $endDate);
 
@@ -1423,10 +1434,9 @@ class ViolatorRecord extends Model
      *
      * Every calendar day in the window is returned, including days with no
      * citations, so the chart reads as a continuous daily series. Each day
-     * carries the process status split (Pending / Paid / Cancelled) as well as
-     * the money figures used by the Revenue Report: revenue is the assessed
-     * value and ignores cancelled (void) citations, paid_revenue is the money
-     * actually collected. Pending + Paid + Cancelled always adds up to count.
+     * carries the Pending / Paid split as well as the money figures used by
+     * the Revenue Report: revenue is the assessed value, paid_revenue is the
+     * money actually collected. Cancelled rows are void and never counted.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -1449,6 +1459,7 @@ class ViolatorRecord extends Model
             SUM(CASE WHEN status = 'Paid' THEN 1 ELSE 0 END) as paid_count,
             SUM(CASE WHEN status = 'Cancelled' THEN 1 ELSE 0 END) as cancelled_count,
             IFNULL(SUM(CASE WHEN status = 'Pending' THEN penalty_amount ELSE 0 END), 0) as pending_amount");
+        $builder->where('status !=', 'Cancelled');
         $builder->where('DATE(violation_date) >=', $startDate);
         $builder->where('DATE(violation_date) <=', $endDateYmd);
 
@@ -1523,6 +1534,7 @@ class ViolatorRecord extends Model
             COUNT(DISTINCT CASE WHEN status = 'Pending' THEN ticket_id END) as pending,
             COUNT(DISTINCT CASE WHEN status = 'Paid' THEN ticket_id END) as paid,
             COUNT(DISTINCT CASE WHEN status = 'Cancelled' THEN ticket_id END) as cancelled");
+        $builder->where('status !=', 'Cancelled');
         $builder->where('YEAR(violation_date)', $year);
 
         if ($officerId !== null) {
@@ -1552,11 +1564,10 @@ class ViolatorRecord extends Model
      * Get violation nature summary with counts, revenue, and percentage share.
      *
      * Fields returned per row:
-     *  - count          : every recorded infraction for that offense, cancelled
-     *                     ones included, so the dashboard tally equals the
-     *                     "Total Violations" KPI and the generated report
-     *  - total_amount   : SUM of penalty_amount for Paid+Pending (assessed total;
-     *                     a cancelled citation is void and adds no money)
+     *  - count          : live infractions for that offense, so the dashboard
+     *                     tally equals the "Total Violations" KPI and the
+     *                     generated report
+     *  - total_amount   : SUM of penalty_amount for Paid+Pending (assessed total)
      *  - paid_amount    : SUM of penalty_amount for Paid ONLY (collected revenue — matches KPI card)
      *  - pending_amount : SUM of penalty_amount for Pending ONLY
      */
@@ -1572,6 +1583,7 @@ class ViolatorRecord extends Model
             SUM(CASE WHEN violations.status = 'Paid'    THEN 1 ELSE 0 END) as paid_count,
             SUM(CASE WHEN violations.status = 'Pending' THEN 1 ELSE 0 END) as pending_count");
         $builder->join('violation_types vt', 'vt.id = violations.violation_type_id', 'left');
+        $builder->where('violations.status !=', 'Cancelled');
 
         if ($officerId !== null) {
             $builder->where('violations.officer_id', $officerId);
@@ -1622,12 +1634,10 @@ class ViolatorRecord extends Model
                         ->where('DATE(violations.violation_date) >=', $startDate)
                         ->where('DATE(violations.violation_date) <=', $endDate);
 
-        if (!empty($status)) {
+        if (!empty($status) && $status !== 'Cancelled') {
             $builder->where('violations.status', $status);
         } else {
-            // Cancelled (void) citations are not part of a report. They stay
-            // in the database for audit, and the reader can still list them
-            // on purpose by choosing the Cancelled status filter.
+            // Cancelled citations are void and never part of a report.
             $builder->where('violations.status !=', 'Cancelled');
         }
 
@@ -1643,12 +1653,11 @@ class ViolatorRecord extends Model
 
         // Summary Calculations
         //
-        // A cancelled citation is void and is filtered out of the report by
-        // default: it was still issued (and remains in the database for audit),
-        // but it carries no assessable value, so it must never inflate the
-        // assessed, collected or outstanding money. Only Paid + Pending rows
-        // add amount, which keeps assessed = collected + pending, and the
-        // collection rate is measured against that same assessable value.
+        // A cancelled citation is void and is filtered out of every report: it
+        // carries no assessable value, so it must never inflate the assessed,
+        // collected or outstanding money. Only Paid + Pending rows add amount,
+        // which keeps assessed = collected + pending, and the collection rate
+        // is measured against that same assessable value.
         $totalViolations = count($records);
         $distinctTickets = count(array_unique(array_column($records, 'ticket_id')));
 

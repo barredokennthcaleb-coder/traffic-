@@ -215,7 +215,7 @@
                 <div class="vp-section-head">
                     <div>
                         <div class="vp-section-title"><i class="bi bi-clock-history me-2"></i>Ticket History</div>
-                        <div class="vp-section-sub">Only live citations are listed; cancelled tickets stay out of the record.</div>
+                        <div class="vp-section-sub">Only live citations are listed.</div>
                     </div>
                     <?php $infractions = (int) ($summary['infraction_count'] ?? 0); ?>
                     <span class="vp-count-badge" title="Live tickets and the offenses listed on them">
@@ -500,9 +500,7 @@
                 <?= csrf_field() ?>
                 <div class="modal-body p-4">
                     <p class="fw-bold mb-1" style="color:var(--text-strong);">Cancel ticket <span class="font-monospace" id="cancelTicketId"></span>?</p>
-                    <p class="text-muted small mb-3">All infractions on this ticket will be marked Cancelled. This keeps the historical record intact.</p>
-                    <label class="form-label fw-bold small">Reason for cancellation</label>
-                    <textarea name="reason" class="form-control" rows="3" required placeholder="Provide a reason..." style="border-radius:10px;resize:none;"></textarea>
+                    <p class="text-muted small mb-0">All pending infractions on this ticket will be removed from the record. This cannot be undone.</p>
                 </div>
                 <div class="modal-footer border-0 bg-light">
                     <button type="button" class="btn btn-link text-muted" data-bs-dismiss="modal">Keep Ticket</button>

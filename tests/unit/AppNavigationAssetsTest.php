@@ -147,12 +147,13 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
 
         $this->assertSame(['Violations', 'My Profile'], array_column($enforcer, 0));
         $this->assertSame(['Dashboard', 'My Violations', 'History'], array_column($driver, 0));
-        $this->assertSame(['Dashboard', 'Violators', 'Reports'], array_column($admin, 0));
+        $this->assertSame(['Dashboard', 'Violators', 'Reports', 'My Profile'], array_column($admin, 0));
 
         // Lookup is the public driver portal, not an officer destination.
         $this->assertNotContains('Lookup', array_column($enforcer, 0));
         $this->assertStringEndsWith('/officer/profile', $enforcer[1][1]);
         $this->assertStringEndsWith('/user/history', $driver[2][1]);
+        $this->assertStringEndsWith('/profile', $admin[3][1]);
     }
 
     public function testPageLabelsAreTrimmedInOnePlace(): void

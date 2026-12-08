@@ -106,11 +106,7 @@
                 <?= csrf_field() ?>
                 <div class="modal-body p-4">
                     <p class="fw-bold">Are you sure you want to cancel this ticket?</p>
-                    <p class="text-muted small mb-3"><i class="bi bi-info-circle me-1"></i>All violations under this ticket will be cancelled.</p>
-                    <div class="mb-0">
-                        <label class="form-label fw-bold">Reason</label>
-                        <textarea class="form-control shadow-sm" name="reason" rows="3" required placeholder="Provide a reason for cancellation..."></textarea>
-                    </div>
+                    <p class="text-muted small mb-0"><i class="bi bi-info-circle me-1"></i>All pending violations under this ticket will be removed from the record. This cannot be undone.</p>
                 </div>
                 <div class="modal-footer bg-light border-0">
                     <button type="button" class="btn btn-link text-muted" data-bs-dismiss="modal">Keep Ticket</button>
@@ -169,6 +165,9 @@
     </a>
 </nav>
 
+<?= $this->endSection() ?>
+
+<?= $this->section('styles') ?>
 <style>
     /* ── DASHBOARD HERO BANNER ─────────────────────────────────── */
     .officer-hero-banner {
@@ -2489,8 +2488,6 @@
         .officer-violations-table tbody td:nth-child(3) { padding-top: 0.4rem !important; }
     }
 </style>
-
-
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>

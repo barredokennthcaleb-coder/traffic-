@@ -15,15 +15,6 @@
     $countLabel    = (string) ($summary['count_label'] ?? 'Nothing new');
     $unreadCount   = max(0, (int) ($summary['unread_count'] ?? 0));
     $visibleCount  = max(0, (int) ($summary['visible_count'] ?? 0));
-    $paymentCount  = max(0, (int) (($summary['category_counts']['payment'] ?? 0)));
-    $warningCount  = max(0, (int) (($summary['category_counts']['offense'] ?? 0)));
-
-    $criticalWarnings = 0;
-    foreach ($notifications as $notificationRow) {
-        if (($notificationRow['category'] ?? '') === 'offense' && ($notificationRow['severity'] ?? '') === 'critical') {
-            $criticalWarnings++;
-        }
-    }
 
     $excerpt = static function (string $value, int $limit): string {
         $value = trim($value);
@@ -114,23 +105,6 @@
             aria-label="Unread notifications, <?= (int) $unreadCount ?> unread">Unread</button>
 </div>
 
-<div class="officer-notif__summary" role="group" aria-label="Notification summary">
-    <span class="officer-notif__stat officer-notif__stat--payment<?= $paymentCount === 0 ? ' is-empty' : '' ?>">
-        <i class="bi bi-cash-coin" aria-hidden="true"></i>
-        <span class="officer-notif__stat-copy">
-            <strong><?= (int) $paymentCount ?></strong>
-            <span>payment<?= $paymentCount === 1 ? '' : 's' ?></span>
-        </span>
-    </span>
-    <span class="officer-notif__stat officer-notif__stat--warning<?= $warningCount === 0 ? ' is-empty' : '' ?><?= $criticalWarnings > 0 ? ' has-critical' : '' ?>">
-        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-        <span class="officer-notif__stat-copy">
-            <strong><?= (int) $warningCount ?></strong>
-            <span>warning<?= $warningCount === 1 ? '' : 's' ?></span>
-        </span>
-    </span>
-</div>
-
 <?php if ($hasNotifications): ?>
     <ul class="notification-menu__list" data-notification-list>
         <?php foreach ($groups as $groupKey => $group): ?>
@@ -194,7 +168,8 @@
                         $rowClasses .= ' is-manual-unread';
                     }
 
-                    $showLabel = $label !== '' && $label !== $title;
+                    $showLabel   = $label !== '' && $label !== $title;
+                    $actionLabel = $title !== '' ? $title : $key;
                 ?>
                 <li class="<?= esc($rowClasses) ?>"
                     data-notification-key="<?= esc($key, 'attr') ?>"
@@ -243,6 +218,14 @@
                             <?php endif; ?>
                         </span>
                     </a>
+
+                    <?= view('theme/notification_actions', [
+                        'actionUrl'   => base_url('officer/notifications/action'),
+                        'key'         => $key,
+                        'actionLabel' => $actionLabel,
+                        'isSeen'      => $isSeen,
+                        'isMuted'     => $isMuted,
+                    ]) ?>
                 </li>
             <?php endforeach; ?>
         <?php endforeach; ?>

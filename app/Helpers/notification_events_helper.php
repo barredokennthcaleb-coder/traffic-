@@ -654,57 +654,6 @@ if (! function_exists('app_notification_record_payment_event')) {
     }
 }
 
-if (! function_exists('app_notification_record_cancellation_event')) {
-    /**
-     * Announce a cancelled citation. The ticket keeps its original number in
-     * the message for the audit trail even though its rows move to a void id.
-     */
-    function app_notification_record_cancellation_event(
-        string $ticketId,
-        int $violationId,
-        string $driverName,
-        string $reason,
-        string $actor
-    ): void {
-        try {
-            $ticketId = trim($ticketId);
-            if ($violationId <= 0) {
-                return;
-            }
-
-            $display = $ticketId !== '' ? $ticketId : 'record #' . $violationId;
-            $parts   = [];
-            if (trim($reason) !== '') {
-                $parts[] = trim($reason);
-            }
-            if (trim($driverName) !== '') {
-                $parts[] = trim($driverName);
-            }
-
-            app_notification_event([
-                'key'      => app_notification_ticket_key('cancellation.record', (string) $violationId),
-                'category' => 'cancellation',
-                'type'     => 'cancelled',
-                'severity' => 'warning',
-                'title'    => 'Ticket ' . $display . ' cancelled',
-                'message'  => implode(' · ', $parts),
-                'url'      => base_url('penalties/view/' . $violationId),
-                'icon'     => 'bi-x-circle-fill',
-                'actor'    => $actor,
-                'details'  => [
-                    'ticket_id'    => $ticketId,
-                    'violation_id' => $violationId,
-                    'reason'       => trim($reason),
-                ],
-            ]);
-        } catch (\Throwable $e) {
-            log_message('error', 'Unable to record cancellation notification: {message}', [
-                'message' => $e->getMessage(),
-            ]);
-        }
-    }
-}
-
 if (! function_exists('app_notification_login_failure_cache_key')) {
     function app_notification_login_failure_cache_key(string $email, string $ip): string
     {

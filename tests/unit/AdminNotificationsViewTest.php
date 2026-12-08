@@ -123,6 +123,12 @@ final class AdminNotificationsViewTest extends CIUnitTestCase
         $this->assertStringContainsString('notification-menu__unread-dot', $html);
         $this->assertStringContainsString('×2', $html);
         $this->assertStringContainsString('See all notifications', $html);
+
+        // Row actions still post to the admin endpoint after being shared with
+        // the enforcer panel.
+        $decoded = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $this->assertStringContainsString(base_url('notifications/action'), $decoded);
+        $this->assertStringContainsString('data-notification-action="toggle"', $html);
     }
 
     public function testCategoryFilterRendersScopedEmptyState(): void

@@ -10,7 +10,7 @@
         $period_type !== '' ? $period_type : 'yearly',
         $start_date,
         $end_date,
-        ! empty($status_filter) ? $status_filter : 'All Active (Cancelled excluded)',
+        ! empty($status_filter) ? $status_filter : 'All Active',
         $type_filter,
         $all_types
     );
@@ -1936,7 +1936,6 @@
                         <option value="">All Active (Paid &amp; Pending)</option>
                         <option value="Paid"      <?= ($status_filter === 'Paid')      ? 'selected' : '' ?>>Paid only</option>
                         <option value="Pending"   <?= ($status_filter === 'Pending')   ? 'selected' : '' ?>>Pending</option>
-                        <option value="Cancelled" <?= ($status_filter === 'Cancelled') ? 'selected' : '' ?>>Cancelled</option>
                     </select>
                 </div>
 
@@ -2048,22 +2047,18 @@
         <?php
             // Offense status split for the period — the same bar the Violations
             // Summary Report carries, so both reports state the status mix the
-            // same way. Counts cover the report's active offenses; cancelled is
-            // void and excluded unless that status is asked for.
-            $statusPaid      = (int) ($status_counts['Paid'] ?? 0);
-            $statusPending   = (int) ($status_counts['Pending'] ?? 0);
-            $statusCancelled = (int) ($status_counts['Cancelled'] ?? 0);
-            $statusTotal     = $statusPaid + $statusPending + $statusCancelled;
+            // same way. Cancelled citations are void and never counted.
+            $statusPaid    = (int) ($status_counts['Paid'] ?? 0);
+            $statusPending = (int) ($status_counts['Pending'] ?? 0);
+            $statusTotal   = $statusPaid + $statusPending;
 
-            $statusPaidPct      = $statusTotal > 0 ? round(($statusPaid / $statusTotal) * 100, 2) : 0.0;
-            $statusPendingPct   = $statusTotal > 0 ? round(($statusPending / $statusTotal) * 100, 2) : 0.0;
-            $statusCancelledPct = $statusTotal > 0 ? round(($statusCancelled / $statusTotal) * 100, 2) : 0.0;
+            $statusPaidPct    = $statusTotal > 0 ? round(($statusPaid / $statusTotal) * 100, 2) : 0.0;
+            $statusPendingPct = $statusTotal > 0 ? round(($statusPending / $statusTotal) * 100, 2) : 0.0;
 
             // Exact shares for the plotted widths (they must add up to 100%);
             // the printed labels use the rounded figures above.
-            $statusPaidWidth      = $statusTotal > 0 ? $statusPaid / $statusTotal * 100 : 0.0;
-            $statusPendingWidth   = $statusTotal > 0 ? $statusPending / $statusTotal * 100 : 0.0;
-            $statusCancelledWidth = $statusTotal > 0 ? $statusCancelled / $statusTotal * 100 : 0.0;
+            $statusPaidWidth    = $statusTotal > 0 ? $statusPaid / $statusTotal * 100 : 0.0;
+            $statusPendingWidth = $statusTotal > 0 ? $statusPending / $statusTotal * 100 : 0.0;
         ?>
 
         <!-- Offense status distribution: how the period's offenses stand,
@@ -2075,15 +2070,12 @@
                 <span class="status-mix-total"><?= number_format($statusTotal) ?> <?= $statusTotal === 1 ? 'offense' : 'offenses' ?> total</span>
             </div>
             <div class="status-mix-bar" role="img"
-                 aria-label="Settled <?= number_format($statusPaidPct, 2) ?> percent, pending <?= number_format($statusPendingPct, 2) ?> percent, cancelled <?= number_format($statusCancelledPct, 2) ?> percent">
+                 aria-label="Settled <?= number_format($statusPaidPct, 2) ?> percent, pending <?= number_format($statusPendingPct, 2) ?> percent">
                 <?php if ($statusPaid > 0): ?>
                     <span class="status-mix-seg seg-paid" style="width: <?= number_format($statusPaidWidth, 4, '.', '') ?>%;"></span>
                 <?php endif; ?>
                 <?php if ($statusPending > 0): ?>
                     <span class="status-mix-seg seg-pending" style="width: <?= number_format($statusPendingWidth, 4, '.', '') ?>%;"></span>
-                <?php endif; ?>
-                <?php if ($statusCancelled > 0): ?>
-                    <span class="status-mix-seg seg-cancelled" style="width: <?= number_format($statusCancelledWidth, 4, '.', '') ?>%;"></span>
                 <?php endif; ?>
             </div>
             <div class="status-mix-legend">
@@ -2092,9 +2084,6 @@
                 <?php endif; ?>
                 <?php if ($statusPending > 0): ?>
                     <span class="status-mix-item"><span class="status-mix-dot dot-pending"></span>Pending <strong><?= number_format($statusPending) ?></strong> <span class="status-mix-pct">(<?= number_format($statusPendingPct, 2) ?>%)</span></span>
-                <?php endif; ?>
-                <?php if ($statusCancelled > 0): ?>
-                    <span class="status-mix-item"><span class="status-mix-dot dot-cancelled"></span>Cancelled <strong><?= number_format($statusCancelled) ?></strong> <span class="status-mix-pct">(<?= number_format($statusCancelledPct, 2) ?>%)</span></span>
                 <?php endif; ?>
             </div>
         </div>
@@ -2109,7 +2098,7 @@
                 [
                     'no'    => 1,
                     'title' => 'Daily Traffic Apprehension Record',
-                    'note'  => 'One mark per apprehension (ticket) recorded on each day. Cancelled (void) citations are excluded, and a ticket with several offenses counts once.',
+                    'note'  => 'One mark per apprehension (ticket) recorded on each day. A ticket with several offenses counts once.',
                     'key'   => 'tickets',
                     'total' => (int) $daily_sheets['tickets_total'],
                     'foot'  => 'Column total = apprehensions recorded in ' . $daily_sheets['label'] . '.',
@@ -2247,7 +2236,7 @@
                 </tbody>
             </table>
             </div>
-            <p class="text-muted small mb-0 mt-2"><i class="bi bi-info-circle me-1"></i>Cancelled (void) citations are not counted in this summary.</p>
+            <p class="text-muted small mb-0 mt-2"><i class="bi bi-info-circle me-1"></i>Only live citations are counted in this summary.</p>
         </div>
 
         <!-- Section 2: Nature of Violations Breakdown. It travels with the
@@ -2373,7 +2362,6 @@
             <p class="report-annex-note">
                 <strong>Supporting detail</strong> for Report No. <?= esc($reportDoc['reference']) ?> &middot;
                 <?= number_format($annexTickets) ?> citations &middot; <?= number_format($annexOffenses) ?> offenses.
-                Any cancelled (void) offenses appear only when the Cancelled status filter is selected and never add to the amount total.
             </p>
             <div class="report-scroll-hint report-scroll-hint--citations"><i class="bi bi-arrows-move"></i> Swipe the table sideways to see every column</div>
             <div class="table-responsive report-table-scroll report-citations-desktop report-citations-screen">

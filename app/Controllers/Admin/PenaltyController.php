@@ -568,12 +568,9 @@ class PenaltyController extends BaseController
             return redirect()->to(base_url('violators'))->with('error', 'Only pending violations can be cancelled.');
         }
 
-        $reason = $this->request->getPost('reason');
-        $reason = is_string($reason) ? trim($reason) : '';
-        $reason = mb_substr($reason !== '' ? $reason : 'Cancelled by admin', 0, 500);
         $ticketId = trim((string) ($violation['ticket_id'] ?? ''));
 
-        if ($this->violationRecord->cancelViolation($id, $reason)) {
+        if ($this->violationRecord->cancelViolation($id)) {
             $msg = 'Violation cancelled successfully.';
 
             if ($ticketId !== '') {
@@ -581,14 +578,6 @@ class PenaltyController extends BaseController
                     $msg .= ' TCT number ' . tct_display_ticket_id($ticketId) . ' is available for the next new record.';
                 }
             }
-
-            app_notification_record_cancellation_event(
-                $ticketId,
-                (int) $id,
-                (string) ($violation['driver_name'] ?? ''),
-                $reason,
-                (string) (session()->get('full_name') ?? 'Administrator')
-            );
 
             return redirect()->to(base_url('violators'))->with('success', $msg);
         } else {

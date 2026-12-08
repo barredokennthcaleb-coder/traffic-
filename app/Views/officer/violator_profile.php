@@ -599,9 +599,7 @@
                 <?= csrf_field() ?>
                 <div class="modal-body p-4">
                     <p class="fw-bold mb-2">Cancel this citation ticket?</p>
-                    <p class="text-muted small mb-3"><i class="bi bi-info-circle me-1"></i>All infractions printed on the ticket are cancelled together.</p>
-                    <label class="form-label fw-bold">Reason</label>
-                    <textarea class="form-control shadow-sm" name="reason" rows="3" required placeholder="Provide a reason for cancellation..."></textarea>
+                    <p class="text-muted small mb-0"><i class="bi bi-info-circle me-1"></i>All pending infractions printed on the ticket are removed together. This cannot be undone.</p>
                 </div>
                 <div class="modal-footer bg-light border-0">
                     <button type="button" class="btn btn-link text-muted" data-bs-dismiss="modal">Keep Ticket</button>

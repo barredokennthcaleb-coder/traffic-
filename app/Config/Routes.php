@@ -40,6 +40,7 @@ $routes->group('officer', ['filter' => 'officer'], function($routes) {
     // Live payment / repeat-offender feed for the enforcer notification bell.
     $routes->get('notifications/feed', 'Officer\NotificationController::feed');
     $routes->post('notifications/seen', 'Officer\NotificationController::seen');
+    $routes->post('notifications/action', 'Officer\NotificationController::action');
 
     $routes->get('violator-records', 'Officer\OfficerController::violatorRecordsApi');
     $routes->get('violator-profile/(:num)', 'Officer\OfficerController::violatorProfile/$1');
@@ -68,7 +69,11 @@ $routes->group('user', ['filter' => 'auth'], function($routes) {
 $routes->group('', ['filter' => 'admin'], function($routes) {
     $routes->get('dashboard', 'Admin\AdminController::index');
 
-    
+    // The signed-in admin's own account. Only the profile photo is editable.
+    $routes->get('profile', 'Admin\ProfileController::index');
+    $routes->post('profile/photo', 'Admin\ProfileController::updatePhoto');
+    $routes->post('profile/photo/remove', 'Admin\ProfileController::removePhoto');
+
     // Violator registry (every apprehension on record)
     $routes->get('violators', 'Admin\ViolatorController::index');
     // Printable apprehension and sanction report for one violator

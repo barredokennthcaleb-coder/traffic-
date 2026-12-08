@@ -319,10 +319,7 @@
                 <?= csrf_field() ?>
                 <div class="modal-body p-4">
                     <p class="fw-bold">Are you sure you want to cancel this ticket (<?= esc(tct_display_ticket_id($violation['ticket_id'] ?? null)) ?>)?</p>
-                    <div class="mb-3">
-                        <label class="form-label font-weight-bold">Reason for Cancellation</label>
-                        <textarea name="reason" class="form-control shadow-sm" rows="3" required placeholder="Enter reason..."></textarea>
-                    </div>
+                    <p class="text-muted small mb-0">All pending infractions on this ticket will be removed from the record. This cannot be undone.</p>
                 </div>
                 <div class="modal-footer bg-light border-0">
                     <button type="button" class="btn btn-link text-muted" data-bs-dismiss="modal">Close</button>

@@ -148,6 +148,18 @@ final class OfficerNotificationHelperTest extends CIUnitTestCase
         $this->assertStringContainsString('notification-menu__unread-dot', $html);
         $this->assertStringContainsString('data-notification-filter-empty', $html);
 
+        // Row actions use the same menu as the admin bell but post to the
+        // officer endpoint so muting stays scoped to this enforcer's feed.
+        $decoded = html_entity_decode($html, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $this->assertStringContainsString(base_url('officer/notifications/action'), $decoded);
+        $this->assertStringContainsString('data-notification-action="read"', $html);
+        $this->assertStringContainsString('data-notification-action="delete"', $html);
+        $this->assertStringContainsString('data-notification-action="toggle"', $html);
+        $this->assertStringContainsString('Turn off notifications', $html);
+
+        // The payment/warning summary pills were removed from the panel.
+        $this->assertStringNotContainsString('officer-notif__stat', $html);
+
         // User-controlled labels are escaped, and an unsafe target falls back
         // to the officer ledger instead of becoming a script URL.
         $this->assertStringNotContainsString('<script>alert(1)</script>', $html);
