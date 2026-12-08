@@ -156,6 +156,38 @@
                     </tr>
                 </thead>
                 <tbody>
+                    <!-- Placeholder rows for the in-flight swap; CSS reveals them
+                         while the table wrap carries is-updating. -->
+                    <?php for ($sk = 0; $sk < 6; $sk++): ?>
+                        <tr class="vd-skeleton-row" aria-hidden="true">
+                            <td class="vd-cell-violator">
+                                <div class="vd-ledger">
+                                    <div class="vd-sk-identity">
+                                        <span class="vd-sk-avatar"></span>
+                                        <span class="vd-sk-stack">
+                                            <span class="vd-sk-bar vd-sk-bar--name"></span>
+                                            <span class="vd-sk-bar vd-sk-bar--sub"></span>
+                                        </span>
+                                    </div>
+                                    <div class="vd-sk-stack">
+                                        <span class="vd-sk-bar vd-sk-bar--plate"></span>
+                                        <span class="vd-sk-bar vd-sk-bar--sub"></span>
+                                    </div>
+                                    <div class="vd-sk-stack">
+                                        <span class="vd-sk-bar vd-sk-bar--chip"></span>
+                                        <span class="vd-sk-bar vd-sk-bar--sub"></span>
+                                    </div>
+                                    <div class="vd-sk-stack">
+                                        <span class="vd-sk-bar vd-sk-bar--name"></span>
+                                        <span class="vd-sk-bar vd-sk-bar--sub"></span>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="text-end vd-actions-cell">
+                                <span class="vd-sk-bar vd-sk-bar--button"></span>
+                            </td>
+                        </tr>
+                    <?php endfor; ?>
                     <?php if (empty($violators)): ?>
                         <tr>
                             <td colspan="2">
@@ -1140,11 +1172,33 @@ a.vd-state-chip:focus-visible {
 .vd-state-chip,
 .vd-chip-count { font-variant-numeric: tabular-nums; }
 
-/* While a debounced search is in flight the answer on screen stays put and
-   fades back a little, then eases in when it is replaced. Nothing blanks. */
-.vd-table-wrap { transition: opacity .18s ease; }
-.vd-table-wrap.is-updating { opacity: .45; }
+/* While a debounced search, chip or enforcer change is in flight, the rows
+   give way to quiet placeholders shaped like a record, then the answer eases
+   in when it is replaced. Nothing blanks. */
 .vd-table-wrap.is-fresh { animation: vd-swap-in .24s ease both; }
+.vd-skeleton-row { display: none; }
+.vd-table-wrap.is-updating tbody > tr:not(.vd-skeleton-row) { display: none; }
+.vd-table-wrap.is-updating .vd-skeleton-row { display: table-row; }
+.vd-sk-identity { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.vd-sk-stack { display: flex; flex: 1 1 auto; flex-direction: column; gap: 7px; min-width: 0; }
+.vd-sk-avatar,
+.vd-sk-bar {
+    background: var(--surface-muted);
+    animation: vd-sk-pulse 1.4s ease-in-out infinite;
+}
+.vd-sk-avatar { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; }
+.vd-sk-bar { display: inline-block; height: 9px; border-radius: 999px; }
+.vd-sk-bar--name   { width: 62%; }
+.vd-sk-bar--sub    { width: 45%; height: 8px; }
+.vd-sk-bar--plate  { width: 72px; height: 20px; border-radius: 7px; }
+.vd-sk-bar--chip   { width: 96px; height: 20px; }
+.vd-sk-bar--button { width: 64px; height: 30px; border-radius: 9px; }
+[data-bs-theme="dark"] .vd-sk-avatar,
+[data-bs-theme="dark"] .vd-sk-bar { background: #1e293b; }
+@keyframes vd-sk-pulse {
+    0%, 100% { opacity: .45; }
+    50%      { opacity: 1; }
+}
 @keyframes vd-swap-in {
     from { opacity: .55; transform: translateY(4px); }
     to   { opacity: 1; transform: none; }
@@ -1187,6 +1241,8 @@ a.vd-state-chip:focus-visible {
     .vd-chip { flex: 0 0 auto; height: 44px; padding: 0 11px; gap: 6px; }
 
     .vd-table tbody tr { padding: 4px 0; }
+    /* Phone cards stack, so the skeleton rows stack the same way. */
+    .vd-table-wrap.is-updating .vd-skeleton-row { display: block; }
 }
 
 /* 320-360px phones: dropping the icons keeps all three common filters
@@ -1217,6 +1273,8 @@ a.vd-state-chip:focus-visible {
     .vd-btn-add--danger:hover .vd-add-warn,
     .vd-btn-add--danger:focus-visible .vd-add-warn { animation: none !important; }
     .vd-table-wrap.is-fresh { animation: none; }
+    .vd-sk-avatar,
+    .vd-sk-bar { animation: none; }
 }
 
     /* TCT citation form — shared with the enforcer ticket */
@@ -1242,6 +1300,7 @@ a.vd-state-chip:focus-visible {
     const markBusy = function (busy) {
         document.querySelectorAll('.vd-table-wrap').forEach(function (el) {
             el.classList.toggle('is-updating', busy);
+            el.setAttribute('aria-busy', busy ? 'true' : 'false');
         });
     };
 
