@@ -116,28 +116,16 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
         $this->assertSame(1, substr_count($sidebar, "base_url('inspections')"));
         $this->assertSame(1, substr_count($sidebar, "base_url('users')"));
         $this->assertSame(0, substr_count($sidebar, "base_url('password-reset-requests')"));
-        $this->assertSame(1, substr_count($sidebar, "base_url('email-delivery')"));
+        $this->assertSame(0, substr_count($sidebar, "base_url('email-delivery')"));
         $this->assertSame(1, substr_count($sidebar, "base_url('settings/support-contact')"));
         $this->assertSame(1, substr_count($sidebar, "base_url('settings/backup')"));
 
         $this->assertMatchesRegularExpression(
-            '/\$onSettings\s*=\s*\$onViolationTypes\s*\|\|\s*\$onUsers\s*\|\|\s*\$onInspections\s*\|\|\s*\$onPasswordReqs\s*\|\|\s*\$onEmailDelivery\s*\|\|\s*\$onSupportContact\s*\|\|\s*\$onBackup;/',
+            '/\$onSettings\s*=\s*\$onViolationTypes\s*\|\|\s*\$onUsers\s*\|\|\s*\$onInspections\s*\|\|\s*\$onSupportContact\s*\|\|\s*\$onBackup;/',
             $sidebar
         );
         $this->assertStringContainsString('aria-expanded="<?= $onSettings', $sidebar);
         $this->assertStringContainsString('id="settingsSubmenu"', $sidebar);
-    }
-
-    public function testPasswordRequestsMovedIntoUserManagement(): void
-    {
-        $users = (string) file_get_contents(APPPATH . 'Views/admin/users/index.php');
-
-        // The review queue remains reachable, but its entry point is the user
-        // directory so the sidebar does not grow another permanent row.
-        $this->assertStringContainsString('Password Requests', $users);
-        $this->assertStringContainsString('$pendingPasswordRequests', $users);
-        $this->assertStringContainsString('rounded-pill text-bg-danger', $users);
-        $this->assertStringContainsString('href="<?= esc($requestsPath) ?>"', $users);
     }
 
     public function testHamburgerWorksAfterAnInPlaceNavigation(): void
@@ -229,6 +217,23 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
         // forced Dashboard and similar safe links through a full document load.
         $this->assertStringNotContainsString("hasAttribute('onclick')", $engine);
         $this->assertStringContainsString('data-nav-href', $engine);
+    }
+
+    public function testNotificationTabsDoNotSwallowPanelClicks(): void
+    {
+        $layout = $this->layout();
+
+        // applyFilter() stamps data-notification-filter on the whole menu, so a
+        // bare closest('[data-notification-filter]') matches every click inside
+        // the panel, calls preventDefault() and kills the row action forms.
+        $this->assertStringContainsString(
+            "event.target.closest('.notification-menu__tab[data-notification-filter]')",
+            $layout
+        );
+        $this->assertStringNotContainsString(
+            "event.target.closest('[data-notification-filter]')",
+            $layout
+        );
     }
 
     public function testPrefetchIsDrivenByExplicitIntentOnly(): void

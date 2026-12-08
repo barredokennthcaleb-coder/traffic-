@@ -713,12 +713,11 @@ $usersPath = $routePath('users');
                             <i class="bi bi-shield-check fs-5" aria-hidden="true"></i>
                         </div>
                         <div>
-                            <h6 class="fw-bold text-dark mb-1">The system creates the first password</h6>
+                            <h6 class="fw-bold text-dark mb-1">The account starts with a placeholder password</h6>
                             <p class="text-muted small mb-2">
-                                No password is chosen or shown here. After saving, a one-time setup code appears once.
-                                Hand it to the account owner; they will choose their own private password on the
-                                Forgot Password page. The code expires in
-                                <?= (int) \App\Libraries\RecoveryCodeService::SETUP_CODE_TTL_HOURS ?> hours and can be used only once.
+                                No password is chosen here. After saving, use <strong>Change password</strong> in the
+                                account's row actions to set one, then hand it to the owner. You can set a new one
+                                whenever they ask.
                             </p>
                             <span class="small text-muted">
                                 Want the fastest setup? Use <strong>Add New User</strong> from the directory to register a Gmail account in one step.

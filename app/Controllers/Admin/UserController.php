@@ -3,9 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
-use App\Libraries\RecoveryCodeService;
 use App\Libraries\RememberMe;
-use App\Models\PasswordResetRequestModel;
 use App\Models\UserModel;
 use App\Models\ViolatorRecord;
 
@@ -109,22 +107,6 @@ class UserController extends BaseController
                 ->groupEnd();
         }
 
-        // The review queue no longer has its own sidebar row. Surface the
-        // pending count here so it is still visible from the screen admins use
-        // to manage accounts.
-        $pendingPasswordRequests = 0;
-        if (! $isPartial) {
-            try {
-                $pendingPasswordRequests = (new PasswordResetRequestModel())
-                    ->where('status', 'pending')
-                    ->countAllResults();
-            } catch (\Throwable $e) {
-                log_message('error', 'Pending password request count could not be read: {message}', [
-                    'message' => $e->getMessage(),
-                ]);
-            }
-        }
-
         $data = [
             'title'                   => 'User Management',
             'selectedRole'            => $role,
@@ -132,7 +114,6 @@ class UserController extends BaseController
             'selectedSearch'          => $search,
             'dutyStatuses'            => self::DUTY_STATUSES,
             'stats'                   => $stats,
-            'pendingPasswordRequests' => $pendingPasswordRequests,
             'users'                   => $this->userModel->paginate(10, 'users'),
             'pager'                   => $this->userModel->pager,
         ];
@@ -415,11 +396,10 @@ class UserController extends BaseController
     /**
      * Register a Gmail account from the User Management directory modal.
      *
-     * Privacy by design: the administrator never chooses, sees, or stores a
-     * password. A long random secret is hashed by UserModel, and the owner
-     * sets their own private password with a one-time setup code. Profile
-     * details are entirely opt-in and blank fields are stored as null, so
-     * no personal data is kept that was not explicitly entered.
+     * The administrator creates the account, then sets a usable password from
+     * the user's row actions and hands it to the owner. Profile details are
+     * entirely opt-in and blank fields are stored as null, so no personal data
+     * is kept that was not explicitly entered.
      */
     public function registerGmail()
     {
@@ -517,11 +497,9 @@ class UserController extends BaseController
             return $this->registrationErrorResponse($errors);
         }
 
-        // Privacy: the admin cannot set or learn the password. A random
-        // secret is hashed by UserModel; only the owner can choose a real
-        // password by redeeming the one-time setup code below.
-        $password  = bin2hex(random_bytes(24));
-        $setupCode = strtoupper(implode('-', str_split(bin2hex(random_bytes(6)), 4)));
+        // The account gets an unguessable placeholder password. The admin sets
+        // a usable password from the row actions before handing it over.
+        $password = bin2hex(random_bytes(24));
 
         // Normalize optional details to null so blank inputs leave no data.
         $cleanOptional = static function ($value): ?string {
@@ -560,9 +538,6 @@ class UserController extends BaseController
             'license_number'       => $license,
             'assigned_station'     => $assignedStation,
             'assigned_area'        => $assignedArea,
-            'recovery_code_hash'       => password_hash($this->normalizeRecoveryCode($setupCode), PASSWORD_DEFAULT),
-            'recovery_code_set_at'     => date('Y-m-d H:i:s'),
-            'recovery_code_expires_at' => date('Y-m-d H:i:s', strtotime('+' . RecoveryCodeService::SETUP_CODE_TTL_HOURS . ' hours')),
         ];
 
         if (! $this->userModel->save($data)) {
@@ -597,14 +572,13 @@ class UserController extends BaseController
             ]
         );
 
-        // AJAX: the directory modal shows the code once, with copy buttons.
-        // Never let a proxy or the browser cache a one-time credential.
+        // AJAX: account details only. No credential is ever returned.
         if ($this->request->isAJAX()) {
             $this->response->setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 
             return $this->response->setJSON([
                 'success'   => true,
-                'message'   => 'Gmail account registered.',
+                'message'   => 'Gmail account registered. Set a password from the user\'s row actions.',
                 'user'      => [
                     'id'        => $userId,
                     'username'  => $data['username'],
@@ -612,22 +586,10 @@ class UserController extends BaseController
                     'role'      => $role,
                     'full_name' => $fullName,
                 ],
-                'setup_code'           => $setupCode,
-                'login_url'            => parse_url(base_url('login'), PHP_URL_PATH) ?: '/login',
-                'forgot_password_url'  => parse_url(base_url('forgot-password'), PHP_URL_PATH) ?: '/forgot-password',
             ]);
         }
 
-        // No-JS fallback: reuse the one-time code banner on the directory.
-        session()->setFlashdata('recovery_code_once', [
-            'username'           => $data['username'],
-            'code'               => $setupCode,
-            'expires_at_display' => \App\Libraries\RecoveryCodeService::displayTime(
-                date('Y-m-d H:i:s', strtotime('+' . RecoveryCodeService::SETUP_CODE_TTL_HOURS . ' hours'))
-            ),
-        ]);
-
-        $flash = 'Gmail account registered. Hand the one-time setup code to ' . $data['username'] . '.';
+        $flash = 'Gmail account registered. Set a password for ' . $data['username'] . ' from the row actions.';
 
         return redirect()->to($this->usersPath() . '?role=' . $role)->with('success', $flash);
     }
@@ -815,20 +777,14 @@ class UserController extends BaseController
 
         $role = (string) ($this->request->getPost('role') ?: $defaultRole);
 
-        // Administrators never choose or see the account password. A random
-        // value is stored so the account cannot be signed into until the
-        // owner sets a private password with the one-time setup code below.
-        $password    = bin2hex(random_bytes(24));
-        $setupCode   = RecoveryCodeService::generateCode();
-        $setupExpires = date('Y-m-d H:i:s', strtotime('+' . RecoveryCodeService::SETUP_CODE_TTL_HOURS . ' hours'));
+        // The account gets an unguessable placeholder password. The admin sets
+        // a usable password from the row actions before handing it over.
+        $password = bin2hex(random_bytes(24));
 
         $data = array_merge($this->accountFieldsFromPost(), [
             'password'                 => $password,
             'role'                     => $role,
             'status'                   => 'active',
-            'recovery_code_hash'       => password_hash($this->normalizeRecoveryCode($setupCode), PASSWORD_DEFAULT),
-            'recovery_code_set_at'     => date('Y-m-d H:i:s'),
-            'recovery_code_expires_at' => $setupExpires,
         ]);
 
         if ($this->userModel->save($data)) {
@@ -847,14 +803,9 @@ class UserController extends BaseController
                 ]
             );
 
-            session()->setFlashdata('recovery_code_once', [
-                'username'           => $data['username'],
-                'code'               => $setupCode,
-                'expires_at_display' => RecoveryCodeService::displayTime($setupExpires),
-            ]);
+            session()->setFlashdata('success', 'User created. Set a password from the account\'s row actions before handing it over.');
 
-            return redirect()->to($this->usersPath() . ($data['role'] ? '?role=' . $data['role'] : ''))
-                ->with('success', 'User created. Hand the one-time setup code to the account owner.');
+            return redirect()->to($this->usersPath() . ($data['role'] ? '?role=' . $data['role'] : ''));
         } else {
             return redirect()->back()->withInput()->with('errors', $this->userModel->errors());
         }
@@ -985,9 +936,9 @@ class UserController extends BaseController
      *
      * The administrator types the password and hands it to the owner. The
      * current password is not required, but the change is recorded as a
-     * security event, the owner is emailed, every outstanding recovery code
-     * and backup password is burned, and auth_version is bumped so any open
-     * session or remember-me token stops working.
+     * security event, every outstanding recovery credential and backup
+     * password is burned, and auth_version is bumped so any open session or
+     * remember-me token stops working.
      */
     public function changePassword($id = null)
     {
@@ -1036,30 +987,14 @@ class UserController extends BaseController
 
         RememberMe::revoke((int) $id);
 
-        // A waiting recovery request is moot once the admin has set the
-        // password directly; close it so the review queue stays honest.
-        (new RecoveryCodeService())->markCompletedForUser((int) $id);
-
         $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
         $ipAddress = (string) $this->request->getIPAddress();
-        $changedAt = date('Y-m-d H:i:s');
 
         log_message('info', 'Password changed for user {id} by admin {admin} from IP {ip}.', [
             'id'    => (int) $id,
             'admin' => session()->get('id'),
             'ip'    => $ipAddress,
         ]);
-
-        // Best-effort alert to the account owner; delivery problems must not
-        // undo a change that already happened.
-        try {
-            (new \App\Libraries\EmailDeliveryService())->sendPasswordChanged($user, $changedAt, $ipAddress);
-        } catch (\Throwable $e) {
-            log_message('error', 'Password-changed email could not be sent for user {id}: {message}', [
-                'id'      => (int) $id,
-                'message' => $e->getMessage(),
-            ]);
-        }
 
         app_notification_record_security_event(
             'account-password-changed',
@@ -1137,120 +1072,6 @@ class UserController extends BaseController
         } else {
             return redirect()->back()->with('error', 'Failed to delete user.');
         }
-    }
-
-    /**
-     * Issue a one-time recovery code for an account.
-     *
-     * The administrator must explicitly confirm that the account owner's
-     * identity was verified. The code is emailed to the registered Gmail
-     * address. If that delivery fails, the code is invalidated and the request
-     * is returned to the pending queue; the plaintext is never shown or
-     * handed over. Every code still gets a request record so there is an
-     * audit trail even for walk-in requests.
-     */
-    public function generateRecoveryCode($id = null)
-    {
-        $user = $this->userModel->find($id);
-
-        if (! $user) {
-            if ($this->request->isAJAX()) {
-                return $this->response->setJSON(['success' => false, 'message' => 'User not found.']);
-            }
-
-            return redirect()->to($this->usersPath())->with('error', 'User not found.');
-        }
-
-        // The checkbox is enforced server-side, not merely by the browser.
-        if ((string) $this->request->getPost('verified_identity') !== '1') {
-            $message = 'Confirm that you verified the account owner\'s identity before generating a code.';
-
-            if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(422)->setJSON([
-                    'success' => false,
-                    'message' => $message,
-                ]);
-            }
-
-            return redirect()->to($this->usersPath())->with('error', $message);
-        }
-
-        // A second click must not invalidate a code that was just emailed.
-        $throttler = \Config\Services::throttler();
-        $throttleKey = 'recovery-generate-' . (int) $user['id'];
-
-        if (! $throttler->check($throttleKey, 1, MINUTE)) {
-            $message = 'A recovery code was generated for this account very recently. Please wait a minute before generating another.';
-
-            if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(429)->setJSON([
-                    'success' => false,
-                    'message' => $message,
-                ]);
-            }
-
-            return redirect()->to($this->usersPath())->with('error', $message);
-        }
-
-        $adminName = trim((string) (session()->get('full_name') ?? session()->get('username') ?? 'An administrator'));
-        $adminId   = (int) session()->get('id');
-        $result    = (new RecoveryCodeService())->generateDirect((int) $user['id'], $adminId, $adminName);
-
-        if (! $result['ok']) {
-            if ($this->request->isAJAX()) {
-                return $this->response->setStatusCode(422)->setJSON([
-                    'success' => false,
-                    'message' => $result['message'],
-                ]);
-            }
-
-            return redirect()->to($this->usersPath())->with('error', $result['message']);
-        }
-
-        app_notification_record_security_event(
-            'recovery-code-generated',
-            'Recovery code generated',
-            $adminName . ' generated a new one-time recovery code for ' . $user['username'] . ' (' . $user['email'] . '). '
-                . 'It was emailed to ' . $result['email_masked'] . '.',
-            [
-                'user_id' => (int) $user['id'],
-                'email'   => (string) $user['email'],
-                'role'    => (string) ($user['role'] ?? ''),
-                'url'     => base_url('password-reset-requests') . '#request-' . (int) ($result['request_id'] ?? 0),
-                'icon'    => 'bi-life-preserver',
-                'details' => [
-                    'action'      => 'recovery-code-generated',
-                    'request_id'  => (int) ($result['request_id'] ?? 0),
-                    'email_sent'  => true,
-                ],
-            ],
-            'warning'
-        );
-
-        // AJAX: the code is only ever delivered by email. The response never
-        // contains the plaintext code.
-        if ($this->request->isAJAX()) {
-            return $this->response->setJSON([
-                'success'            => true,
-                'username'           => $user['username'],
-                'email_sent'         => true,
-                'email_masked'       => $result['email_masked'],
-                'expires_at_display' => $result['expires_at_display'],
-                'message'            => $result['message'],
-            ]);
-        }
-
-        return redirect()->to($this->usersPath() . ($user['role'] ? '?role=' . $user['role'] : ''))
-            ->with('success', 'A recovery code was emailed to ' . $result['email_masked'] . '.');
-    }
-
-    /**
-     * Upper-case, dashless form used for hashing and comparisons, so a code
-     * is accepted whether it is typed with or without the dashes.
-     */
-    private function normalizeRecoveryCode(string $code): string
-    {
-        return strtoupper((string) preg_replace('/[^A-Za-z0-9]/', '', $code));
     }
 
     /**

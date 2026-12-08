@@ -44,13 +44,17 @@ class AddArchiveToPasswordResetRequests extends Migration
             ]);
         }
 
-        $this->forge->addKey(
-            ['archived_at', 'status', 'requested_at'],
-            false,
-            false,
-            'idx_pwd_reset_archived'
-        );
-        $this->forge->processIndexes('password_reset_requests');
+        $indexes = $this->db->getIndexData('password_reset_requests');
+
+        if (! isset($indexes['idx_pwd_reset_archived'])) {
+            $this->forge->addKey(
+                ['archived_at', 'status', 'requested_at'],
+                false,
+                false,
+                'idx_pwd_reset_archived'
+            );
+            $this->forge->processIndexes('password_reset_requests');
+        }
     }
 
     public function down()

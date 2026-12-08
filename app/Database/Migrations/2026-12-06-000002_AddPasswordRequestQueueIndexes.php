@@ -19,23 +19,31 @@ class AddPasswordRequestQueueIndexes extends Migration
     public function up()
     {
         if ($this->db->tableExists('password_reset_requests')) {
-            $this->forge->addKey(
-                ['status', 'requested_at'],
-                false,
-                false,
-                'idx_pwd_reset_status_requested'
-            );
-            $this->forge->processIndexes('password_reset_requests');
+            $indexes = $this->db->getIndexData('password_reset_requests');
+
+            if (! isset($indexes['idx_pwd_reset_status_requested'])) {
+                $this->forge->addKey(
+                    ['status', 'requested_at'],
+                    false,
+                    false,
+                    'idx_pwd_reset_status_requested'
+                );
+                $this->forge->processIndexes('password_reset_requests');
+            }
         }
 
         if ($this->db->tableExists('users')) {
-            $this->forge->addKey(
-                ['role', 'status'],
-                false,
-                false,
-                'idx_users_role_status'
-            );
-            $this->forge->processIndexes('users');
+            $indexes = $this->db->getIndexData('users');
+
+            if (! isset($indexes['idx_users_role_status'])) {
+                $this->forge->addKey(
+                    ['role', 'status'],
+                    false,
+                    false,
+                    'idx_users_role_status'
+                );
+                $this->forge->processIndexes('users');
+            }
         }
     }
 

@@ -13,7 +13,7 @@ use App\Models\UserModel;
  * never signed out. A separate, HttpOnly cookie holds a random token whose
  * hash is stored in the database; the RestoreSession filter quietly rebuilds
  * the session from it on the next request. Only an explicit logout (or a
- * password reset) revokes the token.
+ * password change) revokes the token.
  */
 class RememberMe
 {
@@ -141,7 +141,7 @@ class RememberMe
 
     /**
      * Revoke every persistent session for this user and drop the cookie.
-     * Called only from explicit logout and password reset.
+     * Called only from explicit logout and password changes.
      */
     public static function revoke(?int $userId = null): void
     {

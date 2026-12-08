@@ -845,8 +845,8 @@
             <div>
                 <h1 class="sc-title">Support Contact</h1>
                 <p class="sc-subtitle">
-                    Choose the public helpdesk details shown on the sign-in and account recovery screens.
-                    This page publishes contact links only — never passwords, API keys, or recovery codes.
+                    Choose the public helpdesk details shown on the sign-in screen.
+                    This page publishes contact links only — never passwords or API keys.
                 </p>
                 <?php if ($hasSaved): ?>
                     <p class="sc-live-meta">
@@ -901,7 +901,7 @@
                     <div class="fw-bold">You are setting up the shared public contact details.</div>
                     <div class="small mt-1">
                         The fields below are prefilled from the current fallback. Saving creates the shared record
-                        that the sign-in and recovery pages will use from then on.
+                        that the sign-in page will use from then on.
                     </div>
                 </div>
             </div>
@@ -969,7 +969,7 @@
                                            placeholder="Helpdesk Administrator"
                                            aria-describedby="display_name_help">
                                     <div class="form-text" id="display_name_help">
-                                        Shown on the recovery page beside the contact details.
+                                        Shown on the sign-in page beside the contact details.
                                     </div>
                                     <?php if ($errorText('display_name') !== ''): ?>
                                         <div class="invalid-feedback d-block"><?= esc($errorText('display_name')) ?></div>
@@ -1120,7 +1120,7 @@
                                         <i class="bi bi-shield-lock" aria-hidden="true"></i>
                                         <div>
                                             These details are published publicly. Never put passwords, API keys,
-                                            App Passwords, or recovery codes here. Integration secrets belong in
+                                            or App Passwords here. Integration secrets belong in
                                             <code>.env</code> or the dedicated encrypted settings page.
                                         </div>
                                     </div>
@@ -1136,7 +1136,7 @@
                             <div class="sc-form-actions">
                                 <div class="sc-form-actions-copy">
                                     <i class="bi bi-info-circle" aria-hidden="true"></i>
-                                    <span>Publishing updates the sign-in and recovery pages immediately.</span>
+                                    <span>Publishing updates the sign-in page immediately.</span>
                                 </div>
                                 <div class="d-flex flex-wrap align-items-center gap-2">
                                     <?php if ($hasSaved): ?>
@@ -1319,24 +1319,9 @@
                     <details class="sc-disclosure">
                         <summary>Privacy and security</summary>
                         <p>
-                            These details are public. Never put passwords, API keys, App Passwords, or
-                            one-time recovery codes here. Password-recovery email uses a separate system
-                            sender.
+                            These details are public. Never put passwords, API keys, or App Passwords here.
                         </p>
                     </details>
-                </div>
-            </div>
-
-            <div class="card sc-card mt-4">
-                <div class="card-body">
-                    <h6 class="mb-2">Password recovery email</h6>
-                    <p class="small text-muted mb-3">
-                        Recovery codes use a different sender from the public help channels. Manage that
-                        sender separately on the Password Recovery Email page.
-                    </p>
-                    <a class="sc-system-link" href="<?= base_url('email-delivery') ?>">
-                        Open Password Recovery Email <i class="bi bi-arrow-right" aria-hidden="true"></i>
-                    </a>
                 </div>
             </div>
         </div>

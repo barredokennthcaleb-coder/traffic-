@@ -304,118 +304,126 @@
         background: #ffffff;
         border-bottom: 1px solid #f1f5f9;
     }
-    .btn-filter-chip {
-        background: #ffffff;
+    /* ── STATUS FILTER RAIL ──
+       One segmented rail instead of three loose pills: the track holds the
+       filters together and the active chip is a raised colour fill. Same
+       build as the admin violators registry. Each status keeps its colour
+       on the label, icon and count badge, so the filter and the rows it
+       shows read as one palette. */
+    .ledger-filter-chips {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 3px;
+        padding: 4px;
+        border-radius: 999px;
         border: 1px solid #e2e8f0;
-        color: #475569;
-        font-weight: 600;
+        background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+        box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .btn-filter-chip {
+        background: transparent;
+        border: 1px solid transparent;
+        color: #64748b;
+        font-weight: 700;
         font-size: 0.82rem;
-        border-radius: 20px;
-        padding: 0.35rem 0.85rem;
-        transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+        border-radius: 999px;
+        padding: 0 13px;
+        height: 36px;
+        transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
+        justify-content: center;
+        gap: 7px;
+        line-height: 1;
+        box-shadow: none;
+        white-space: nowrap;
     }
+    .btn-filter-chip > i {
+        font-size: 0.82rem;
+        opacity: 0.95;
+        color: currentColor;
+        transition: color 0.18s ease, opacity 0.18s ease;
+    }
+    /* The status colour is visible before selection; the rail itself stays
+       quiet so the active chip is the only strong fill. */
+    .btn-filter-all { color: #1d4ed8; }
+    .btn-filter-pending { color: #b91c1c; }
+    .btn-filter-paid { color: #047857; }
     .btn-filter-chip:hover {
-        background: #eff6ff;
-        border-color: #93c5fd;
-        color: #0066ff;
+        background: #ffffff;
+        color: #0f172a;
+        box-shadow: 0 2px 7px rgba(15, 23, 42, 0.12);
         transform: translateY(-1px);
     }
-    .btn-filter-chip.active,
-    .btn-filter-all.active,
-    .btn-filter-chip.active:hover,
-    .btn-filter-all.active:hover,
-    .btn-filter-chip.active:focus-visible,
-    .btn-filter-all.active:focus-visible {
-        background: #0066ff;
-        border-color: #0066ff;
-        color: #ffffff;
-        box-shadow: 0 2px 8px rgba(0, 102, 255, 0.32);
-    }
-    .btn-filter-all .badge {
-        background: #e2e8f0;
-        color: #475569;
+    .btn-filter-all:hover { color: #1d4ed8; }
+    .btn-filter-pending:hover { color: #b91c1c; }
+    .btn-filter-paid:hover { color: #047857; }
+    .btn-filter-chip:active { transform: translateY(0) scale(0.98); }
+    .btn-filter-chip:focus-visible {
+        outline: 2px solid #2563eb;
+        outline-offset: 2px;
     }
     .btn-filter-chip .badge {
-        font-size: 0.76rem;
-        font-weight: 700;
+        font-size: 0.71rem;
+        font-weight: 800;
         min-width: 22px;
         height: 20px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         padding: 0 6px;
-        border-radius: 10px;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        background: rgba(15, 23, 42, 0.06);
+        color: #475569;
+        font-variant-numeric: tabular-nums;
+        transition: background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease;
     }
+    .btn-filter-all .badge { background: #dbeafe; color: #1d4ed8; border-color: #bfdbfe; }
+    .btn-filter-pending .badge { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+    .btn-filter-paid .badge { background: #d1fae5; color: #047857; border-color: #a7f3d0; }
+    .btn-filter-chip.active,
+    .btn-filter-all.active,
+    .btn-filter-chip.active:hover,
+    .btn-filter-all.active:hover,
+    .btn-filter-chip.active:focus-visible,
+    .btn-filter-all.active:focus-visible {
+        color: #ffffff;
+        border-color: transparent;
+        animation: filter-chip-settle 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    }
+    .btn-filter-chip.active > i { opacity: 1; color: #ffffff; }
     .btn-filter-chip.active .badge {
-        background: rgba(255, 255, 255, 0.28) !important;
+        /* A dark inset counter keeps the 12px number at 4.5:1 or better on
+           every active gradient, instead of white-on-a-lighter-tint. */
+        background: rgba(15, 23, 42, 0.24) !important;
         color: #ffffff !important;
-        border: none !important;
+        border-color: rgba(255, 255, 255, 0.16) !important;
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16);
     }
-    /* One palette for the three filters: blue = all, red = pending,
-       emerald = paid. The chip and the rows it filters share a colour. */
-    .btn-filter-all:not(.active) {
-        background: #eff6ff;
-        border-color: #bfdbfe;
-        color: #1d4ed8;
-    }
-    .filter-badge-pending {
-        background: #fecaca;
-        color: #991b1b;
-        border: 1px solid #f87171;
-    }
-    .btn-filter-pending:not(.active) {
-        background: #fef2f2;
-        border-color: #fca5a5;
-        color: #b91c1c;
-    }
-    .btn-filter-pending:hover {
-        background: #fee2e2;
-        border-color: #f87171;
-        color: #991b1b;
+    .btn-filter-all.active,
+    .btn-filter-all.active:hover,
+    .btn-filter-all.active:focus-visible {
+        background: linear-gradient(135deg, #2563eb, #1d4ed8);
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.25);
     }
     .btn-filter-pending.active,
     .btn-filter-pending.active:hover,
     .btn-filter-pending.active:focus-visible {
-        background: #dc2626;
-        border-color: #dc2626;
-        color: #ffffff;
-        box-shadow: 0 3px 10px rgba(220, 38, 38, 0.25);
-    }
-    .btn-filter-pending.active .badge {
-        background: rgba(255, 255, 255, 0.28) !important;
-        color: #ffffff !important;
-        border: none !important;
-    }
-    .filter-badge-paid {
-        background: #ecfdf5;
-        color: #065f46;
-        border: 1px solid #a7f3d0;
-    }
-    .btn-filter-paid:not(.active) {
-        background: #ecfdf5;
-        border-color: #a7f3d0;
-        color: #047857;
-    }
-    .btn-filter-paid:hover {
-        background: #d1fae5;
-        border-color: #6ee7b7;
-        color: #065f46;
+        background: linear-gradient(135deg, #dc2626, #991b1b);
+        box-shadow: 0 4px 12px rgba(220, 38, 38, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.25);
     }
     .btn-filter-paid.active,
     .btn-filter-paid.active:hover,
     .btn-filter-paid.active:focus-visible {
-        background: linear-gradient(135deg, #10b981, #059669);
-        border-color: #059669;
-        color: #ffffff;
-        box-shadow: 0 3px 10px rgba(5, 150, 105, 0.32);
+        background: linear-gradient(135deg, #047857, #065f46);
+        box-shadow: 0 4px 12px rgba(4, 120, 87, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.25);
     }
-    .btn-filter-paid.active .badge {
-        background: rgba(255, 255, 255, 0.28) !important;
-        color: #ffffff !important;
-        border: none !important;
+    @keyframes filter-chip-settle {
+        0%   { transform: scale(0.94); }
+        60%  { transform: scale(1.03); }
+        100% { transform: scale(1); }
     }
 
     /* ── LEDGER STATUS CHIPS ──
@@ -1524,7 +1532,7 @@
     [data-bs-theme="dark"] .officer-violations-table .btn-ledger-view--danger .bi-eye { color: #fca5a5 !important; }
     [data-bs-theme="dark"] .btn-ledger-warn-sign { color: #fca5a5; }
     [data-bs-theme="dark"] .ledger-add-warn { background: #0f172a; border-color: #7f1d1d; }
-    [data-bs-theme="dark"] .filter-badge-paid { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.35); color: #34d399; }
+
     [data-bs-theme="dark"] .btn-action-icon { background: #1e293b; border-color: #334155; color: #94a3b8; }
     [data-bs-theme="dark"] .btn-action-more:hover { background: #334155; color: #f8fafc; }
     [data-bs-theme="dark"] .modern-search-input { background: #1e293b !important; border-color: #334155 !important; color: #f8fafc !important; }
@@ -1568,73 +1576,53 @@
         background: #334155 !important;
         color: #f8fafc !important;
     }
-    /* The status chips keep their light pill styling, and the count badges
-       inside them are tinted rather than solid, so on a dark screen they sat
-       on white and washed out. */
-    [data-bs-theme="dark"] .btn-filter-chip:not(.active),
-    [data-bs-theme="dark"] .btn-filter-all:not(.active) {
-        background: #1e293b;
-        border-color: #334155;
-        color: #cbd5e1;
+    /* Dark theme: the rail sits a shade above the card; the status colours
+       stay in the labels, icons and count badges, and the active chip keeps
+       its solid fill so the current section survives the dark surface. */
+    [data-bs-theme="dark"] .ledger-filter-chips {
+        background: linear-gradient(180deg, rgba(30, 41, 59, 0.7) 0%, rgba(15, 23, 42, 0.35) 100%);
+        border-color: #1e293b;
+        box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 1px 2px rgba(0, 0, 0, 0.2);
     }
-    [data-bs-theme="dark"] .btn-filter-chip:not(.active):hover,
-    [data-bs-theme="dark"] .btn-filter-all:not(.active):hover {
-        background: #334155;
-        border-color: #60a5fa;
-        color: #bfdbfe;
+    [data-bs-theme="dark"] .btn-filter-chip:not(.active) {
+        background: transparent;
+        border-color: transparent;
+    }
+    [data-bs-theme="dark"] .btn-filter-all:not(.active) { color: #93c5fd; }
+    [data-bs-theme="dark"] .btn-filter-pending:not(.active) { color: #fca5a5; }
+    [data-bs-theme="dark"] .btn-filter-paid:not(.active) { color: #6ee7b7; }
+    [data-bs-theme="dark"] .btn-filter-chip:not(.active):hover {
+        background: #1e293b;
+        border-color: transparent;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+    [data-bs-theme="dark"] .btn-filter-all:not(.active):hover { color: #bfdbfe; }
+    [data-bs-theme="dark"] .btn-filter-pending:not(.active):hover { color: #fecaca; }
+    [data-bs-theme="dark"] .btn-filter-paid:not(.active):hover { color: #a7f3d0; }
+    [data-bs-theme="dark"] .btn-filter-chip .badge {
+        background: rgba(148, 163, 184, 0.16);
+        color: #cbd5e1;
+        border-color: transparent;
     }
     [data-bs-theme="dark"] .btn-filter-all .badge {
-        background: #334155;
-        color: #cbd5e1;
-    }
-    [data-bs-theme="dark"] .btn-filter-all:not(.active) {
-        background: rgba(59, 130, 246, 0.12);
-        border-color: rgba(96, 165, 250, 0.35);
+        background: rgba(59, 130, 246, 0.18);
         color: #93c5fd;
+        border-color: rgba(96, 165, 250, 0.35);
     }
-    [data-bs-theme="dark"] .filter-badge-pending {
-        background: rgba(239, 68, 68, 0.18);
-        border-color: rgba(248, 113, 113, 0.4);
+    [data-bs-theme="dark"] .btn-filter-pending .badge {
+        background: rgba(239, 68, 68, 0.2);
         color: #fca5a5;
-    }
-    [data-bs-theme="dark"] .btn-filter-pending:not(.active) {
-        background: rgba(239, 68, 68, 0.12);
         border-color: rgba(248, 113, 113, 0.35);
-        color: #fca5a5;
     }
-    [data-bs-theme="dark"] .btn-filter-pending.active,
-    [data-bs-theme="dark"] .btn-filter-pending.active:hover {
-        background: #b91c1c;
-        border-color: #b91c1c;
-        color: #ffffff;
-    }
-    [data-bs-theme="dark"] .btn-filter-pending.active .badge {
-        background: rgba(255, 255, 255, 0.28) !important;
-        border-color: transparent !important;
-        color: #ffffff !important;
-    }
-    [data-bs-theme="dark"] .btn-filter-paid:not(.active) {
-        background: rgba(16, 185, 129, 0.12);
+    [data-bs-theme="dark"] .btn-filter-paid .badge {
+        background: rgba(16, 185, 129, 0.2);
+        color: #6ee7b7;
         border-color: rgba(16, 185, 129, 0.35);
-        color: #6ee7b7;
     }
-    [data-bs-theme="dark"] .btn-filter-paid.active {
-        background: rgba(16, 185, 129, 0.18);
-        border-color: rgba(16, 185, 129, 0.4);
-        color: #6ee7b7;
-    }
-    [data-bs-theme="dark"] .btn-filter-paid.active .badge {
-        background: rgba(16, 185, 129, 0.2) !important;
-        border-color: rgba(16, 185, 129, 0.35) !important;
-        color: #6ee7b7 !important;
-    }
-    [data-bs-theme="dark"] .btn-filter-pending:not(.active):hover {
-        border-color: rgba(248, 113, 113, 0.55);
-        color: #fecaca;
-    }
-    [data-bs-theme="dark"] .btn-filter-paid:not(.active):hover {
-        border-color: rgba(16, 185, 129, 0.5);
-        color: #6ee7b7;
+    [data-bs-theme="dark"] .btn-filter-chip.active .badge {
+        background: rgba(15, 23, 42, 0.3) !important;
+        border-color: rgba(255, 255, 255, 0.16) !important;
+        color: #ffffff !important;
     }
 
     .no-caret::after {
@@ -2146,6 +2134,10 @@
         /* The title owns its line and the three chips scroll sideways as one
            row, instead of a lonely chip dropping to a second line. */
         .main-table-header .ledger-filter-title { flex: 0 0 100%; }
+        /* Three equal segments: the icon steps out so the label and count
+           keep their full words down to 320px. */
+        .ledger-filter-chips .btn-filter-chip > i { display: none; }
+        .ledger-filter-chips .btn-filter-chip { gap: 5px; }
         .ledger-filter-chips {
             width: 100%;
             min-width: 0;
@@ -2168,6 +2160,7 @@
        colour on those screens, they just stop moving. */
     @media (hover: none), (pointer: coarse) {
         .officer-violations-table tbody tr:hover { transform: none !important; }
+        .btn-filter-chip:hover,
         .ledger-sanction-warn:hover { transform: none; }
         .officer-violations-table .btn-ledger-add--danger:hover .ledger-add-warn,
         .officer-violations-table .btn-ledger-add--danger:focus-visible .ledger-add-warn { transform: none; }
@@ -2177,7 +2170,12 @@
         .ledger-sanction-warn,
         .ledger-sanction-warn i,
         .ledger-add-warn,
-        .btn-ledger-warn-sign { transition: none !important; }
+        .btn-ledger-warn-sign,
+        .btn-filter-chip,
+        .btn-filter-chip > i { transition: none !important; }
+        .btn-filter-chip.active { animation: none !important; }
+        .btn-filter-chip:hover,
+        .btn-filter-chip:active,
         .ledger-sanction-warn:hover,
         .ledger-sanction-warn:focus-visible { transform: none !important; }
         .ledger-sanction-warn:hover i,
@@ -2296,10 +2294,10 @@
         .ledger-filter-chips {
             display: grid !important;
             grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: var(--ui-space-2);
+            gap: 3px;
             width: 100%;
             overflow: visible !important;
-            padding-bottom: 0 !important;
+            padding: 4px !important;
             scroll-snap-type: none !important;
         }
         .ledger-filter-chips .btn-filter-chip {
@@ -2476,7 +2474,7 @@
 
     /* 320–340px Androids: tighter chips and a shorter caption column. */
     @media (max-width: 359.98px) {
-        .ledger-filter-chips { gap: 0.3rem; }
+        .ledger-filter-chips { gap: 2px; padding: 3px !important; }
         .ledger-filter-chips .btn-filter-chip { padding-left: 0.25rem; padding-right: 0.25rem; }
         .officer-violations-table tbody td::before { flex-basis: 5rem; }
     }
@@ -2604,6 +2602,11 @@
                 const chipsNow = document.querySelector('.ledger-filter-chips');
                 if (chipsNow) chipsNow.replaceWith(nextChips);
                 results.replaceWith(nextResult);
+
+                /* The old chip was just replaced, so hand focus to the new
+                   active one instead of dropping keyboard users at the top. */
+                const activeChip = document.querySelector('.ledger-filter-chips .btn-filter-chip.active');
+                if (activeChip) activeChip.focus({ preventScroll: true });
 
                 currentStatusFilter = status;
 

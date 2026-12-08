@@ -3,7 +3,7 @@
  * Progressive Web App head tags.
  *
  * Included by the admin layout and the standalone public screens (sign-in,
- * password reset, lookup). The two colours below are written into
+ * lookup). The two colours below are written into
  * the theme-color meta and swapped by js/pwa.js whenever the app palette
  * changes, so the browser/status bar never disagrees with the page.
  *

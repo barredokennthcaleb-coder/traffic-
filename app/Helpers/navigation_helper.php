@@ -24,7 +24,7 @@ if (! function_exists('app_nav_section_active')) {
      *
      * @param string $section dashboard|violators|reports|payments|settings|
      *                        users|violations|lookup|profile|inspections|history|
-     *                        password_requests|email_delivery|support_contact|backup
+     *                        support_contact|backup
      */
     function app_nav_section_active(string $section, ?string $role = ''): bool
     {
@@ -69,10 +69,6 @@ if (! function_exists('app_nav_section_active')) {
                     return strpos($uri, 'violation-types') === 0;
                 case 'users':
                     return strpos($uri, 'users') === 0;
-                case 'password_requests':
-                    return strpos($uri, 'password-reset-requests') === 0;
-                case 'email_delivery':
-                    return strpos($uri, 'email-delivery') === 0;
                 case 'support_contact':
                     return strpos($uri, 'settings/support-contact') === 0;
                 case 'backup':
@@ -340,6 +336,8 @@ if (! function_exists('app_notification_mark_seen')) {
                     ->select('event_key')
                     ->where('last_seen_at >=', app_notification_event_cutoff());
 
+                app_notification_exclude_retired($eventBuilder);
+
                 if ($state['dismissed'] !== []) {
                     $eventBuilder->whereNotIn('event_key', $state['dismissed']);
                 }
@@ -422,6 +420,35 @@ if (! function_exists('app_admin_notification_summary')) {
     }
 }
 
+if (! function_exists('app_notification_retired_event_types')) {
+    /**
+     * Types produced only by removed password-reset/recovery features.
+     *
+     * Their rows stay in the audit table until they age out; excluding them
+     * keeps the bell, badge and inbox clean in the meantime.
+     */
+    function app_notification_retired_event_types(): array
+    {
+        return [
+            'password-reset-request',
+            'recovery-code-generated',
+            'recovery-code',
+            'master-recovery',
+            'recovery-rate-limit',
+        ];
+    }
+}
+
+if (! function_exists('app_notification_exclude_retired')) {
+    /**
+     * @param \CodeIgniter\Database\BaseBuilder $builder
+     */
+    function app_notification_exclude_retired($builder): void
+    {
+        $builder->whereNotIn('type', app_notification_retired_event_types());
+    }
+}
+
 if (! function_exists('app_admin_notifications')) {
     /**
      * Admin activity feed for the header bell and the full notifications page.
@@ -484,6 +511,8 @@ if (! function_exists('app_admin_notifications')) {
                     $builder = $db->table('notification_events')
                         ->where('last_seen_at >=', $eventCutoff);
 
+                    app_notification_exclude_retired($builder);
+
                     if ($dismissed !== []) {
                         $builder->whereNotIn('event_key', $dismissed);
                     }
@@ -526,6 +555,8 @@ if (! function_exists('app_admin_notifications')) {
                     ->select('category, COUNT(*) AS total', false)
                     ->where('last_seen_at >=', $eventCutoff);
 
+                app_notification_exclude_retired($countBuilder);
+
                 if ($dismissed !== []) {
                     $countBuilder->whereNotIn('event_key', $dismissed);
                 }
@@ -551,6 +582,8 @@ if (! function_exists('app_admin_notifications')) {
             if ($eventVisible > 0) {
                 $eventBuilder = $db->table('notification_events')
                     ->where('last_seen_at >=', $eventCutoff);
+
+                app_notification_exclude_retired($eventBuilder);
 
                 if ($dismissed !== []) {
                     $eventBuilder->whereNotIn('event_key', $dismissed);

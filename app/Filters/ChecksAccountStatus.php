@@ -64,8 +64,8 @@ trait ChecksAccountStatus
             return redirect()->to('/login')->with('error', 'Your account is not active. Please contact the administrator.');
         }
 
-        // A password reset increments auth_version. Sessions created before
-        // that reset carry the old value and must be rejected immediately,
+        // A password change increments auth_version. Sessions created before
+        // that change carry the old value and must be rejected immediately,
         // even on a device whose remember-me cookie was already revoked.
         $databaseVersion = max(1, (int) ($user['auth_version'] ?? 1));
         $sessionVersion  = $session->get('auth_version');

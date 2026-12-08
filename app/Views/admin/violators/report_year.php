@@ -436,20 +436,38 @@
         <!-- ═══ Sign-off ═══ -->
         <div class="report-sign-block">
             <div class="row">
-                <div class="col-6">
-                    <div class="sig-container">
-                        <div class="sig-line"></div>
+                <div class="col-6 text-center">
+                    <div class="sig-container position-relative d-inline-block">
+                        <img id="imgPreparedSig" src="" alt="Prepared E-Signature" class="report-sig-img" style="display: none; max-height: 45px;">
+                        <div class="sig-line mx-auto"></div>
                         <div class="sig-caption">Prepared By</div>
                         <div class="sig-role">CTRAMO Records Officer</div>
-                        <div class="sig-date">Date: ____________________</div>
+                        <div class="sig-date">Date: <input type="date" class="sig-date-input" aria-label="Date prepared"></div>
+                    </div>
+                    <div class="no-print mt-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1" onclick="openSignatureModal('prepared')">
+                            <i class="bi bi-pen-fill me-1"></i> <span id="btnPreparedLabel">Sign Prepared By</span>
+                        </button>
+                        <button type="button" class="btn btn-link text-danger btn-sm p-0 ms-1 align-middle" id="btnClearPrepared" style="display:none;" onclick="clearSignature('prepared')" title="Remove Signature">
+                            <i class="bi bi-x-circle-fill fs-5"></i>
+                        </button>
                     </div>
                 </div>
-                <div class="col-6">
-                    <div class="sig-container">
-                        <div class="sig-line"></div>
+                <div class="col-6 text-center">
+                    <div class="sig-container position-relative d-inline-block">
+                        <img id="imgApprovedSig" src="" alt="Approved E-Signature" class="report-sig-img" style="display: none; max-height: 45px;">
+                        <div class="sig-line mx-auto"></div>
                         <div class="sig-caption">Approved By</div>
                         <div class="sig-role">City Traffic Management Officer</div>
-                        <div class="sig-date">Date: ____________________</div>
+                        <div class="sig-date">Date: <input type="date" class="sig-date-input" aria-label="Date approved"></div>
+                    </div>
+                    <div class="no-print mt-2">
+                        <button type="button" class="btn btn-outline-success btn-sm rounded-pill px-3 py-1" onclick="openSignatureModal('approved')">
+                            <i class="bi bi-pen-fill me-1"></i> <span id="btnApprovedLabel">Sign Approved By</span>
+                        </button>
+                        <button type="button" class="btn btn-link text-danger btn-sm p-0 ms-1 align-middle" id="btnClearApproved" style="display:none;" onclick="clearSignature('approved')" title="Remove Signature">
+                            <i class="bi bi-x-circle-fill fs-5"></i>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -624,5 +642,7 @@ function printViolatorReportSection(button) {
     window.setTimeout(restore, 800);
 }
 </script>
+
+<?= $this->include('admin/reports/_esignature') ?>
 
 <?= $this->endSection() ?>

@@ -18,11 +18,9 @@ class Email extends BaseConfig
     /**
      * The mail sending protocol: mail, sendmail, smtp
      *
-     * Password recovery uses Gmail SMTP. The preferred setup is the admin-only
-     * Password Recovery Email page, which stores the sender and App Password
-     * encrypted in the database. The email.* values below remain as a
-     * backwards-compatible .env fallback. Recovery is email-only: a code is
-     * never issued when no sender is configured or when delivery fails.
+     * Standard outbound mail settings. These values remain available as the
+     * CodeIgniter email fallback; no recovery or reset email is sent by the
+     * application.
      */
     public string $protocol = 'smtp';
 

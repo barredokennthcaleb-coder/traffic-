@@ -4945,7 +4945,10 @@
     });
 
     document.addEventListener('click', function (event) {
-        var tab = event.target.closest ? event.target.closest('[data-notification-filter]') : null;
+        // applyFilter() also stamps data-notification-filter on the whole menu,
+        // so this lookup must stay scoped to the tab buttons or it matches
+        // every click inside the panel and cancels the row actions/links.
+        var tab = event.target.closest ? event.target.closest('.notification-menu__tab[data-notification-filter]') : null;
         if (!tab) return;
 
         var menu = tab.closest('.notification-menu');

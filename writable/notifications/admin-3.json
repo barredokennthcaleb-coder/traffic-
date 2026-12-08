@@ -1,16 +1,10 @@
 {
     "dismissed": [
-        "security.recovery-code-generated.0c28c18fb7bb72ec5fbd"
+        "security.recovery-code-generated.0c28c18fb7bb72ec5fbd",
+        "security.blocked-non-gmail.b6b31bab2f9cf7dadcba",
+        "security.backup-password-used.8dbe50dcbda67b4d95eb"
     ],
     "muted": [],
-    "seen": [
-        "security.recovery-code-generated.597b6cabf9730b0fcf7b",
-        "security.recovery-code-generated.91a1319fd25748305b5c",
-        "password-reset-request.17",
-        "password-reset-request.18",
-        "password-reset-request.23",
-        "password-reset-request.24",
-        "password-reset-request.25"
-    ],
+    "seen": [],
     "unread": []
 }

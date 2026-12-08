@@ -73,20 +73,6 @@ final class AdminNotificationsViewTest extends CIUnitTestCase
         $this->assertStringContainsString('New violation ticket 2026-0000001', $decoded);
     }
 
-    public function testNotificationFeedShowsThePendingRecoveryQueue(): void
-    {
-        $html = view('theme/notification_feed', [
-            'notifications'        => [],
-            'visibleCount'         => 0,
-            'countLabel'           => '0 new',
-            'pendingRecoveryCount' => 2,
-        ]);
-
-        $this->assertStringContainsString('2 password reset requests', $html);
-        $this->assertStringContainsString('awaiting review', $html);
-        $this->assertStringContainsString('password-reset-requests', $html);
-    }
-
     public function testBellRendersSocialTabsGroupsAndAvatars(): void
     {
         $html = view('theme/notification_feed', [
@@ -125,7 +111,6 @@ final class AdminNotificationsViewTest extends CIUnitTestCase
             'visibleCount'  => 2,
             'countLabel'    => '1 unread',
             'unreadCount'   => 1,
-            'pendingRecoveryCount' => 0,
         ]);
 
         $this->assertStringContainsString('Notifications', $html);

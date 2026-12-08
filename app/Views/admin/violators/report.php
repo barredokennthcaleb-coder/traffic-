@@ -101,4 +101,6 @@
 <?php $this->setVar('reportDoc', $reportDoc); ?>
 <?= $this->include('admin/reports/_print_standard_css') ?>
 
+<?= $this->include('admin/reports/_esignature') ?>
+
 <?= $this->endSection() ?>

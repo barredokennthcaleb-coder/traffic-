@@ -130,10 +130,6 @@ $dutyMeta = $dutyMeta ?? static function (string $status): array {
                                              <i class="bi bi-three-dots" aria-hidden="true"></i>
                                          </button>
                                          <ul class="dropdown-menu dropdown-menu-end shadow-sm" aria-labelledby="userActions<?= (int) $user['id'] ?>">
-                                             <li><button type="button" class="dropdown-item btn-recovery-code"
-                                                         data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>">
-                                                     <i class="bi bi-shield-plus me-2" aria-hidden="true"></i>Generate &amp; email code
-                                                 </button></li>
                                              <li><button type="button" class="dropdown-item btn-change-password"
                                                          data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>">
                                                      <i class="bi bi-key me-2" aria-hidden="true"></i>Change password
@@ -223,9 +219,6 @@ $dutyMeta = $dutyMeta ?? static function (string $status): array {
                                 <div class="user-card-actions-secondary">
                                     <button type="button" class="btn user-card-btn user-card-btn--password btn-change-password" data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>" title="Change Password" aria-label="Change password for <?= esc($user['username']) ?>">
                                         <i class="bi bi-key" aria-hidden="true"></i><span>Password</span>
-                                    </button>
-                                    <button type="button" class="btn user-card-btn user-card-btn--recovery btn-recovery-code" data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>" title="Generate &amp; Email Recovery Code" aria-label="Generate and email recovery code for <?= esc($user['username']) ?>">
-                                        <i class="bi bi-shield-plus" aria-hidden="true"></i><span>Recovery</span>
                                     </button>
                                     <button type="button" class="btn user-card-btn user-card-btn--delete btn-delete-user" data-id="<?= $user['id'] ?>" data-username="<?= esc($user['username']) ?>" title="Delete User" aria-label="Delete user <?= esc($user['username']) ?>">
                                         <i class="bi bi-trash3" aria-hidden="true"></i><span>Delete</span>

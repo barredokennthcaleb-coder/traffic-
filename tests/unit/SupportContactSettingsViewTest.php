@@ -54,7 +54,6 @@ final class SupportContactSettingsViewTest extends CIUnitTestCase
         $this->assertStringContainsString('settings/support-contact?edit=1', $decoded);
         $this->assertStringContainsString('Edit', $decoded);
         $this->assertStringContainsString('Preview only', $decoded);
-        $this->assertStringContainsString('Open Password Recovery Email', $decoded);
         $this->assertStringContainsString('Compose', $decoded);
         $this->assertStringContainsString('mail.google.com', $decoded);
         $this->assertStringContainsString('Last published', $decoded);

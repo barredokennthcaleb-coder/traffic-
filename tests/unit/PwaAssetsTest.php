@@ -98,7 +98,6 @@ final class PwaAssetsTest extends CIUnitTestCase
     {
         $views = [
             'auth/login.php',
-            'auth/forgot_password.php',
             'lookup/index.php',
         ];
 

@@ -80,31 +80,44 @@
     <div class="vd-card">
 
         <div class="vd-card-head">
-            <div class="vd-chips">
-                <a href="<?= esc($chipUrl('')) ?>" class="vd-chip <?= $status === '' ? 'active' : '' ?>"
+            <nav class="vd-chips" aria-label="Filter violators by payment status">
+                <a href="<?= esc($chipUrl('')) ?>" class="vd-chip vd-chip-all <?= $status === '' ? 'active' : '' ?>"
+                   <?= $status === '' ? 'aria-current="page"' : '' ?>
                    title="Every violator with at least one citation, counted once">
-                    All <span class="vd-chip-count"><?= (int) ($counts['all'] ?? 0) ?></span>
+                    <i class="bi bi-collection" aria-hidden="true"></i>
+                    <span class="vd-chip-label">All</span>
+                    <span class="vd-chip-count"><?= (int) ($counts['all'] ?? 0) ?></span>
                 </a>
                 <a href="<?= esc($chipUrl('Pending')) ?>"
                    class="vd-chip vd-chip-pending <?= $status === 'Pending' ? 'active' : '' ?>"
+                   <?= $status === 'Pending' ? 'aria-current="page"' : '' ?>
                    title="Everyone with at least one unpaid ticket — only their unpaid tickets show here">
-                    Pending <span class="vd-chip-count"><?= (int) ($counts['pending'] ?? 0) ?></span>
+                    <i class="bi bi-hourglass-split" aria-hidden="true"></i>
+                    <span class="vd-chip-label">Pending</span>
+                    <span class="vd-chip-count"><?= (int) ($counts['pending'] ?? 0) ?></span>
                 </a>
                 <a href="<?= esc($chipUrl('Paid')) ?>"
                    class="vd-chip vd-chip-paid <?= $status === 'Paid' ? 'active' : '' ?>"
+                   <?= $status === 'Paid' ? 'aria-current="page"' : '' ?>
                    title="Everyone with at least one settled ticket — only their settled tickets show here">
-                    Paid <span class="vd-chip-count"><?= (int) ($counts['paid'] ?? 0) ?></span>
+                    <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                    <span class="vd-chip-label">Paid</span>
+                    <span class="vd-chip-count"><?= (int) ($counts['paid'] ?? 0) ?></span>
                 </a>
                 <?php
                     // Cancelled violators are listed under "All" too; the chip
                     // only appears when at least one such record exists.
                 ?>
                 <?php if ((int) ($counts['cancelled'] ?? 0) > 0): ?>
-                    <a href="<?= esc($chipUrl('Cancelled')) ?>" class="vd-chip vd-chip-cancelled <?= $status === 'Cancelled' ? 'active' : '' ?>">
-                        Cancelled <span class="vd-chip-count"><?= (int) $counts['cancelled'] ?></span>
+                    <a href="<?= esc($chipUrl('Cancelled')) ?>" class="vd-chip vd-chip-cancelled <?= $status === 'Cancelled' ? 'active' : '' ?>"
+                       <?= $status === 'Cancelled' ? 'aria-current="page"' : '' ?>
+                       title="Everyone whose citations were all cancelled">
+                        <i class="bi bi-slash-circle" aria-hidden="true"></i>
+                        <span class="vd-chip-label">Cancelled</span>
+                        <span class="vd-chip-count"><?= (int) $counts['cancelled'] ?></span>
                     </a>
                 <?php endif; ?>
-            </div>
+            </nav>
 
         </div>
 
@@ -540,67 +553,110 @@
     padding: 14px 18px;
     border-bottom: 1px solid var(--vd-line);
 }
-.vd-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-/* Same build as the enforcer ledger's filter buttons: 20px radius, 600
-   weight, a tinted count badge per status, and the small hover lift. The
-   active fills follow this page's blue palette. */
-.vd-chip {
-    display: inline-flex; align-items: center; gap: .35rem;
-    padding: .35rem .85rem;
-    border-radius: 20px;
-    border: 1px solid #e2e8f0;
-    background: #ffffff;
-    color: #475569;
-    font-size: 0.82rem; font-weight: 600;
-    text-decoration: none;
-    transition: all .2s cubic-bezier(.16, 1, .3, 1);
-    white-space: nowrap;
+/* One segmented rail instead of loose pills: the track holds the filters
+   together, and the active chip is a raised colour fill. Same build as the
+   enforcer ledger, so the control reads identically on both screens. */
+.vd-chips {
+    display: inline-flex; flex-wrap: wrap; align-items: center;
+    gap: 3px;
+    max-width: 100%;
+    min-width: 0;
+    padding: 4px;
+    border-radius: 999px;
+    border: 1px solid var(--vd-line);
+    background: linear-gradient(180deg, var(--surface-card, #ffffff) 0%, var(--surface-muted, #f1f5f9) 100%);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, .06), 0 1px 2px rgba(15, 23, 42, .04);
 }
+.vd-chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    height: 36px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-muted, #64748b);
+    font-size: 0.82rem; font-weight: 700;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.vd-chip > i { font-size: 0.82rem; opacity: .95; transition: color .18s ease, opacity .18s ease; }
+/* Status identity stays visible before the chip is selected: the icon and
+   label carry the colour, the rail stays quiet. */
+.vd-chip-all:not(.active)       { color: #1d4ed8; }
+.vd-chip-pending:not(.active)   { color: #b91c1c; }
+.vd-chip-paid:not(.active)      { color: #047857; }
+.vd-chip-cancelled:not(.active) { color: #475569; }
 .vd-chip:hover {
-    background: #f8fafc; border-color: #cbd5e1; color: #1e293b;
+    background: var(--surface-card, #ffffff);
+    color: var(--text-strong, #0f172a);
+    box-shadow: 0 2px 7px rgba(15, 23, 42, .12);
     transform: translateY(-1px);
 }
+.vd-chip-all:hover { color: #1d4ed8; }
+.vd-chip-pending:hover { color: #b91c1c; }
+.vd-chip-pending:hover > i { color: #dc2626; }
+.vd-chip-paid:hover { color: #047857; }
+.vd-chip-paid:hover > i { color: #059669; }
+.vd-chip-cancelled:hover { color: #334155; }
+.vd-chip:active { transform: translateY(0) scale(.98); }
+
 .vd-chip-count {
-    font-size: 0.76rem; font-weight: 700;
-    min-width: 22px; height: 20px;
     display: inline-flex; align-items: center; justify-content: center;
-    padding: 0 6px; border-radius: 10px;
-    background: #e2e8f0; color: #475569;
-    transition: background .2s ease, color .2s ease;
+    min-width: 22px; height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    /* Each badge wears the colour of the status it counts. Pending is red:
+       the money is still owed, so the section reads as the alarm it is. */
+    background: rgba(15, 23, 42, .06);
+    color: var(--text-body, #475569);
+    font-size: 0.71rem; font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    transition: background-color .18s ease, color .18s ease, border-color .18s ease;
 }
-/* Each badge wears the colour of the status it counts. Pending is red: the
-   money is still owed, so the section reads as the alarm it is rather than
-   as a warm "in progress" tint. */
-.vd-chip-pending .vd-chip-count   { background: #fee2e2; color: #b91c1c; border: 1px solid #ef4444; }
-.vd-chip-paid .vd-chip-count      { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
-.vd-chip-cancelled .vd-chip-count { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+.vd-chip-all .vd-chip-count { background: #dbeafe; color: #1d4ed8; border-color: #bfdbfe; }
+.vd-chip-pending .vd-chip-count { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
+.vd-chip-paid .vd-chip-count { background: #d1fae5; color: #047857; border-color: #a7f3d0; }
+.vd-chip-cancelled .vd-chip-count { background: #e2e8f0; color: #475569; border-color: #cbd5e1; }
 
-.vd-chip-pending:hover   { border-color: #ef4444; color: #b91c1c; background: #fee2e2; }
-.vd-chip-paid:hover      { border-color: #a7f3d0; color: #065f46; background: #f0fdf4; }
-.vd-chip-cancelled:hover { border-color: #cbd5e1; color: #334155; background: #f8fafc; }
-
-.vd-chip.active { color: #fff; border-color: transparent; }
+.vd-chip.active {
+    color: #ffffff;
+    border-color: transparent;
+    animation: vd-chip-settle .24s cubic-bezier(.2, .8, .2, 1) backwards;
+}
+.vd-chip.active > i { opacity: 1; color: #ffffff; }
 .vd-chip.active .vd-chip-count {
-    background: rgba(255, 255, 255, .28) !important;
-    color: #fff !important;
-    border: none !important;
+    /* A dark inset counter keeps the 12px number at 4.5:1 or better on every
+       active gradient, instead of white-on-a-lighter-tint. */
+    background: rgba(15, 23, 42, .24);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, .16);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .16);
 }
-.vd-chip.active:not(.vd-chip-pending):not(.vd-chip-paid):not(.vd-chip-cancelled) {
+.vd-chip-all.active {
     background: linear-gradient(135deg, #2563eb, #1d4ed8);
-    box-shadow: 0 2px 10px rgba(37, 99, 235, .32);
+    box-shadow: 0 4px 12px rgba(37, 99, 235, .32), inset 0 1px 0 rgba(255, 255, 255, .25);
 }
 .vd-chip-pending.active {
-    background: linear-gradient(135deg, #ef4444, #dc2626);
-    box-shadow: 0 2px 10px rgba(220, 38, 38, .35);
+    background: linear-gradient(135deg, #dc2626, #991b1b);
+    box-shadow: 0 4px 12px rgba(220, 38, 38, .32), inset 0 1px 0 rgba(255, 255, 255, .25);
 }
 .vd-chip-paid.active {
-    background: #10b981;
-    box-shadow: 0 2px 8px rgba(16, 185, 129, .35);
+    background: linear-gradient(135deg, #047857, #065f46);
+    box-shadow: 0 4px 12px rgba(4, 120, 87, .32), inset 0 1px 0 rgba(255, 255, 255, .25);
 }
 .vd-chip-cancelled.active {
-    background: #475569;
-    box-shadow: 0 2px 10px rgba(71, 85, 105, .3);
+    background: linear-gradient(135deg, #475569, #334155);
+    box-shadow: 0 4px 12px rgba(51, 65, 85, .28), inset 0 1px 0 rgba(255, 255, 255, .22);
 }
+@keyframes vd-chip-settle {
+    0%   { transform: scale(.94); }
+    60%  { transform: scale(1.03); }
+    100% { transform: scale(1); }
+}
+.vd-chip:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 
 .vd-banner {
     display: flex; align-items: flex-start; gap: 9px;
@@ -796,16 +852,50 @@ a.vd-state-chip:focus-visible {
 .vd-state-chip--cancelled { background: #f1f5f9; color: #475569; border-color: #cbd5e1; }
 [data-bs-theme="dark"] .vd-state-chip--pending { background: rgba(220, 38, 38, .16); color: #fca5a5; border-color: rgba(248, 113, 113, .45); }
 [data-bs-theme="dark"] .vd-state-chip--paid    { background: #052e2b; color: #6ee7b7; border-color: #047857; }
-/* Dark theme: the pending chip and the third-sanction warning keep their red
-   fills (white letters on solid red), so they never sink into the dark card. */
+/* Dark theme: the rail sits a shade above the card, and the count badges
+   keep their status tints instead of turning into white pills. The active
+   fills stay solid colour so the current section survives the dark card. */
+[data-bs-theme="dark"] .vd-chips {
+    background: linear-gradient(180deg, rgba(30, 41, 59, .7) 0%, rgba(15, 23, 42, .35) 100%);
+    border-color: #1e293b;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, .35), 0 1px 2px rgba(0, 0, 0, .2);
+}
+[data-bs-theme="dark"] .vd-chip-all:not(.active)       { color: #93c5fd; }
+[data-bs-theme="dark"] .vd-chip-pending:not(.active)   { color: #fca5a5; }
+[data-bs-theme="dark"] .vd-chip-paid:not(.active)      { color: #6ee7b7; }
+[data-bs-theme="dark"] .vd-chip-cancelled:not(.active) { color: #cbd5e1; }
+[data-bs-theme="dark"] .vd-chip:hover {
+    background: #1e293b;
+    color: #e2e8f0;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
+}
+[data-bs-theme="dark"] .vd-chip-all:hover       { color: #bfdbfe; }
+[data-bs-theme="dark"] .vd-chip-pending:hover   { color: #fecaca; }
+[data-bs-theme="dark"] .vd-chip-paid:hover      { color: #a7f3d0; }
+[data-bs-theme="dark"] .vd-chip-cancelled:hover { color: #e2e8f0; }
+[data-bs-theme="dark"] .vd-chip.active,
+[data-bs-theme="dark"] .vd-chip.active:hover { color: #ffffff; }
+[data-bs-theme="dark"] .vd-chip-count {
+    background: rgba(148, 163, 184, .16);
+    color: #cbd5e1;
+    border-color: transparent;
+}
+[data-bs-theme="dark"] .vd-chip-all .vd-chip-count {
+    background: rgba(59, 130, 246, .18); color: #93c5fd; border-color: rgba(96, 165, 250, .35);
+}
 [data-bs-theme="dark"] .vd-chip-pending .vd-chip-count {
-    background: rgba(220, 38, 38, .2); color: #fca5a5; border-color: rgba(248, 113, 113, .45);
+    background: rgba(239, 68, 68, .2); color: #fca5a5; border-color: rgba(248, 113, 113, .35);
 }
-[data-bs-theme="dark"] .vd-chip-pending:hover {
-    background: rgba(220, 38, 38, .14); border-color: rgba(248, 113, 113, .45); color: #fca5a5;
+[data-bs-theme="dark"] .vd-chip-paid .vd-chip-count {
+    background: rgba(16, 185, 129, .2); color: #6ee7b7; border-color: rgba(16, 185, 129, .35);
 }
-[data-bs-theme="dark"] .vd-chip-pending.active {
-    background: linear-gradient(135deg, #ef4444, #b91c1c); color: #ffffff;
+[data-bs-theme="dark"] .vd-chip-cancelled .vd-chip-count {
+    background: rgba(148, 163, 184, .18); color: #cbd5e1; border-color: rgba(148, 163, 184, .28);
+}
+[data-bs-theme="dark"] .vd-chip.active .vd-chip-count {
+    background: rgba(15, 23, 42, .3);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, .16);
 }
 [data-bs-theme="dark"] .vd-sanction-warn {
     background: rgba(220, 38, 38, .16); border-color: rgba(248, 113, 113, .45); color: #fecaca;
@@ -973,7 +1063,7 @@ a.vd-state-chip:focus-visible {
 
     .vd-card-head { padding: 12px 14px; }
     .vd-chips { width: 100%; }
-    .vd-chip { flex: 1 1 calc(50% - 8px); justify-content: center; }
+    .vd-chip { justify-content: center; }
     .vd-banner { padding: 8px 14px; }
 
     .vd-table-wrap { overflow-x: visible; }
@@ -1089,12 +1179,21 @@ a.vd-state-chip:focus-visible {
         scrollbar-width: none;
         -ms-overflow-style: none;
         -webkit-overflow-scrolling: touch;
-        padding-bottom: 2px;
+        padding: 4px;
     }
     .vd-chips::-webkit-scrollbar { display: none; }
-    .vd-chip { flex: 0 0 auto; }
+    /* Thumb-sized chips once the rail is a swipe row. The compact padding
+       keeps all three common chips on a 390px screen without scrolling. */
+    .vd-chip { flex: 0 0 auto; height: 44px; padding: 0 11px; gap: 6px; }
 
     .vd-table tbody tr { padding: 4px 0; }
+}
+
+/* 320-360px phones: dropping the icons keeps all three common filters
+   visible without a sideways scroll; the labels keep their status colour. */
+@media (max-width: 359.98px) {
+    .vd-chip > i { display: none; }
+    .vd-chip { padding: 0 10px; }
 }
 
 /* ── Reduced motion ───────────────────────────────────────────────── */
@@ -1106,7 +1205,9 @@ a.vd-state-chip:focus-visible {
     .vd-sanction-warn,
     .vd-add-warn,
     .vd-table-wrap { transition: none !important; }
+    .vd-chip.active { animation: none !important; }
     .vd-chip:hover,
+    .vd-chip:active,
     .vd-btn-view:hover,
     .vd-btn-add:hover,
     .vd-sanction-warn:hover { transform: none !important; }

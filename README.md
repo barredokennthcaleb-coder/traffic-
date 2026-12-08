@@ -124,9 +124,9 @@ Tests use the in-memory SQLite test connection configured in `app/Config/Databas
 
 - Serve only the `public` directory; do not expose the repository root.
 - Set `CI_ENVIRONMENT = production` and use a strong encryption key in the deployment environment.
-- Apply schema changes with `php spark migrate` against the production database. On Render, set
-  `RUN_MIGRATIONS=true` for the deploy that contains new migrations (the Docker entrypoint runs
-  them at startup), then remove the variable.
+- Apply schema changes with `php spark migrate` against the production database. The Docker entrypoint
+  on Render runs `php spark migrate` at startup, so a deploy that adds migrations applies them before
+  Apache starts. Set `RUN_MIGRATIONS=false` only to hold a migration back temporarily.
 - Public sign-ups are disabled. An administrator creates every account in **User Management**, and
   each account must use a `@gmail.com` address. Users who need access should contact the administrator.
 - Configure and verify the database backup process before entering operational records.

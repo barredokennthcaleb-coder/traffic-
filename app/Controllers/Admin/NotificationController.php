@@ -122,7 +122,6 @@ class NotificationController extends BaseController
             'visibleCount'         => $summary['visible_count'],
             'countLabel'           => $summary['count_label'],
             'unreadCount'          => $summary['unread_count'],
-            'pendingRecoveryCount' => app_recovery_pending_count(),
         ]);
 
         return $this->response->setJSON([

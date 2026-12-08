@@ -59,7 +59,10 @@ Only Gmail accounts are accepted, matching the app's existing account policy.
    http://localhost:8080/auth/google/callback
    ```
 
-5. Copy the client id into `.env` (never into a view or JavaScript file):
+5. The public client id used by this system is already committed in
+   `app/Config/Google.php`, so no `.env` value is required for the browser
+   button. To use a different OAuth client, override it in `.env` (never put
+   the client secret in a view or JavaScript file):
 
 ```ini
 GOOGLE_CLIENT_ID = '....apps.googleusercontent.com'
@@ -74,8 +77,9 @@ GOOGLE_CLIENT_SECRET = 'GOCSPX-....'
 GOOGLE_REDIRECT_URI = 'http://localhost:8080/auth/google/callback'
 ```
 
-Leaving `GOOGLE_CLIENT_ID` blank, or setting `GOOGLE_LOGIN_ENABLED = false`,
-hides the button and rejects the Google endpoints.
+Setting `GOOGLE_LOGIN_ENABLED = false` hides the button and rejects the Google
+endpoints. `GOOGLE_CLIENT_ID` in `.env` overrides the committed public client
+id.
 
 If the OAuth consent screen is in **Testing** mode, add the Gmail account under
 **OAuth consent screen → Test users**.

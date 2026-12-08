@@ -887,15 +887,13 @@ $fieldState = static function (string $field) use ($fieldValue): string {
                             <i class="bi bi-shield-check fs-5" aria-hidden="true"></i>
                         </div>
                         <div>
-                            <h6 class="fw-bold text-dark mb-1">Passwords are private to the account owner</h6>
+                            <h6 class="fw-bold text-dark mb-1">Passwords are set by an administrator</h6>
                             <p class="text-muted small mb-2">
-                                Administrators cannot set, view, or replace a user's password from this screen.
-                                If the owner is locked out, verify their identity, then use
-                                <strong>Generate &amp; email code</strong> from User Management.
-                                The one-time code is sent only to the Gmail address on this account.
+                                Administrators set a password from User Management and hand it to the owner.
+                                Verify the owner's identity first; the change signs them out on every device.
                             </p>
                             <a href="<?= esc($usersPath) ?>" class="small fw-semibold text-decoration-none">
-                                Open User Management to issue a recovery code
+                                Open User Management to change a password
                                 <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
                             </a>
                         </div>

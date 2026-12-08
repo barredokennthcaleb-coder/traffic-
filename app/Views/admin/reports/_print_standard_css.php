@@ -180,6 +180,21 @@ $headerRight = report_css_content($runningTitle . ' - Traffic System');
     line-height: 1.35;
     color: #475569;
 }
+.report-sign-block .sig-date-input {
+    width: 34mm;
+    padding: 0 2px;
+    border: 0;
+    border-bottom: 1px solid #000;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+}
+.report-sign-block .sig-date-input:focus {
+    outline: 2px solid rgba(37, 99, 235, .35);
+    outline-offset: 1px;
+    border-radius: 2px;
+}
 .report-sign-block .report-sig-img {
     position: absolute;
     top: 0;
@@ -602,6 +617,15 @@ $headerRight = report_css_content($runningTitle . ' - Traffic System');
         font-size: 8pt !important;
         color: #000 !important;
         line-height: 1.3 !important;
+    }
+    .report-sign-block .sig-date-input {
+        width: 34mm !important;
+        border-bottom: 1px solid #000 !important;
+        background: transparent !important;
+        color: #000 !important;
+    }
+    .report-sign-block .sig-date-input::-webkit-calendar-picker-indicator {
+        display: none !important;
     }
     .report-sign-block .report-sig-img {
         top: 0 !important;

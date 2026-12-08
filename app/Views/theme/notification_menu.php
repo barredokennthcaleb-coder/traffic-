@@ -20,7 +20,6 @@
 
     $notificationFeed     = app_admin_notifications(50);
     $summary              = app_admin_notification_summary($notificationFeed);
-    $pendingRecoveryCount = app_recovery_pending_count();
     $unreadCount          = (int) $summary['unread_count'];
     $badgeLabel           = (string) $summary['badge'];
     $triggerLabel         = (string) $summary['aria_label'];
@@ -59,7 +58,6 @@
             'visibleCount'         => $summary['visible_count'],
             'countLabel'           => $summary['count_label'],
             'unreadCount'          => $summary['unread_count'],
-            'pendingRecoveryCount' => $pendingRecoveryCount,
         ]) ?>
     </div>
 </div>

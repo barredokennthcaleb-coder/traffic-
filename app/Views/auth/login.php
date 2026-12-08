@@ -689,8 +689,6 @@ $contactChannels = array_values($contactChannels);
                     <input class="form-check-input" type="checkbox" name="remember" id="rememberMe" value="1" checked style="border-color: #cbd5e0;">
                     <label class="remember-label" for="rememberMe">Remember me</label>
                 </div>-->
-                <!--<a href="<?= base_url('forgot-password') ?>" class="small text-decoration-none"
-                   style="color: #059669; font-weight: 600;">Forgot password?</a>-->
             </div>
 
             <div class="login-actions">
@@ -756,7 +754,7 @@ $contactChannels = array_values($contactChannels);
                 <div class="modal-body">
                     <p class="contact-modal-intro" id="adminContactModalIntro">
                         Choose how you would like to reach the administrator for account setup,
-                        sign-in, or password recovery help.
+                        sign-in, or password help.
                     </p>
                     <div class="contact-channel-list">
                         <?php foreach ($contactChannels as $channel): ?>

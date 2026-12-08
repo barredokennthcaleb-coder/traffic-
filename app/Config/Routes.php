@@ -10,14 +10,6 @@ $routes->get('/', 'AuthController::login');
 // Auth Routes
 $routes->get('login', 'AuthController::login');
 $routes->post('login', 'AuthController::loginPost');
-$routes->get('forgot-password', 'AuthController::forgotPassword');
-$routes->post('forgot-password', 'AuthController::forgotPasswordPost');
-// Ask the administrator for a fresh recovery code. This creates a pending
-// request only; it never issues or emails a code.
-$routes->post('forgot-password/request', 'AuthController::requestRecoveryCode');
-// Step 2 of the recovery page. Kept as an explicit path so the two forms have
-// separate, readable endpoints; both resolve to the same verified reset.
-$routes->post('forgot-password/reset', 'AuthController::forgotPasswordPost');
 $routes->get('register', 'AuthController::register');
 $routes->post('register', 'AuthController::registerPost');
 $routes->post('logout', 'AuthController::logout');
@@ -94,28 +86,12 @@ $routes->group('', ['filter' => 'admin'], function($routes) {
     $routes->post('users/check-email', 'Admin\UserController::checkEmail');
     $routes->get('users/edit/(:num)', 'Admin\UserController::edit/$1');
     $routes->post('users/update/(:num)', 'Admin\UserController::update/$1');
-    // Admin-set password from the row actions menu. The account owner is
-    // notified by email and every existing session is invalidated.
+    // Admin-set password from the row actions menu. Every existing session is
+    // invalidated and the admin hands the new password to the owner.
     $routes->post('users/change-password/(:num)', 'Admin\UserController::changePassword/$1');
     $routes->post('users/delete/(:num)', 'Admin\UserController::delete/$1');
-    $routes->post('users/recovery-code/(:num)', 'Admin\UserController::generateRecoveryCode/$1');
     // Read-only: duty status is owned by the enforcer, the admin list only reads it.
     $routes->get('users/duty-status', 'Admin\UserController::dutyStatusApi');
-
-    // Password-reset request review queue. A code is only issued after the
-    // administrator verifies the requester and approves the request.
-    $routes->get('password-reset-requests', 'Admin\PasswordResetRequestController::index');
-    $routes->post('password-reset-requests/approve/(:num)', 'Admin\PasswordResetRequestController::approve/$1');
-    $routes->post('password-reset-requests/decline/(:num)', 'Admin\PasswordResetRequestController::decline/$1');
-    // History rows are archived, not hard-deleted, so the audit trail survives.
-    $routes->post('password-reset-requests/archive/(:num)', 'Admin\PasswordResetRequestController::archive/$1');
-
-    // Admin-only Gmail sender setup for recovery-code delivery. The App
-    // Password is encrypted before storage and never rendered back.
-    $routes->get('email-delivery', 'Admin\EmailDeliveryController::index');
-    $routes->post('email-delivery/save', 'Admin\EmailDeliveryController::save');
-    $routes->post('email-delivery/test', 'Admin\EmailDeliveryController::test');
-    $routes->post('email-delivery/clear', 'Admin\EmailDeliveryController::clear');
 
     // Shared public support-contact details. Reached only from Settings in
     // the sidebar; no API keys or integration secrets are stored here.

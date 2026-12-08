@@ -11,12 +11,16 @@ if [ -f /etc/secrets/.env ]; then
     chmod 640 /var/www/html/.env
 fi
 
-# Apply pending database migrations when explicitly enabled. Render's free
-# plan has no shell or pre-deploy command, so set RUN_MIGRATIONS=true for the
-# deploy that includes schema changes, then remove it again. Leaving it unset
-# keeps normal restarts fast.
-if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
-    php spark migrate
+# Apply pending database migrations on every boot. Render's free plan has no
+# shell or pre-deploy command, so this is the only reliable place to run them;
+# `spark migrate` is a no-op once every migration is recorded. Set
+# RUN_MIGRATIONS=false only while temporarily holding a migration back.
+# A failed migration must not stop Apache: the site stays up so the failure
+# can be read in the deploy logs instead of becoming a crash loop.
+if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
+    if ! php spark migrate; then
+        echo "WARNING: database migrations failed; starting with the existing schema." >&2
+    fi
 fi
 
 # Hand off to the official PHP image entrypoint (keeps its php/apache

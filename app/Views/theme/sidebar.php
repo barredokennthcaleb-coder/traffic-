@@ -127,11 +127,9 @@
                     $onViolationTypes = app_nav_section_active('settings', $role);
                     $onUsers          = app_nav_section_active('users', $role);
                     $onInspections    = app_nav_section_active('inspections', $role);
-                    $onPasswordReqs   = app_nav_section_active('password_requests', $role);
-                    $onEmailDelivery  = app_nav_section_active('email_delivery', $role);
                     $onSupportContact = app_nav_section_active('support_contact', $role);
                     $onBackup         = app_nav_section_active('backup', $role);
-                    $onSettings       = $onViolationTypes || $onUsers || $onInspections || $onPasswordReqs || $onEmailDelivery || $onSupportContact || $onBackup;
+                    $onSettings       = $onViolationTypes || $onUsers || $onInspections || $onSupportContact || $onBackup;
                 ?>
                 <li class="sidebar-nav-divider" aria-hidden="true"></li>
                 <li class="nav-item mb-1">
@@ -166,14 +164,6 @@
                                     <span class="nav-text ms-2">Users</span>
                                 </a>
                             </li>
-                            <!-- Password Requests is intentionally reached from
-                                 User Management, where its pending badge lives. -->
-                            <!-- <li class="nav-item">
-                                <a class="nav-link <?= $onEmailDelivery ? 'active' : '' ?>" href="<?= base_url('email-delivery') ?>" aria-label="Password recovery email">
-                                    <i class="bi bi-envelope-at nav-icon" aria-hidden="true"></i>
-                                    <span class="nav-text ms-2">Recovery Email</span>
-                                </a>
-                            </li> -->
                             <li class="nav-item">
                                 <a class="nav-link <?= $onSupportContact ? 'active' : '' ?>" href="<?= base_url('settings/support-contact') ?>" aria-label="Support contact">
                                     <i class="bi bi-person-lines-fill nav-icon" aria-hidden="true"></i>
@@ -182,7 +172,7 @@
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link <?= $onBackup ? 'active' : '' ?>" href="<?= base_url('settings/backup') ?>" aria-label="Backup and restore">
-                                    <i class="bi bi-cloud-arrow-down nav-icon" aria-hidden="true"></i>
+                                    <i class="bi bi-database-down nav-icon" aria-hidden="true"></i>
                                     <span class="nav-text ms-2">Backup</span>
                                 </a>
                             </li>

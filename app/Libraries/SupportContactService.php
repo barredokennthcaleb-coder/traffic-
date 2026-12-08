@@ -7,8 +7,7 @@ use App\Models\UserModel;
 use Throwable;
 
 /**
- * Resolves the public support-contact details used by the sign-in and account
- * recovery screens.
+ * Resolves the public support-contact details used by the sign-in screen.
  *
  * Priority:
  *  1. The administrator-saved record in support_contact_settings.

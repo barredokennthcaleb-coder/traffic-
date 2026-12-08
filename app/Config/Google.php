@@ -12,7 +12,12 @@ use CodeIgniter\Config\BaseConfig;
  */
 class Google extends BaseConfig
 {
-    public string $clientId = '';
+    /**
+     * Public OAuth web client id (not a secret). It is committed so a host that
+     * does not mount a .env (Render) still shows the Google button. Setting
+     * GOOGLE_CLIENT_ID in .env overrides it.
+     */
+    public string $clientId = '486101981810-79d6i2sn4c8futsl7c4avqdg7eo7e1q4.apps.googleusercontent.com';
     public string $clientSecret = '';
 
     /**

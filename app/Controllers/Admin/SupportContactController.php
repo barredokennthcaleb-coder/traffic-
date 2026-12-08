@@ -165,7 +165,7 @@ class SupportContactController extends BaseController
         ]);
 
         return redirect()->to(base_url('settings/support-contact'))
-            ->with('success', 'Support contact details saved. The sign-in and recovery pages now use these settings.');
+            ->with('success', 'Support contact details saved. The sign-in page now uses these settings.');
     }
 
     public function reset()

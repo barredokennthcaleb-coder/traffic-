@@ -13,8 +13,6 @@ $routePath = static function (string $route): string {
     return is_string($path) && $path !== '' ? $path : '/' . ltrim($route, '/');
 };
 $usersPath          = $routePath('users');
-$requestsPath       = $routePath('password-reset-requests');
-$forgotPasswordPath = $routePath('forgot-password');
 ?>
 
 <style>
@@ -710,17 +708,6 @@ $forgotPasswordPath = $routePath('forgot-password');
         background: #2563eb;
         color: #ffffff;
     }
-    .user-card-btn--recovery {
-        border-color: #99f6e4;
-        background: #f0fdfa;
-        color: #0f766e;
-    }
-    .user-card-btn--recovery:hover,
-    .user-card-btn--recovery:focus-visible {
-        border-color: #0d9488;
-        background: #0d9488;
-        color: #ffffff;
-    }
     .user-card-btn--password {
         border-color: #ddd6fe;
         background: #f5f3ff;
@@ -781,7 +768,6 @@ $forgotPasswordPath = $routePath('forgot-password');
     /* 44px minimum hit area for every icon-only control. */
     .action-btn { width: 44px; height: 44px; }
     #mobileUsersRegion .btn { min-height: 44px; min-width: 44px; }
-    .dropdown-item.btn-recovery-code,
     .dropdown-item.btn-change-password,
     .dropdown-item.btn-delete-user {
         cursor: pointer;
@@ -811,8 +797,8 @@ $forgotPasswordPath = $routePath('forgot-password');
     }
 
     /* ── Add New User modal ───────────────────────────────────────────
-       Quick Gmail registration. The admin never handles a password; the
-       owner activates the account with a one-time setup code. */
+       Quick Gmail registration. The admin sets a password from the user's row
+       actions after the account is created. */
     .add-user-modal .modal-header {
         align-items: flex-start;
         padding: 1.2rem 1.6rem 0.85rem;
@@ -1196,19 +1182,6 @@ $forgotPasswordPath = $routePath('forgot-password');
     .add-user-meta > div + div {
         border-top: 1px solid var(--border-soft);
     }
-    .add-user-code {
-        display: block;
-        padding: 0.8rem 1rem;
-        border-radius: 12px;
-        background: #0f172a;
-        color: #fbbf24;
-        font-size: clamp(1.05rem, 4vw, 1.45rem);
-        font-weight: 800;
-        letter-spacing: 0.12em;
-        text-align: center;
-        word-break: break-all;
-        user-select: all;
-    }
     .add-user-help {
         color: var(--text-muted);
         font-size: 0.76rem;
@@ -1241,28 +1214,6 @@ $forgotPasswordPath = $routePath('forgot-password');
         line-height: 1.45;
     }
 
-    /* The one-time code is the only copy the owner will get. Done and
-       Register another stay disabled until the admin confirms they have it. */
-    .add-user-code-ack {
-        display: flex;
-        align-items: center;
-        gap: 0.55rem;
-        width: fit-content;
-        max-width: 100%;
-        margin: 0.9rem auto 0;
-        padding: 0.5rem 0.75rem;
-        border: 1px solid var(--border-soft);
-        border-radius: 10px;
-        background: var(--surface-muted);
-        color: var(--text-body);
-        font-size: 0.8rem;
-        font-weight: 600;
-        text-align: left;
-    }
-    .add-user-code-ack .form-check-input {
-        flex: 0 0 auto;
-        margin: 0;
-    }
     .add-user-success-actions {
         display: flex;
         flex-wrap: wrap;
@@ -1337,16 +1288,6 @@ $forgotPasswordPath = $routePath('forgot-password');
         <!-- JS opens the quick-registration modal; without JS the href is a
              working link to the full create page. -->
         <div class="d-flex flex-wrap gap-2">
-            <!-- <?php $pendingRequestCount = (int) ($pendingPasswordRequests ?? 0); ?>
-            <a href="<?= esc($requestsPath) ?>"
-               class="btn btn-outline-secondary px-3 py-2.5 d-inline-flex align-items-center justify-content-center"
-               aria-label="Password requests<?= $pendingRequestCount > 0 ? ', ' . $pendingRequestCount . ' pending' : '' ?>">
-                <i class="bi bi-shield-lock me-2" aria-hidden="true"></i>
-                <span>Password Requests</span>
-                <?php if ($pendingRequestCount > 0): ?>
-                    <span class="badge rounded-pill text-bg-danger ms-2"><?= $pendingRequestCount ?></span>
-                <?php endif; ?>
-            </a> -->
             <a href="<?= esc($usersPath) ?>/create" id="addUserBtn" class="btn btn-add-user px-4 py-2.5 shadow-sm d-inline-flex align-items-center justify-content-center"
                data-bs-toggle="modal" data-bs-target="#addUserModal" aria-controls="addUserModal">
                 <i class="bi bi-person-plus-fill me-2 fs-6"></i>
@@ -1486,52 +1427,6 @@ $forgotPasswordPath = $routePath('forgot-password');
         </div>
     <?php endif; ?>
 
-    <?php $setupCodeOnce = session()->getFlashdata('recovery_code_once'); ?>
-    <?php if (is_array($setupCodeOnce) && !empty($setupCodeOnce['code'])): ?>
-        <div class="alert alert-warning border-0 shadow-sm anim-fade-up mb-4 position-relative" style="border-radius: 16px;">
-            <div class="d-flex align-items-start gap-3 pe-4">
-                <div class="bg-warning text-dark rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px;">
-                    <i class="bi bi-shield-lock-fill fs-5"></i>
-                </div>
-                <div class="flex-grow-1">
-                    <h6 class="fw-bold mb-1">
-                        One-time setup code for <?= esc($setupCodeOnce['username'] ?? 'this account') ?>
-                        &mdash; shown only once
-                    </h6>
-                    <p class="small mb-2 text-dark">
-                        Hand it to the account owner now. It works <strong>one time</strong> on the Forgot Password
-                        page and can never be viewed again.
-                        <?php if (!empty($setupCodeOnce['expires_at_display'])): ?>
-                            It expires at <strong><?= esc((string) $setupCodeOnce['expires_at_display']) ?></strong>.
-                        <?php endif; ?>
-                    </p>
-                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                        <code id="recoveryCodeValue" class="fs-5 fw-bold px-3 py-2 bg-dark text-warning rounded-3" style="letter-spacing: 2px;"><?= esc($setupCodeOnce['code']) ?></code>
-                        <button type="button" class="btn btn-sm btn-dark" id="copyRecoveryCode">
-                            <i class="bi bi-clipboard me-1"></i>Copy
-                        </button>
-                    </div>
-                </div>
-            </div>
-            <button type="button" class="btn-close position-absolute top-0 end-0 m-3" data-bs-dismiss="alert" aria-label="Close"></button>
-        </div>
-        <script>
-        (function () {
-            const copyBtn = document.getElementById('copyRecoveryCode');
-            const codeEl = document.getElementById('recoveryCodeValue');
-            if (copyBtn && codeEl) {
-                copyBtn.addEventListener('click', function () {
-                    const code = codeEl.textContent.trim();
-                    if (navigator.clipboard && navigator.clipboard.writeText) {
-                        navigator.clipboard.writeText(code);
-                    }
-                    copyBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Copied';
-                });
-            }
-        })();
-        </script>
-    <?php endif; ?>
-
     <!-- Users Table Card -->
     <div class="users-table-card anim-fade-up anim-delay-3" id="usersResults" aria-busy="false">
         <?= $this->include('admin/users/_results', [
@@ -1542,94 +1437,9 @@ $forgotPasswordPath = $routePath('forgot-password');
         ]) ?>
     </div>
 
-<!-- Recovery Code Modal -->
-<div class="modal fade" id="recoveryCodeModal" tabindex="-1" aria-labelledby="recoveryCodeModalTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
-            <div class="modal-header bg-info bg-opacity-10 border-bottom border-info border-opacity-25 py-3">
-                <div class="d-flex align-items-center gap-2">
-                    <div class="bg-info text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 32px; height: 32px;">
-                        <i class="bi bi-shield-plus"></i>
-                    </div>
-                    <h5 class="modal-title fw-bold text-dark mb-0" id="recoveryCodeModalTitle">Email Recovery Code</h5>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <form id="recoveryCodeForm" method="POST">
-                <?= csrf_field() ?>
-
-                <!-- Step 1: Confirmation -->
-                <div id="recoveryStep1">
-                    <div class="modal-body p-4">
-                        <div class="mb-3">
-                            <label class="form-label text-muted small fw-bold text-uppercase mb-1">Target Account</label>
-                            <div class="p-2.5 bg-light rounded-3 d-flex align-items-center gap-2">
-                                <i class="bi bi-person-circle fs-5 text-info"></i>
-                                <span id="recoveryUsername" class="fw-bold text-dark fs-6"></span>
-                            </div>
-                        </div>
-
-                        <div class="alert alert-warning border-0 bg-warning bg-opacity-10 text-dark small mb-3 d-flex align-items-start gap-2" role="alert">
-                            <i class="bi bi-shield-exclamation text-warning fs-6 mt-0.5"></i>
-                            <div>
-                                Only continue after you have <strong>verified the person's identity</strong> (in person
-                                or by a known contact). The code is emailed to the account's registered Gmail, works a
-                                <strong>single time</strong>, expires after
-                                <?= (int) \App\Libraries\RecoveryCodeService::CODE_TTL_MINUTES ?> minutes, and replaces
-                                any previous code. If the recovery email cannot be sent, no code is issued and the request
-                                stays in the pending queue.
-                            </div>
-                        </div>
-
-                        <div class="form-check border rounded-3 p-3 bg-light">
-                            <input class="form-check-input ms-0 me-2" type="checkbox" name="verified_identity"
-                                   id="recoveryVerifiedIdentity" value="1" required>
-                            <label class="form-check-label small fw-semibold" for="recoveryVerifiedIdentity">
-                                I verified this person's identity and confirmed they asked for a password reset.
-                            </label>
-                        </div>
-                    </div>
-                    <div class="modal-footer bg-light border-0 py-3">
-                        <button type="button" class="btn btn-light px-3" data-bs-dismiss="modal">Cancel</button>
-                        <button type="submit" class="btn btn-primary px-4 fw-bold shadow text-white" id="recoveryGenerateBtn" style="background:#0d6efd; border-color:#0d6efd;">
-                            <i class="bi bi-envelope-check me-1"></i> Verify &amp; Email Code
-                        </button>
-                    </div>
-                </div>
-
-                <!-- Step 2: Code emailed -->
-                <div id="recoveryStep2" class="d-none">
-                    <div class="modal-body p-4 text-center">
-                        <div id="recoveryEmailSuccess" class="d-none">
-                            <div class="bg-success bg-opacity-10 text-success rounded-circle d-inline-flex align-items-center justify-content-center mb-2" style="width: 56px; height: 56px;">
-                                <i class="bi bi-envelope-check fs-2"></i>
-                            </div>
-                            <h6 class="fw-bold mb-1">Code emailed for <span id="recoveryUsernameResult" class="text-info"></span></h6>
-                            <p class="small text-muted mb-2">
-                                The one-time code was sent to <strong id="recoveryEmailAddress"></strong>.
-                                It works once and expires at <strong id="recoveryEmailExpires"></strong>.
-                            </p>
-                            <div class="alert alert-info border-0 small text-start mb-0">
-                                <i class="bi bi-info-circle me-1"></i>
-                                Ask the account owner to check their Gmail inbox and spam folder. For security, the code
-                                is not displayed here.
-                            </div>
-                        </div>
-                    </div>
-                    <div class="modal-footer bg-light border-0 py-3 justify-content-center">
-                        <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">
-                            <i class="bi bi-check-lg me-1"></i> Done
-                        </button>
-                    </div>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
-
 <!-- Change Password Modal — the admin sets a new password and hands it to
-     the account owner. The change ends every existing session, burns any
-     outstanding recovery code or backup password, and emails the owner. -->
+     the account owner. The change ends every existing session and burns any
+     outstanding recovery credential or backup password. -->
 <div class="modal fade" id="changePasswordModal" tabindex="-1" aria-labelledby="changePasswordModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow-lg" style="border-radius: 18px; overflow: hidden;">
@@ -1655,7 +1465,7 @@ $forgotPasswordPath = $routePath('forgot-password');
                         <input type="password" class="form-control" name="new_password" id="changePasswordNew"
                                minlength="10" required autocomplete="new-password"
                                aria-describedby="changePasswordHelp">
-                        <div class="form-text" id="changePasswordHelp">At least 10 characters. The owner can change it later through the recovery flow.</div>
+                        <div class="form-text" id="changePasswordHelp">At least 10 characters. Hand it to the account owner; they can ask you to change it again.</div>
                     </div>
 
                     <div class="mb-0">
@@ -1677,8 +1487,8 @@ $forgotPasswordPath = $routePath('forgot-password');
 
 <!-- Add New User Modal — quick Gmail registration.
      Profile details are entirely optional and every field may be left blank.
-     The admin never sets a password; the owner chooses a private one with a
-     one-time setup code that is shown only once. -->
+     After creating the account, the admin sets a password from the user's row
+     actions and hands it to the owner. -->
 <div class="modal fade add-user-modal" id="addUserModal" tabindex="-1" aria-labelledby="addUserModalTitle"
      aria-describedby="addUserModalDesc" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
@@ -1866,14 +1676,13 @@ $forgotPasswordPath = $routePath('forgot-password');
                 </div>
             </form>
 
-            <!-- Success state: the one-time code is shown here and nowhere else. -->
+            <!-- Success state: account details only. -->
             <div id="addUserSuccess" class="d-none" role="status" aria-live="polite">
                 <div class="modal-body py-4 text-center">
                     <div class="add-user-success-icon mx-auto mb-3"><i class="bi bi-check2-circle" aria-hidden="true"></i></div>
                     <h5 class="fw-bold mb-1">Account registered</h5>
                     <p class="add-user-help mb-3" id="addUserSuccessIntro">
-                        Give the one-time setup code to the account owner. They choose their own password —
-                        you never need to know it.
+                        Set a password from the account's row actions, then hand it to the owner.
                     </p>
 
                     <div class="add-user-meta mb-3">
@@ -1890,44 +1699,15 @@ $forgotPasswordPath = $routePath('forgot-password');
                             <strong id="addUserSuccessRole" class="text-dark text-capitalize"></strong>
                         </div>
                         <div class="d-flex justify-content-between gap-3 py-1">
-                            <span class="text-muted">Sign-in</span>
-                            <strong id="addUserSuccessSignIn" class="text-dark">Setup code</strong>
+                            <span class="text-muted">Next step</span>
+                            <strong id="addUserSuccessSignIn" class="text-dark">Set a password</strong>
                         </div>
                     </div>
-
-                    <div class="text-uppercase fw-bold text-muted mb-1" id="addUserCodeLabel"
-                         style="font-size: 0.68rem; letter-spacing: 0.07em;">One-time setup code</div>
-                    <code class="add-user-code" id="addUserSetupCode"></code>
-                    <div class="add-user-help mt-2" id="addUserCodeHelp">
-                        Shown only once and works only once, on the Forgot Password page. It expires 24 hours after registration.
-                    </div>
-
-                    <div class="d-flex justify-content-center gap-2 flex-wrap mt-3">
-                        <button type="button" class="btn btn-primary btn-sm" id="addUserCopyCode">
-                            <i class="bi bi-clipboard me-1"></i>Copy code
-                        </button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="addUserCopyInvite">
-                            <i class="bi bi-send me-1"></i>Copy invite message
-                        </button>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="addUserDownloadInvite">
-                            <i class="bi bi-download me-1"></i>Download invite
-                        </button>
-                        <a class="btn btn-outline-primary btn-sm" id="addUserForgotLink"
-                           href="<?= esc($forgotPasswordPath) ?>" target="_blank" rel="noopener">
-                            <i class="bi bi-box-arrow-up-right me-1"></i>Open Forgot Password
-                        </a>
-                    </div>
-
-                    <div class="add-user-code-ack">
-                        <input class="form-check-input" type="checkbox" id="addUserCodeAcknowledged">
-                        <label class="form-check-label" for="addUserCodeAcknowledged">I've copied or shared this code</label>
-                    </div>
                 </div>
-                <div class="modal-footer justify-content-between">
-                    <span class="add-user-help" id="addUserFooterNote"><i class="bi bi-info-circle me-1"></i>Copy the code before leaving this window. If you lose it, generate a new one from the user's row.</span>
+                <div class="modal-footer justify-content-end">
                     <div class="add-user-success-actions">
-                        <button type="button" class="btn btn-outline-secondary px-3" id="addUserRegisterAnotherBtn" disabled>Register another</button>
-                        <button type="button" class="btn btn-outline-primary px-4 fw-bold" id="addUserDoneBtn" disabled>Done</button>
+                        <button type="button" class="btn btn-outline-secondary px-3" id="addUserRegisterAnotherBtn">Register another</button>
+                        <button type="button" class="btn btn-primary px-4 fw-bold" id="addUserDoneBtn">Done</button>
                     </div>
                 </div>
             </div>
@@ -2168,7 +1948,7 @@ $forgotPasswordPath = $routePath('forgot-password');
             if (menu.parentNode !== parent) parent.appendChild(menu);
         });
 
-        /* Clicking Reset password / Generate recovery code / Delete user must
+        /* Clicking Change password / Delete user must
            leave the three-dots toggle in a clean, closed state. Bootstrap's
            document-level auto-close can race with the portalled menu, so close
            the owning dropdown explicitly (capture phase, before the action
@@ -2192,18 +1972,6 @@ $forgotPasswordPath = $routePath('forgot-password');
            Modals / destructive actions: delegated so they keep working
            after the results region is swapped by fetch().
            ============================================================ */
-        const recoveryUsernameSpan = document.getElementById('recoveryUsername');
-        const recoveryCodeForm = document.getElementById('recoveryCodeForm');
-        const recoveryModalEl = document.getElementById('recoveryCodeModal');
-        const recoveryModal = recoveryModalEl ? new bootstrap.Modal(recoveryModalEl) : null;
-        const recoveryStep1 = document.getElementById('recoveryStep1');
-        const recoveryStep2 = document.getElementById('recoveryStep2');
-        const recoveryGenerateBtn = document.getElementById('recoveryGenerateBtn');
-        const recoveryUsernameResult = document.getElementById('recoveryUsernameResult');
-        const recoveryEmailSuccess = document.getElementById('recoveryEmailSuccess');
-        const recoveryEmailAddress = document.getElementById('recoveryEmailAddress');
-        const recoveryEmailExpires = document.getElementById('recoveryEmailExpires');
-        const recoveryVerifiedIdentity = document.getElementById('recoveryVerifiedIdentity');
         const changePasswordModalEl = document.getElementById('changePasswordModal');
         const changePasswordForm = document.getElementById('changePasswordForm');
         const changePasswordModal = changePasswordModalEl ? new bootstrap.Modal(changePasswordModalEl) : null;
@@ -2221,22 +1989,6 @@ $forgotPasswordPath = $routePath('forgot-password');
                 }
                 if (changePasswordUsername) changePasswordUsername.textContent = changePasswordTrigger.dataset.username;
                 if (changePasswordModal) changePasswordModal.show();
-                return;
-            }
-
-            const recoveryBtn = e.target.closest('.btn-recovery-code');
-            if (recoveryBtn) {
-                if (recoveryUsernameSpan) recoveryUsernameSpan.textContent = recoveryBtn.dataset.username;
-                if (recoveryCodeForm) recoveryCodeForm.action = `${USERS_PATH}/recovery-code/${recoveryBtn.dataset.id}`;
-                if (recoveryStep1) recoveryStep1.classList.remove('d-none');
-                if (recoveryStep2) recoveryStep2.classList.add('d-none');
-                if (recoveryEmailSuccess) recoveryEmailSuccess.classList.add('d-none');
-                if (recoveryVerifiedIdentity) recoveryVerifiedIdentity.checked = false;
-                if (recoveryGenerateBtn) {
-                    recoveryGenerateBtn.disabled = false;
-                    recoveryGenerateBtn.innerHTML = '<i class="bi bi-envelope-check me-1"></i> Verify &amp; Email Code';
-                }
-                if (recoveryModal) recoveryModal.show();
                 return;
             }
 
@@ -2315,49 +2067,10 @@ $forgotPasswordPath = $routePath('forgot-password');
             });
         }
 
-        // Recovery code delivery stays in-modal — no blocking native alert().
-        if (recoveryCodeForm) {
-            recoveryCodeForm.addEventListener('submit', async function (e) {
-                e.preventDefault();
-                if (recoveryGenerateBtn) {
-                    recoveryGenerateBtn.disabled = true;
-                    recoveryGenerateBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Generating…';
-                }
-                const restore = () => {
-                    if (recoveryGenerateBtn) {
-                        recoveryGenerateBtn.disabled = false;
-                        recoveryGenerateBtn.innerHTML = '<i class="bi bi-envelope-check me-1"></i> Verify &amp; Email Code';
-                    }
-                };
-                try {
-                    const res = await fetch(this.action, {
-                        method: 'POST',
-                        body: new FormData(this),
-                        headers: { 'X-Requested-With': 'XMLHttpRequest' }
-                    });
-                    const data = await res.json();
-                    if (data.success) {
-                        if (recoveryUsernameResult) recoveryUsernameResult.textContent = data.username;
-                        if (recoveryEmailAddress) recoveryEmailAddress.textContent = data.email_masked;
-                        if (recoveryEmailExpires) recoveryEmailExpires.textContent = data.expires_at_display || '';
-                        if (recoveryEmailSuccess) recoveryEmailSuccess.classList.remove('d-none');
-                        if (recoveryStep1) recoveryStep1.classList.add('d-none');
-                        if (recoveryStep2) recoveryStep2.classList.remove('d-none');
-                    } else {
-                        restore();
-                        Swal.fire({ icon: 'error', title: 'Could not generate code', text: data.message || 'Please try again.' });
-                    }
-                } catch (err) {
-                    restore();
-                    Swal.fire({ icon: 'error', title: 'Network error', text: 'Please try again.' });
-                }
-            });
-        }
-
         /* ============================================================
            Add New User modal — quick Gmail registration. Profile fields
-           are opt-in and all optional. The admin never handles a password:
-           the owner chooses a private one with a one-time setup code.
+           are opt-in and all optional. The admin sets a password from the
+           user's row actions after the account is created.
            ============================================================ */
         const addUserModalEl    = document.getElementById('addUserModal');
         const addUserForm       = document.getElementById('addUserForm');
@@ -2374,30 +2087,22 @@ $forgotPasswordPath = $routePath('forgot-password');
         const addUserRoleInputs = document.querySelectorAll('.add-user-role-input');
         const addUserBirthdate  = document.getElementById('addUserBirthdate');
         const addUserAge        = document.getElementById('addUserAge');
-        const addUserCodeAcknowledged = document.getElementById('addUserCodeAcknowledged');
         const addUserDoneBtn    = document.getElementById('addUserDoneBtn');
         const addUserRegisterAnotherBtn = document.getElementById('addUserRegisterAnotherBtn');
-        const addUserDownloadInviteBtn = document.getElementById('addUserDownloadInvite');
 
         const USERS_PATH           = <?= json_encode($usersPath) ?>;
-        const LOGIN_PATH           = <?= json_encode($routePath('login')) ?>;
-        const FORGOT_PASSWORD_PATH = <?= json_encode($forgotPasswordPath) ?>;
         const CSRF_TOKEN_NAME      = <?= json_encode(csrf_token()) ?>;
-        const LOGIN_URL            = new URL(LOGIN_PATH, window.location.origin).href;
-        const FORGOT_PASSWORD_URL  = new URL(FORGOT_PASSWORD_PATH, window.location.origin).href;
         const ADD_USER_SUBMIT_LABEL = '<i class="bi bi-check2-circle me-2"></i>Confirm &amp; Register';
 
         // The form state closes like a normal modal (Escape, backdrop) with a
-        // discard confirmation when dirty. The success state switches both
-        // options off because the one-time code must not be dismissed.
+        // discard confirmation when dirty. The success state shows account
+        // details only, so it can be dismissed normally.
         const addUserModal = addUserModalEl
             ? bootstrap.Modal.getOrCreateInstance(addUserModalEl, { backdrop: true, keyboard: true })
             : null;
 
         let createdAddUser = null;
         let addUserSubmitting = false;
-        let addUserSuccessVisible = false;
-        let addUserAllowHide = false;
         let addUserEmailCheck = { email: '', status: 'idle', user: null };
         let addUserEmailCheckTimer = null;
         let addUserEmailCheckController = null;
@@ -2796,124 +2501,20 @@ $forgotPasswordPath = $routePath('forgot-password');
             hideAddUserErrors();
             createdAddUser = null;
             addUserSubmitting = false;
-            addUserSuccessVisible = false;
-            addUserAllowHide = false;
             addUserEmailCheck = { email: '', status: 'idle', user: null };
 
             clearTimeout(addUserEmailCheckTimer);
             if (addUserEmailCheckController) addUserEmailCheckController.abort();
             clearAddUserEmailFeedback();
 
-            if (addUserModal) {
-                addUserModal._config.backdrop = true;
-                addUserModal._config.keyboard = true;
-            }
-
             if (addUserSuccess) addUserSuccess.classList.add('d-none');
             addUserForm.classList.remove('d-none');
-            if (addUserCloseBtn) {
-                addUserCloseBtn.classList.remove('d-none');
-                addUserCloseBtn.disabled = false;
-            }
+            if (addUserCloseBtn) addUserCloseBtn.disabled = false;
             setAddUserBusy(false);
             if (addUserAge) addUserAge.value = '';
 
-            if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = false;
-            updateAddUserDoneState();
-
-            const copyCodeBtn = document.getElementById('addUserCopyCode');
-            if (copyCodeBtn) copyCodeBtn.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copy code';
-            const copyInviteBtn = document.getElementById('addUserCopyInvite');
-            if (copyInviteBtn) copyInviteBtn.innerHTML = '<i class="bi bi-send me-1"></i>Copy invite message';
-            if (addUserDownloadInviteBtn) addUserDownloadInviteBtn.innerHTML = '<i class="bi bi-download me-1"></i>Download invite';
-
             setAddUserProfileEnabled(false);
             refreshAddUserRoleFields();
-        }
-
-        async function copyAddUserText(text) {
-            if (navigator.clipboard && window.isSecureContext) {
-                try {
-                    await navigator.clipboard.writeText(text);
-                    return true;
-                } catch (error) {
-                    // Fall through to the selection-based fallback.
-                }
-            }
-
-            try {
-                const area = document.createElement('textarea');
-                area.value = text;
-                area.setAttribute('readonly', '');
-                area.style.position = 'fixed';
-                area.style.opacity = '0';
-                document.body.appendChild(area);
-                area.select();
-                const copied = document.execCommand('copy');
-                area.remove();
-                return copied;
-            } catch (error) {
-                return false;
-            }
-        }
-
-        function addUserInviteMessage() {
-            if (!createdAddUser) return '';
-
-            const code = (document.getElementById('addUserSetupCode')?.textContent || '').trim();
-            const lines = [
-                'Your Traffic System account has been registered.',
-                '',
-                'Gmail: ' + createdAddUser.email,
-                'Username: ' + createdAddUser.username,
-                '',
-            ];
-
-            lines.push(
-                'To activate it:',
-                '1. Open ' + FORGOT_PASSWORD_URL,
-                '2. Enter your Gmail address (' + createdAddUser.email + ')',
-                '3. Enter this one-time setup code: ' + code,
-                '4. Choose your own password, then sign in at ' + LOGIN_URL,
-                '',
-                'The setup code works only once. Keep it private.'
-            );
-
-            return lines.join('\n');
-        }
-
-        function updateAddUserDoneState() {
-            const acknowledged = !!(addUserCodeAcknowledged && addUserCodeAcknowledged.checked);
-
-            if (addUserDoneBtn) {
-                addUserDoneBtn.disabled = !acknowledged;
-                addUserDoneBtn.classList.toggle('btn-primary', acknowledged);
-                addUserDoneBtn.classList.toggle('btn-outline-primary', !acknowledged);
-            }
-            if (addUserRegisterAnotherBtn) {
-                addUserRegisterAnotherBtn.disabled = !acknowledged;
-            }
-        }
-
-        async function autoCopyAddUserCode() {
-            if (!addUserSuccessVisible) return;
-
-            const code = (document.getElementById('addUserSetupCode')?.textContent || '').trim();
-            if (code === '') return;
-
-            const copied = await copyAddUserText(code);
-            if (!copied) return;
-
-            if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = true;
-            updateAddUserDoneState();
-
-            const copyBtn = document.getElementById('addUserCopyCode');
-            if (copyBtn) {
-                copyBtn.innerHTML = '<i class="bi bi-check2 me-1"></i>Copied';
-                setTimeout(() => {
-                    copyBtn.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copy code';
-                }, 2000);
-            }
         }
 
         function startAnotherAddUser() {
@@ -2934,43 +2535,30 @@ $forgotPasswordPath = $routePath('forgot-password');
             const usernameEl = document.getElementById('addUserSuccessUsername');
             const emailEl = document.getElementById('addUserSuccessEmail');
             const roleEl = document.getElementById('addUserSuccessRole');
-            const codeEl = document.getElementById('addUserSetupCode');
 
             if (usernameEl) usernameEl.textContent = createdAddUser.username || '';
             if (emailEl) emailEl.textContent = createdAddUser.email || '';
             if (roleEl) roleEl.textContent = createdAddUser.role || '';
-            if (codeEl) codeEl.textContent = data.setup_code || '';
-
-            addUserSuccessVisible = true;
-            addUserAllowHide = false;
-
-            if (addUserModal) {
-                addUserModal._config.backdrop = 'static';
-                addUserModal._config.keyboard = false;
-            }
 
             if (addUserForm) addUserForm.classList.add('d-none');
             if (addUserSuccess) addUserSuccess.classList.remove('d-none');
-            if (addUserCloseBtn) addUserCloseBtn.classList.add('d-none');
 
-            if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = false;
-            updateAddUserDoneState();
-
-            const copyBtn = document.getElementById('addUserCopyCode');
-            if (copyBtn) setTimeout(() => copyBtn.focus(), 120);
-            setTimeout(autoCopyAddUserCode, 180);
+            if (addUserDoneBtn) setTimeout(() => addUserDoneBtn.focus(), 120);
         }
 
         if (addUserModalEl) {
             addUserModalEl.addEventListener('show.bs.modal', resetAddUserModal);
 
             addUserModalEl.addEventListener('hide.bs.modal', function (event) {
-                if (addUserAllowHide) return;
-
-                // Never dismiss while the request is in flight or while the
-                // one-time code is on screen.
-                if (addUserSubmitting || addUserSuccessVisible) {
+                // Never dismiss while the request is in flight.
+                if (addUserSubmitting) {
                     event.preventDefault();
+                    return;
+                }
+
+                // The account already exists once the success state is shown;
+                // there is nothing to discard.
+                if (addUserSuccess && !addUserSuccess.classList.contains('d-none')) {
                     return;
                 }
 
@@ -3034,7 +2622,7 @@ $forgotPasswordPath = $routePath('forgot-password');
                         const hasFieldErrors = data && data.errors && Object.keys(data.errors).length > 0;
                         const hint = hasFieldErrors
                             ? ''
-                            : 'If the account was created, check the user directory and use Generate recovery code from the user\'s row.';
+                            : 'If the account was created, check the user directory and set a password from the user\'s row actions.';
 
                         showAddUserErrors(
                             data || { message: 'Your session may have expired. Refresh the page and try again.' },
@@ -3047,7 +2635,7 @@ $forgotPasswordPath = $routePath('forgot-password');
                 } catch (error) {
                     showAddUserErrors(
                         { message: 'Network error. Check your connection and try again.' },
-                        'If the account was created, check the user directory and use Generate recovery code from the user\'s row.'
+                        'If the account was created, check the user directory and set a password from the user\'s row actions.'
                     );
                 } finally {
                     setAddUserBusy(false);
@@ -3055,86 +2643,13 @@ $forgotPasswordPath = $routePath('forgot-password');
             });
         }
 
-        const addUserCopyCodeBtn = document.getElementById('addUserCopyCode');
-        if (addUserCopyCodeBtn) {
-            addUserCopyCodeBtn.addEventListener('click', async function () {
-                const code = (document.getElementById('addUserSetupCode')?.textContent || '').trim();
-                const copied = await copyAddUserText(code);
-
-                if (copied) {
-                    if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = true;
-                    updateAddUserDoneState();
-                }
-
-                this.innerHTML = copied
-                    ? '<i class="bi bi-check2 me-1"></i>Copied'
-                    : '<i class="bi bi-x-circle me-1"></i>Copy failed';
-                setTimeout(() => {
-                    this.innerHTML = '<i class="bi bi-clipboard me-1"></i>Copy code';
-                }, 2000);
-            });
-        }
-
-        const addUserCopyInviteBtn = document.getElementById('addUserCopyInvite');
-        if (addUserCopyInviteBtn) {
-            addUserCopyInviteBtn.addEventListener('click', async function () {
-                const message = addUserInviteMessage();
-                if (message === '') return;
-
-                const copied = await copyAddUserText(message);
-
-                if (copied) {
-                    if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = true;
-                    updateAddUserDoneState();
-                }
-
-                this.innerHTML = copied
-                    ? '<i class="bi bi-check2 me-1"></i>Invite copied'
-                    : '<i class="bi bi-x-circle me-1"></i>Copy failed';
-                setTimeout(() => {
-                    this.innerHTML = '<i class="bi bi-send me-1"></i>Copy invite message';
-                }, 2000);
-            });
-        }
-
-        if (addUserDownloadInviteBtn) {
-            addUserDownloadInviteBtn.addEventListener('click', function () {
-                const message = addUserInviteMessage();
-                if (message === '') return;
-
-                const blob = new Blob([message], { type: 'text/plain;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = 'traffic-system-invite-' + ((createdAddUser && createdAddUser.username) || 'user') + '.txt';
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-                if (addUserCodeAcknowledged) addUserCodeAcknowledged.checked = true;
-                updateAddUserDoneState();
-                this.innerHTML = '<i class="bi bi-check2 me-1"></i>Downloaded';
-            });
-        }
-
-        if (addUserCodeAcknowledged) {
-            addUserCodeAcknowledged.addEventListener('change', updateAddUserDoneState);
-        }
-
         if (addUserRegisterAnotherBtn) {
-            addUserRegisterAnotherBtn.addEventListener('click', function () {
-                if (addUserCodeAcknowledged && !addUserCodeAcknowledged.checked) return;
-                startAnotherAddUser();
-            });
+            addUserRegisterAnotherBtn.addEventListener('click', startAnotherAddUser);
         }
 
         if (addUserDoneBtn) {
             addUserDoneBtn.addEventListener('click', function () {
-                if (addUserCodeAcknowledged && !addUserCodeAcknowledged.checked) return;
-
                 const role = createdAddUser && createdAddUser.role ? createdAddUser.role : '';
-                addUserAllowHide = true;
                 if (addUserModal) addUserModal.hide();
 
                 // A fresh navigation repaints the KPI counts and shows the

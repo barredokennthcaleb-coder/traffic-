@@ -12,13 +12,11 @@
      * @var int                        $visibleCount
      * @var string                     $countLabel
      * @var int                        $unreadCount
-     * @var int                        $pendingRecoveryCount
      */
     $notifications        = $notifications ?? [];
     $visibleCount         = (int) ($visibleCount ?? 0);
     $countLabel           = (string) ($countLabel ?? '');
     $unreadCount          = (int) ($unreadCount ?? 0);
-    $pendingRecoveryCount = max(0, (int) ($pendingRecoveryCount ?? 0));
 
     if ($unreadCount === 0 && preg_match('/^\s*(\d+)\s+unread/i', $countLabel, $matches) === 1) {
         $unreadCount = (int) $matches[1];
@@ -109,20 +107,6 @@
             aria-pressed="false"
             aria-label="Unread notifications, <?= (int) $unreadCount ?> unread">Unread</button>
 </div>
-
-<?php if ($pendingRecoveryCount > 0): ?>
-    <a class="notification-menu__queue" href="<?= base_url('password-reset-requests') ?>">
-        <span class="notification-menu__queue-icon" aria-hidden="true"><i class="bi bi-hourglass-split"></i></span>
-        <span class="notification-menu__queue-copy">
-            <strong>
-                <?= $pendingRecoveryCount ?> password reset request<?= $pendingRecoveryCount === 1 ? '' : 's' ?>
-                awaiting review
-            </strong>
-            <span>Open the verification queue</span>
-        </span>
-        <i class="bi bi-chevron-right" aria-hidden="true"></i>
-    </a>
-<?php endif; ?>
 
 <?php if ($hasNotifications): ?>
     <ul class="notification-menu__list" data-notification-list>
