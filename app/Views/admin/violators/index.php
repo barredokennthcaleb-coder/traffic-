@@ -109,13 +109,13 @@
                     // only appears when at least one such record exists.
                 ?>
                 <?php if ((int) ($counts['cancelled'] ?? 0) > 0): ?>
-                    <a href="<?= esc($chipUrl('Cancelled')) ?>" class="vd-chip vd-chip-cancelled <?= $status === 'Cancelled' ? 'active' : '' ?>"
+                    <!-- <a href="<?= esc($chipUrl('Cancelled')) ?>" class="vd-chip vd-chip-cancelled <?= $status === 'Cancelled' ? 'active' : '' ?>"
                        <?= $status === 'Cancelled' ? 'aria-current="page"' : '' ?>
                        title="Everyone whose citations were all cancelled">
                         <i class="bi bi-slash-circle" aria-hidden="true"></i>
                         <span class="vd-chip-label">Cancelled</span>
                         <span class="vd-chip-count"><?= (int) $counts['cancelled'] ?></span>
-                    </a>
+                    </a> -->
                 <?php endif; ?>
             </nav>
 
