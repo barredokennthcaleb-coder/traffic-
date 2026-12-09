@@ -1,5 +1,6 @@
 <?php
 
+use App\Database\ViolationTypeCatalog;
 use CodeIgniter\Test\CIUnitTestCase;
 
 /**
@@ -110,5 +111,15 @@ final class TrafficWorkflowHelpersTest extends CIUnitTestCase
             'lastname'    => 'Dela Cruz',
             'name_suffix' => 'III',
         ]));
+    }
+
+    public function testChecklistKeepsOnlyTheOffencesPrintedOnTheTicket(): void
+    {
+        $types = tct_checklist_violation_types(ViolationTypeCatalog::all());
+
+        $this->assertSame(
+            array_map('strtolower', tct_standard_violations()),
+            array_map(static fn (array $type): string => strtolower((string) $type['violation_name']), $types)
+        );
     }
 }

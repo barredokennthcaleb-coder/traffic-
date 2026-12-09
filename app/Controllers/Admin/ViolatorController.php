@@ -142,10 +142,12 @@ class ViolatorController extends BaseController
 
         $data = [
             'title'           => 'Violators - Admin',
-            'violationTypes'  => $this->violationTypes
-                ->where('status', 'active')
-                ->orderBy('violation_name', 'ASC')
-                ->findAll(),
+            'violationTypes'  => tct_checklist_violation_types(
+                $this->violationTypes
+                    ->where('status', 'active')
+                    ->orderBy('violation_name', 'ASC')
+                    ->findAll()
+            ),
             'submissionToken' => $submissionToken,
             'officerPrintName' => $officerPrintName,
             'nextTctNumber'   => $this->violationRecord->peekNextTctNumber((int) date('Y')),

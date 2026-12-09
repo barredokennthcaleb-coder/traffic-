@@ -48,7 +48,6 @@
     };
 
     $balance         = (float) ($summary['balance'] ?? 0);
-    $assessed        = (float) ($summary['total_fines'] ?? 0);
     $paidTotal       = (float) ($summary['total_paid'] ?? 0);
     $sanctionCount   = (int) ($summary['attempt_count'] ?? 0);
     $ticketCount     = count($tickets);
@@ -158,15 +157,7 @@
                             <i class="bi bi-exclamation-triangle-fill me-1"></i><?= esc($warningText) ?><span class="sanction-exclaim" aria-hidden="true">!</span>
                         </span>
                     <?php endif; ?>
-                    <?php if ($license !== '' && ! $isPlaceholder($license)): ?>
-                        <span><i class="bi bi-person-badge me-1"></i>DL: <?= esc($license) ?></span>
-                    <?php endif; ?>
-                    <?php if ($vehicle !== '' && ! $isPlaceholder($vehicle)): ?>
-                        <span><i class="bi bi-truck me-1"></i><?= esc($vehicle) ?></span>
-                    <?php endif; ?>
-                    <?php if ($address !== ''): ?>
-                        <span><i class="bi bi-geo-alt me-1"></i><?= esc($address) ?></span>
-                    <?php endif; ?>
+                    <?php // Licence, vehicle, MTOP and address live in the Identity Details panel only. ?>
                 </div>
             </div>
 
@@ -223,25 +214,6 @@
                         &middot; <?= number_format($infractions) ?> infraction<?= $infractions === 1 ? '' : 's' ?>
                     </span>
                 </div>
-
-                <?php if (! empty($tickets)): ?>
-                    <?php // The hero shows the balance; this strip makes the
-                          // assessed and collected figures reconcilable too. ?>
-                    <div class="vp-settlement-strip">
-                        <div class="vp-settlement-item">
-                            <span>Assessed</span>
-                            <strong>₱<?= number_format($assessed, 2) ?></strong>
-                        </div>
-                        <div class="vp-settlement-item">
-                            <span>Collected</span>
-                            <strong class="is-paid">₱<?= number_format($paidTotal, 2) ?></strong>
-                        </div>
-                        <div class="vp-settlement-item">
-                            <span>Outstanding</span>
-                            <strong class="<?= $balance > 0 ? 'is-balance' : 'is-clear' ?>">₱<?= number_format($balance, 2) ?></strong>
-                        </div>
-                    </div>
-                <?php endif; ?>
 
                 <?php if (empty($tickets)): ?>
                     <div class="vp-empty">
@@ -349,6 +321,13 @@
                                            title="Print ticket in this tab" aria-label="Print ticket <?= esc($ticket['ticket_id'], 'attr') ?>">
                                             <i class="bi bi-printer"></i>
                                         </a>
+                                        <?php if ($ticketStatus === 'Pending' && ! empty($isAdmin)): ?>
+                                            <a href="<?= base_url('penalties/violator/' . (int) $photoViolatorId) . '?edit_ticket=' . (int) $ticket['id'] ?>"
+                                               class="vp-action vp-action--edit"
+                                               title="Edit citation" aria-label="Edit citation <?= esc($ticket['ticket_id'], 'attr') ?>">
+                                                <i class="bi bi-pencil"></i>
+                                            </a>
+                                        <?php endif; ?>
                                         <?php if ($ticketStatus === 'Pending' && ! empty($isAdmin)): ?>
                                             <a href="<?= base_url('penalties/pay/' . (int) $ticket['id']) ?>" class="vp-action vp-action--pay"
                                                title="Record payment" aria-label="Record payment for ticket <?= esc($ticket['ticket_id'], 'attr') ?>">
@@ -511,6 +490,11 @@
     </div>
 </div>
 
+<?php if (! empty($isAdmin)): ?>
+    <?= $this->include('officer/partials/tct_field_options') ?>
+    <?= $this->include('officer/partials/edit_ticket_modal') ?>
+<?php endif; ?>
+
 <style>
 .vp-page { --vp-ink:#0b1730; --vp-line:#dbe5f1; --vp-blue:#0066ff; --vp-green-dark:#047857; }
 
@@ -551,8 +535,18 @@
 .vp-hero-outcome--paid { background:rgba(4,47,34,.55); border:1px solid rgba(167,243,208,.45); color:#a7f3d0; }
 .vp-hero-outcome--pending { background:rgba(127,29,29,.55); border:1px solid rgba(254,202,202,.55); color:#fecaca; }
 .vp-hero-outcome--cancelled { background:rgba(15,23,42,.5); border:1px solid rgba(203,213,225,.4); color:#e2e8f0; }
-.vp-hero-meta { display:flex; flex-wrap:wrap; gap:.35rem 1.05rem; color:rgba(255,255,255,.82); font-size:.85rem; margin-top:.4rem; }
-.vp-hero-meta span { display:inline-flex; align-items:center; min-width:0; }
+.vp-hero-meta { display:flex; flex-wrap:wrap; gap:.45rem; color:rgba(255,255,255,.86); font-size:.8rem; margin-top:.5rem; }
+/* Plain detail lines read as glass chips; the sanction badge and warning
+   keep their own, more assertive treatments. */
+.vp-hero-meta > span { display:inline-flex; align-items:center; min-width:0; }
+.vp-hero-meta > span:not(.badge):not(.sanction-warning) {
+    gap:.35rem;
+    padding:.28rem .65rem;
+    border-radius:999px;
+    background:rgba(255,255,255,.1);
+    border:1px solid rgba(255,255,255,.16);
+    line-height:1.2;
+}
 .vp-hero-meta i { opacity:.85; }
 /* Sanction level: one sanction per apprehension, highlighted by attempt
    count — green first, amber second, red from the third on. */
@@ -746,6 +740,9 @@
     .sanction-warning:focus-visible i { animation: none !important; }
 }
 
+/* The sanction badge and warning keep their colour on every screen size:
+   amber for the second offense, red for the last-warning chip, exactly as
+   the enforcer dossier renders them. */
 
 .vp-hero-hud { background:rgba(15,23,42,.45); backdrop-filter:blur(12px); border:1px solid rgba(255,255,255,.18); border-radius:16px; padding:.75rem 1.25rem; display:flex; flex-direction:column; gap:.35rem; box-shadow:0 8px 24px rgba(0,0,0,.2); min-width:0; }
 .vp-hud-status { display:inline-flex; align-items:center; gap:.45rem; font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; }
@@ -850,32 +847,15 @@
 .vp-total-value--balance { color:#b91c1c; }
 .vp-total-value--clear { color:var(--text-subtle, #5c6b80); }
 
-/* Settlement strip: the same three numbers the hero and tickets use, placed
-   where the eye already is so the figures can be checked without scrolling. */
-.vp-settlement-strip {
-    display:grid;
-    grid-template-columns:repeat(3, 1fr);
-    gap:.5rem;
-    margin:0 1.1rem 1rem;
-    padding:.7rem .9rem;
-    background:var(--surface-muted, #f8fafc);
-    border:1px solid var(--border-soft, #e7edf5);
-    border-radius:12px;
-}
-.vp-settlement-item { display:flex; flex-direction:column; gap:.15rem; }
-.vp-settlement-item + .vp-settlement-item { padding-left:.9rem; border-left:1px solid var(--border-soft, #e2e8f0); }
-.vp-settlement-item span { font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#52627a; }
-.vp-settlement-item strong { font-size:.98rem; font-weight:900; font-variant-numeric:tabular-nums; color:#1e293b; }
-.vp-settlement-item strong.is-paid { color:var(--vp-green-dark); }
-.vp-settlement-item strong.is-balance { color:#b91c1c; }
-.vp-settlement-item strong.is-clear { color:var(--text-subtle, #5c6b80); }
-
 .vp-ticket-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; }
 /* The row's tools sit apart from its money, so the eye reaches the figures
    without buttons in the path. */
 .vp-ticket-foot .vp-ticket-actions { padding-left:.8rem; border-left:1px solid #eef2f7; }
 .vp-action { width:40px; height:40px; border-radius:9px; border:1.5px solid #d1dbe8; background:#fff; color:#334155; display:inline-flex; align-items:center; justify-content:center; font-size:.9rem; text-decoration:none; transition:all .18s ease; padding:0; }
 .vp-action:hover { transform:translateY(-1px); box-shadow:0 3px 8px rgba(15,23,42,.12); }
+.vp-action--edit { background:#fffbeb; border-color:#fde68a; color:#b45309; }
+.vp-action--edit:hover,
+.vp-action--edit:focus-visible { background:#b45309; border-color:#b45309; color:#fff; }
 .vp-action--pay { background:#ecfdf5; border-color:#86efac; color:#047857; }
 .vp-action--pay:hover,
 .vp-action--pay:focus-visible { background:#65a30d; border-color:#65a30d; color:#fff; box-shadow:0 4px 12px rgba(101,163,13,.3); }
@@ -965,16 +945,9 @@
 :root[data-bs-theme="dark"] .vp-side-empty,
 :root[data-bs-theme="dark"] .vp-breadcrumb,
 :root[data-bs-theme="dark"] .vp-ticket-notes,
-:root[data-bs-theme="dark"] .vp-settlement-item span,
 :root[data-bs-theme="dark"] .vp-side-empty-hint {
     color: #94a3b8;
 }
-:root[data-bs-theme="dark"] .vp-settlement-strip {
-    background: #111b2f;
-    border-color: #334155;
-}
-:root[data-bs-theme="dark"] .vp-settlement-item + .vp-settlement-item { border-left-color: #334155; }
-:root[data-bs-theme="dark"] .vp-settlement-item strong { color: #f8fafc; }
 :root[data-bs-theme="dark"] .vp-detail-missing {
     background: rgba(251, 146, 60, .12);
     border-color: rgba(251, 146, 60, .35);
@@ -1049,6 +1022,12 @@
     background: #1e293b;
     border-color: #475569;
     color: #e2e8f0;
+}
+:root[data-bs-theme="dark"] .vp-action--edit,
+:root[data-bs-theme="dark"] .vp-action--cancel {
+    background: rgba(245, 158, 11, .14);
+    border-color: rgba(251, 191, 36, .35);
+    color: #fcd34d;
 }
 :root[data-bs-theme="dark"] .vp-action--pay {
     background: rgba(16, 185, 129, .16);
@@ -1178,6 +1157,12 @@
     .vp-outcome-card { border:1px solid #cbd5e1 !important; box-shadow:none !important; }
     #violatorPhotoForm { display:none !important; }
 }
+
+    /* The citation ticket in the edit modal, styled exactly as it is on the
+       enforcer's ledger so the form looks the same wherever it is opened. */
+<?php if (! empty($isAdmin)): ?>
+<?= $this->include('officer/partials/tct_ticket_styles') ?>
+<?php endif; ?>
 </style>
 
 <?= $this->endSection() ?>
@@ -1423,4 +1408,9 @@ window.copyTicket = function (ticketId, el) {
     }
 })();
 </script>
+<?php if (! empty($isAdmin)): ?>
+<script>
+<?= $this->include('officer/partials/edit_ticket_modal_script') ?>
+</script>
+<?php endif; ?>
 <?= $this->endSection() ?>

@@ -333,6 +333,33 @@ if (! function_exists('tct_offence_matches')) {
     }
 }
 
+if (! function_exists('tct_checklist_violation_types')) {
+    /**
+     * Narrow active violation-type rows to the offences printed on the TCT,
+     * in the printed order, so the record/edit checklist matches the paper
+     * ticket even when the catalog holds other ordinance offences.
+     *
+     * @param list<array<string, mixed>> $types Active violation-type rows.
+     *
+     * @return list<array<string, mixed>>
+     */
+    function tct_checklist_violation_types(array $types): array
+    {
+        $checklist = [];
+
+        foreach (tct_standard_violations() as $standard) {
+            foreach ($types as $type) {
+                if (tct_offence_matches((string) ($type['violation_name'] ?? ''), $standard)) {
+                    $checklist[] = $type;
+                    break;
+                }
+            }
+        }
+
+        return $checklist;
+    }
+}
+
 if (! function_exists('tct_has_unlisted_violation')) {
     /**
      * True when a ticket carries an offence that has no line of its own on the

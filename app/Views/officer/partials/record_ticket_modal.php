@@ -13,6 +13,9 @@
 $prefillViolator = is_array($prefillViolator ?? null) ? $prefillViolator : [];
 $prefillOffenses = array_map('strval', (array) ($prefillOffenses ?? []));
 $nextTctNumber   = (string) ($nextTctNumber ?? '');
+// Only an enforcer's save prints the ticket; an administrator's save returns
+// to the violators directory, so its button should not promise a print.
+$printOnSave     = session()->get('role') !== 'admin';
 $officerPrintName = trim((string) ($officerPrintName ?? ''));
 if ($officerPrintName === '') {
     $officerPrintName = (string) session()->get('username');
@@ -373,8 +376,8 @@ if ($officerPrintName === '') {
                             <!-- Action Buttons -->
                             <div class="d-flex justify-content-end gap-2 pt-3 border-top mt-3">
                                 <button type="button" class="btn btn-outline-secondary btn-sm px-3" data-bs-dismiss="modal">Cancel</button>
-                                <button type="submit" class="btn btn-primary btn-sm px-4 shadow-sm" id="submitPrintBtn" name="print_ticket" value="1">
-                                    <i class="bi bi-printer me-1"></i> Save &amp; Print Ticket
+                                <button type="submit" class="btn btn-primary btn-sm px-4 shadow-sm" id="submitPrintBtn"<?= $printOnSave ? ' name="print_ticket" value="1"' : '' ?>>
+                                    <i class="bi <?= $printOnSave ? 'bi-printer' : 'bi-check2' ?> me-1"></i> <?= $printOnSave ? 'Save &amp; Print Ticket' : 'Save' ?>
                                 </button>
                             </div>
 

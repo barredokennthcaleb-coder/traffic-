@@ -185,10 +185,11 @@
     </div>
 </div>
 
-<?php if (isset($pager)): ?>
+<?php if (isset($pager) && $pager->getPageCount('violations') > 1): ?>
     <!-- Same pager placement as the Violators directory: the page
          count sits at the left edge and the buttons at the right,
-         instead of both huddling in the middle of the footer. -->
+         instead of both huddling in the middle of the footer. The bar
+         only appears when there is another page to move to. -->
     <div class="ledger-pager">
         <?= $pager->links('violations', 'bootstrap_pagination') ?>
     </div>

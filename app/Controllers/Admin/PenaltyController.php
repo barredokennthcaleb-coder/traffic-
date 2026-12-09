@@ -3,6 +3,7 @@
 namespace App\Controllers\Admin;
 
 use App\Controllers\BaseController;
+use App\Models\ViolationTypeModel;
 use App\Models\ViolatorModel;
 use App\Models\ViolatorRecord;
 
@@ -83,19 +84,58 @@ class PenaltyController extends BaseController
             $backLabel = 'Violators';
         }
 
+        // An administrator edits through the same citation modal the enforcer
+        // uses, so the admin dossier needs the same seed data. Only a pending
+        // ticket that belongs to this violator can be opened here.
+        $editTicket        = null;
+        $ticketInfractions = [];
+        $editTicketId      = (int) ($this->request->getGet('edit_ticket') ?? 0);
+
+        if ($editTicketId > 0) {
+            $candidate = $this->violationRecord->find($editTicketId);
+
+            if (
+                $candidate
+                && (int) ($candidate['violator_id'] ?? 0) === (int) $id
+                && ($candidate['status'] ?? '') === 'Pending'
+            ) {
+                $editTicket = $candidate;
+
+                $infractionRows = \Config\Database::connect()
+                    ->table('violations')
+                    ->select('id, ticket_id, violation_type_id, violation_type, penalty_amount, status')
+                    ->where('ticket_id', $candidate['ticket_id'])
+                    ->where('status', 'Pending')
+                    ->orderBy('id', 'ASC')
+                    ->get()
+                    ->getResultArray();
+
+                foreach ($infractionRows as $row) {
+                    $ticketInfractions[$row['ticket_id']][] = $row;
+                }
+            }
+        }
+
         $data = [
-            'title'         => 'Violator Profile - ' . ($profile['violator']['driver_name'] ?: 'Record'),
-            'violator'      => $profile['violator'],
-            'summary'       => $profile['summary'],
-            'tickets'       => $profile['tickets'],
-            'vehicles'      => $profile['vehicles'],
-            'backUrl'       => $backUrl,
-            'backLabel'     => $backLabel,
-            'ticketViewBase'=> base_url('penalties/view/'),
-            'recordUrl'     => base_url('officer/violations?violator_id=' . (int) $profile['violator']['id']),
-            'ticketFrom'    => $from === 'payment' ? 'payment' : 'violators',
-            'isAdmin'       => true,
-            'cancelBase'    => base_url('penalties/cancel/'),
+            'title'             => 'Violator Profile - ' . ($profile['violator']['driver_name'] ?: 'Record'),
+            'violator'          => $profile['violator'],
+            'summary'           => $profile['summary'],
+            'tickets'           => $profile['tickets'],
+            'vehicles'          => $profile['vehicles'],
+            'backUrl'           => $backUrl,
+            'backLabel'         => $backLabel,
+            'ticketViewBase'    => base_url('penalties/view/'),
+            'recordUrl'         => base_url('officer/violations?violator_id=' . (int) $profile['violator']['id']),
+            'ticketFrom'        => $from === 'payment' ? 'payment' : 'violators',
+            'isAdmin'           => true,
+            'cancelBase'        => base_url('penalties/cancel/'),
+            'violationTypes'    => tct_checklist_violation_types(
+                (new ViolationTypeModel())->where('status', 'active')->findAll()
+            ),
+            'editTicket'        => $editTicket,
+            'ticketInfractions' => $ticketInfractions,
+            'returnFrom'        => 'admin-violator-profile',
+            'returnViolator'    => (int) $id,
         ];
 
         return view('violators/profile', $data);

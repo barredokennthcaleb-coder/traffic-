@@ -724,6 +724,9 @@ class ViolatorModel extends Model
                     'violation_date' => $row['violation_date'] ?? null,
                     'location'       => trim((string) ($row['location'] ?? '')),
                     'officer_name'   => trim((string) ($row['officer_fullname'] ?? '')) ?: ($row['officer_username'] ?? ''),
+                    // Used by the enforcer dossier to gate edit / cancel /
+                    // delete on the tickets that officer actually recorded.
+                    'officer_id'     => (int) ($row['officer_id'] ?? 0),
                     'receipt_number' => '',
                     'payment_method' => '',
                     'paid_date'      => '',

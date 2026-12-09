@@ -1077,7 +1077,7 @@ class OfficerController extends BaseController
             'title'          => 'Violation',
             'officerPrintName' => $officerPrintName,
             'nextTctNumber'  => $this->violationRecord->peekNextTctNumber((int) date('Y')),
-            'violationTypes' => $this->violationTypeModel->where('status', 'active')->findAll(),
+            'violationTypes' => tct_checklist_violation_types($this->violationTypeModel->where('status', 'active')->findAll()),
             'violations'     => $violations,
             'returnFrom'     => $returnFrom,
             'returnViolator' => $returnViolator,
@@ -1206,9 +1206,11 @@ class OfficerController extends BaseController
     {
         $session = session();
         $officerId = (int) $session->get('id');
+        $isAdmin = $session->get('role') === 'admin';
         $violation = $this->violationRecord->find($id);
 
-        if (!$violation || (int) ($violation['officer_id'] ?? 0) !== $officerId) {
+        // Admins may correct any citation; an enforcer only their own.
+        if (!$violation || (! $isAdmin && (int) ($violation['officer_id'] ?? 0) !== $officerId)) {
             return redirect()->to(base_url('officer/violations'))->with('error', 'Violation record not found.');
         }
 
@@ -1277,9 +1279,11 @@ class OfficerController extends BaseController
         // ticket total, points, and displayed breakdown stay in sync.
         $existingRows = [];
         if ($ticketId !== '') {
-            $existingRows = $this->violationRecord
-                ->where('ticket_id', $ticketId)
-                ->where('officer_id', $officerId)
+            $rowsQuery = $this->violationRecord->where('ticket_id', $ticketId);
+            if (! $isAdmin) {
+                $rowsQuery->where('officer_id', $officerId);
+            }
+            $existingRows = $rowsQuery
                 ->orderBy('id', 'ASC')
                 ->findAll();
         }
@@ -1334,7 +1338,11 @@ class OfficerController extends BaseController
                 if (isset($existingRows[$index])) {
                     $rowData['id'] = (int) $existingRows[$index]['id'];
                 } else {
-                    $rowData['officer_id']        = $officerId;
+                    // Keep the citation attributed to the officer who issued it
+                    // even when an administrator adds an infraction on edit.
+                    $rowData['officer_id']        = $isAdmin
+                        ? (int) ($primaryRow['officer_id'] ?? $primaryRow['created_by'] ?? $officerId)
+                        : $officerId;
                     $rowData['status']            = 'Pending';
                     $rowData['violation_date']    = $primaryRow['violation_date'] ?? date('Y-m-d H:i:s');
                     $rowData['created_by']        = $primaryRow['created_by'] ?? $officerId;
@@ -1372,9 +1380,16 @@ class OfficerController extends BaseController
         // A save goes back where the edit was started: the violator's history
         // when it was opened from there, and the ledger otherwise. Reaching the
         // all-records list stays a deliberate Back click.
-        $afterSaveUrl = ($this->request->getPost('from') === 'violator-profile' && (int) $this->request->getPost('violator') > 0)
-            ? base_url('officer/violator-profile/' . (int) $this->request->getPost('violator'))
-            : base_url('officer/violations');
+        $from            = (string) $this->request->getPost('from');
+        $returnViolator  = (int) $this->request->getPost('violator');
+
+        if ($from === 'violator-profile' && $returnViolator > 0) {
+            $afterSaveUrl = base_url('officer/violator-profile/' . $returnViolator);
+        } elseif ($from === 'admin-violator-profile' && $returnViolator > 0) {
+            $afterSaveUrl = base_url('penalties/violator/' . $returnViolator);
+        } else {
+            $afterSaveUrl = base_url('officer/violations');
+        }
 
         return redirect()->to($afterSaveUrl)->with('success', 'Violation updated successfully.');
     }
@@ -1557,11 +1572,17 @@ class OfficerController extends BaseController
                 return redirect()->to(base_url('officer/violations'))->with('error', 'You do not have a recorded ticket for this violator.');
             }
 
-            // One person, one history. Officers get the citation ledger for
-            // this violator (every citation, settled ones marked Paid) instead
-            // of the administrator's full profile. Administrators keep the
-            // Violators registry as their way back.
-            $history = $this->getViolatorHistoryData(null, $violatorId);
+            // One person, one history. The same dossier the administrator
+            // reads is handed to the officer page: live tickets plus the
+            // associated vehicles they carry.
+            $profileName = trim((string) ($profile['violator']['driver_name'] ?? ''));
+            if ($profileName === '') {
+                $profileName = trim(implode(' ', array_filter([
+                    $profile['violator']['first_name'] ?? '',
+                    $profile['violator']['middle_name'] ?? '',
+                    $profile['violator']['last_name'] ?? '',
+                ], static fn ($part) => trim((string) $part) !== '')));
+            }
 
             // "Edit Citation" stays on this page: the modal opens here and
             // saving returns here instead of the whole citation ledger.
@@ -1571,13 +1592,15 @@ class OfficerController extends BaseController
             );
 
             return view('officer/violator_profile', [
-                'title'          => 'Violator Record - ' . ($history['violator']['name'] ?: 'Record'),
-                'violator'       => $history['violator'],
+                'title'          => 'Violator Record - ' . ($profileName ?: 'Record'),
+                'violator'       => $profile['violator'],
+                'summary'        => $profile['summary'],
+                'tickets'        => $profile['tickets'],
+                'vehicles'       => $profile['vehicles'],
                 // Kept for the citation links, so opening a ticket can bring the
                 // reader back to this same violator's records.
                 'violatorId'     => $violatorId,
-                'tickets'        => $history['tickets'],
-                'violationTypes' => $this->violationTypeModel->where('status', 'active')->findAll(),
+                'violationTypes' => tct_checklist_violation_types($this->violationTypeModel->where('status', 'active')->findAll()),
                 'editTicket'        => $editTicket,
                 'ticketInfractions' => $ticketInfractions,
                 'returnFrom'        => 'violator-profile',

@@ -3,7 +3,7 @@
 <?= $this->section('title') ?><?= esc($title ?? 'Violator Records') ?> - Traffic System<?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
-<div class="container-fluid py-4" style="font-family: 'Inter', system-ui, sans-serif;">
+<div class="container-fluid py-4 vp-page" style="font-family: 'Inter', system-ui, sans-serif;">
 
     <!-- TOP HEADER -->
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3 no-print violator-page-head">
@@ -29,6 +29,38 @@
     <!-- ═══ PROFILE HERO — the same banner the admin violator profile wears,
          carrying this violator's standing: outcome dot, badge and money HUD ═══ -->
     <?php
+        // The friendly record route (officer/violator/{driver}) still renders
+        // this view without the dossier summary; keep it working.
+        $summary           = $summary ?? [];
+        $vehicles          = $vehicles ?? [];
+        $violatorId        = (int) ($violatorId ?? ($violator['id'] ?? 0));
+        $editTicket        = $editTicket ?? null;
+        $ticketInfractions = $ticketInfractions ?? [];
+
+        // ── Dossier identity ─────────────────────────────────────────────
+        // The model supplies this page the same dossier as the administrator's
+        // violator view: person, live tickets and associated vehicles.
+        $fullName = trim((string) ($violator['driver_name'] ?? ''));
+
+        if ($fullName === '') {
+            $fullName = trim(implode(' ', array_filter([
+                $violator['first_name'] ?? '',
+                $violator['middle_name'] ?? '',
+                $violator['last_name'] ?? '',
+            ], static fn ($part) => trim((string) $part) !== '')));
+        }
+
+        if ($fullName === '') {
+            $fullName = 'Unknown Violator';
+        }
+
+        $isPlaceholder = static fn ($value): bool => \App\Libraries\ViolatorIdentity::isPlaceholder((string) $value);
+        $license = trim((string) ($violator['license_number'] ?? ''));
+        $plate   = trim((string) ($violator['license_plate'] ?? ''));
+        $vehicle = trim((string) ($violator['vehicle_type'] ?? ''));
+        $mtop    = trim((string) ($violator['mtop_number'] ?? ''));
+        $address = trim((string) ($violator['address'] ?? ''));
+
         // Photo state for this violator: the stored filename only renders when
         // the file is actually on disk, otherwise the initials wordmark stands
         // in. Upload controls appear only for a registered violator.
@@ -38,7 +70,7 @@
         $photoUrl        = $hasPhoto ? base_url('uploads/violators/' . $photoFile) : '';
 
         // Two letters (first + last name), matching the ledger rows.
-        $heroWords = array_values(array_filter(preg_split('/\s+/', trim((string) ($violator['name'] ?? ''))) ?: []));
+        $heroWords = array_values(array_filter(preg_split('/\s+/', $fullName) ?: []));
         if ($heroWords === []) {
             $heroInitials = 'VS';
         } elseif (count($heroWords) === 1) {
@@ -53,16 +85,32 @@
         // ── Outcome summary ──────────────────────────────────────────────
         // The hero, the dot and the money line are organized around this
         // person's standing on record — Pending, Settled or Cancelled — and
-        // read the same totals the controller already gathered for the
-        // citation table below.
-        $assessed        = (float) ($violator['total_fines'] ?? 0);
-        $balance         = (float) ($violator['pending_fines'] ?? 0);
-        $paidTotal       = (float) ($violator['paid_fines'] ?? 0);
-        $ticketCount     = (int) ($violator['total_tickets'] ?? count($tickets ?? []));
-        $infractionCount = (int) ($violator['total_infractions'] ?? 0);
+        // read the same totals the Ticket History below shows.
+        if ($summary === []) {
+            // Friendly record route: rebuild the figures from its history.
+            $summary = [
+                'attempt_count'          => count($tickets ?? []),
+                'cancelled_ticket_count' => 0,
+                'pending_ticket_count'   => (int) ($violator['pending_tickets'] ?? 0),
+                'paid_ticket_count'      => (int) ($violator['paid_tickets'] ?? 0),
+                'infraction_count'       => (int) ($violator['total_infractions'] ?? 0),
+                'total_fines'            => (float) ($violator['total_fines'] ?? 0),
+                'total_paid'             => (float) ($violator['paid_fines'] ?? 0),
+                'balance'                => (float) ($violator['pending_fines'] ?? 0),
+                'last_violation_at'      => $violator['last_violation_at'] ?? null,
+            ];
+        }
 
-        $anyOpen     = ((int) ($violator['pending_tickets'] ?? 0)) > 0 || $balance > 0;
-        $anySettled  = ((int) ($violator['paid_tickets'] ?? 0)) > 0 || $paidTotal > 0;
+        $assessed        = (float) ($summary['total_fines'] ?? 0);
+        $balance         = (float) ($summary['balance'] ?? 0);
+        $paidTotal       = (float) ($summary['total_paid'] ?? 0);
+        $ticketCount     = count($tickets ?? []);
+        $infractionCount = (int) ($summary['infraction_count'] ?? 0);
+        $sanctionCount   = (int) ($summary['attempt_count'] ?? 0);
+        $onlyCancelled   = $ticketCount === 0 && (int) ($summary['cancelled_ticket_count'] ?? 0) > 0;
+
+        $anyOpen     = ((int) ($summary['pending_ticket_count'] ?? 0)) > 0 || $balance > 0;
+        $anySettled  = ((int) ($summary['paid_ticket_count'] ?? 0)) > 0 || $paidTotal > 0;
         $outcomeTone = $anyOpen ? 'pending' : ($anySettled ? 'paid' : 'cancelled');
 
         $outcomeLabel    = $outcomeTone === 'paid' ? 'Settled' : ($outcomeTone === 'cancelled' ? 'Cancelled' : 'Pending');
@@ -77,12 +125,41 @@
         // Newest citation (tickets are sorted newest first) feeds the "last
         // apprehension" line with a real date and place.
         $lastTicket   = $tickets[0] ?? null;
-        $lastDate     = !empty($lastTicket['violation_date']) ? date('M d, Y', strtotime((string) $lastTicket['violation_date'])) : '—';
+        $lastDate     = !empty($summary['last_violation_at'])
+            ? date('M d, Y', strtotime((string) $summary['last_violation_at']))
+            : (!empty($lastTicket['violation_date']) ? date('M d, Y', strtotime((string) $lastTicket['violation_date'])) : '—');
         $lastLocation = trim((string) ($lastTicket['location'] ?? ''));
 
         // Read the sanction count before the hero so the bar itself can carry
         // the escalated state (3rd sanction or later) for the hover colour.
-        $heroSanctionCount = (int) ($violator['attempts'] ?? $violator['total_tickets'] ?? 0);
+        $heroSanctionCount = $sanctionCount;
+
+        // The hero markup below reads the person's standing from the dossier
+        // summary, so keep the fields it expects in one place.
+        $violator['name']            = $fullName;
+        $violator['attempts']        = $sanctionCount;
+        $violator['sanction_record'] = sanction_label($sanctionCount);
+        $violator['total_fines']     = $assessed;
+        $violator['pending_fines']   = $balance;
+        $violator['paid_fines']      = $paidTotal;
+        $violator['total_tickets']   = $ticketCount;
+        $violator['total_infractions'] = $infractionCount;
+        $violator['pending_tickets'] = (int) ($summary['pending_ticket_count'] ?? 0);
+        $violator['paid_tickets']    = (int) ($summary['paid_ticket_count'] ?? 0);
+
+        // Empty placeholders read as missing data, not as a licence or plate.
+        if ($isPlaceholder($license)) {
+            $violator['license_number'] = '';
+        }
+        if ($isPlaceholder($plate)) {
+            $violator['license_plate'] = '';
+        }
+        if ($isPlaceholder($vehicle)) {
+            $violator['vehicle_type'] = '';
+        }
+        if ($isPlaceholder($mtop)) {
+            $violator['mtop_number'] = '';
+        }
     ?>
     <div class="vp-hero premium-reveal<?= $heroSanctionCount >= 3 ? ' is-third-sanction' : '' ?>" style="--reveal-delay:0s;">
         <div class="vp-hero-orb vp-hero-orb-1"></div>
@@ -133,29 +210,27 @@
                 <div class="vp-hero-meta">
                     <?php
                         $sanctionAttempts = (int) ($violator['attempts'] ?? $violator['total_tickets'] ?? 0);
-                        // The badge is the person's offense history (one offense per
-                        // apprehension); the shared sanction helper only supplies the ordinal.
-                        $offenseRecord = str_replace('Sanction', 'Offense', $violator['sanction_record'] ?? 'No Sanction Record');
+                        // One offense per apprehension; the shared helper only
+                        // supplies the ordinal.
+                        $offenseRecord = str_replace('Sanction', 'Offense', $violator['sanction_record'] ?? sanction_label($sanctionAttempts));
                     ?>
+                    <?php if ($sanctionAttempts > 0): ?>
                     <span class="badge sanction-level <?= $sanctionAttempts >= 3 ? 'sanction-level--third' : ($sanctionAttempts === 2 ? 'sanction-level--second' : 'sanction-level--first') ?> rounded-pill px-3 py-1 fw-bold" style="font-size: 0.78rem;" title="One offense per apprehension on record">                                        <?php if ($sanctionAttempts >= 3): ?><span class="sanction-badge-icon" aria-hidden="true">!</span><?php endif; ?><i class="bi bi-patch-check me-1"></i><?= esc($offenseRecord) ?></span>
-                    <?php if ($sanctionAttempts === 2): ?>
-                        <?php /* Three strikes: the second offense is the last warning before the license is taken. */ ?>
-                        <span class="sanction-warning" title="Second offense on record - one more apprehension revokes the driver's license">
-                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Last warning<span class="sanction-exclaim" aria-hidden="true">!</span>
+                    <?php endif; ?>
+                    <?php if ($sanctionAttempts >= 2): ?>
+                        <?php
+                            // Second offense is the last warning; the third puts
+                            // the license at risk, matching the admin dossier.
+                            $warningText  = $sanctionAttempts >= 3 ? 'License at risk' : 'Last warning';
+                            $warningTitle = $sanctionAttempts >= 3
+                                ? sprintf('%s on record — one offense per apprehension; the three-strike rule can revoke the driver\'s license.', $offenseRecord)
+                                : 'Second offense on record — the next violation can put the driver\'s license in danger.';
+                        ?>
+                        <span class="sanction-warning" tabindex="0" title="<?= esc($warningTitle, 'attr') ?>">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i><?= esc($warningText) ?><span class="sanction-exclaim" aria-hidden="true">!</span>
                         </span>
                     <?php endif; ?>
-                    <?php if (!empty($violator['license_number']) && !in_array(strtolower(trim($violator['license_number'])), ['no', 'none', 'n/a', '-'])): ?>
-                        <span><i class="bi bi-person-badge me-1"></i>DL: <?= esc($violator['license_number']) ?></span>
-                    <?php endif; ?>
-                    <?php if (!empty($violator['vehicle_type'])): ?>
-                        <span><i class="bi bi-truck me-1"></i><?= esc($violator['vehicle_type']) ?></span>
-                    <?php endif; ?>
-                    <?php if (!empty($violator['mtop_number'])): ?>
-                        <span><i class="bi bi-hash me-1"></i>MTOP <?= esc($violator['mtop_number']) ?></span>
-                    <?php endif; ?>
-                    <?php if (!empty($violator['address']) && $violator['address'] !== 'Kabankalan City'): ?>
-                        <span><i class="bi bi-geo-alt me-1"></i><?= esc($violator['address']) ?></span>
-                    <?php endif; ?>
+                    <?php // Licence, vehicle, MTOP and address live in the Identity Details panel only. ?>
                 </div>
             </div>
 
@@ -324,31 +399,6 @@
     .vp-outcome-value--cancelled { color:#475569; }
     .vp-outcome-sub { display:block; font-size:.72rem; color:#52627a; margin-top:.1rem; overflow-wrap:anywhere; }
 
-    /* ── RECORDS CARD & FILTERS ─────────────────────────────────────────── */
-    /* The ledger carries the same thin outcome accent the officer profile's
-       record card wears, tying the two pages to one visual language. */
-    #citationRecordsCard { position:relative; }
-    #citationRecordsCard::before {
-        content:'';
-        position:absolute;
-        top:0; left:0; right:0;
-        height:3px;
-        z-index:2;
-        pointer-events:none;
-        background:linear-gradient(90deg, var(--brand-primary), transparent 85%);
-    }
-    /* The shell scales whole table rows on hover; on a dense ledger that
-       shifts every value under the cursor. Keep the highlight, drop the move. */
-    #citationRecordsTable tbody tr:hover { transform:none !important; }
-    @media (min-width:1260px) {
-        #citationRecordsTable.table-hover tbody tr:hover > td {
-            background-color:rgba(var(--brand-rgb), .035) !important;
-        }
-        :root[data-bs-theme="dark"] #citationRecordsTable.table-hover tbody tr:hover > td {
-            background-color:#172554 !important;
-        }
-    }
-
     /* ── RESPONSIVE — same steps as the admin profile's banner ── */
     @media (max-width: 991px) {
         /* The HUD drops below the identity and spans the banner, so the
@@ -390,7 +440,6 @@
         .vp-avatar-spinner,
         .vp-radar-dot,
         #violatorPhotoForm { display:none !important; }
-        #citationRecordsCard::before { display:none !important; }
         .vp-hero-name,
         .vp-hero-meta,
         .vp-hero-meta *,
@@ -418,171 +467,428 @@
     }
     </style>
 
-    <!-- CITATION HISTORY LIST -->
-    <div class="card border-0 shadow-sm rounded-4 overflow-hidden mb-4" id="citationRecordsCard" style="border: 1px solid #e2e8f0 !important;">
-        <div class="card-header bg-white py-3 px-4 d-flex justify-content-between align-items-center border-bottom">
-            <h5 class="mb-0 fw-bold d-flex align-items-center gap-2" style="color: #0f172a;">
-                <i class="bi bi-clock-history text-primary"></i> Complete Citation Records
-            </h5>
-            <?php $citationCount = count($tickets ?? []); ?>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="badge bg-secondary-subtle text-secondary rounded-pill px-3 py-1.5 fw-semibold"
-                      style="font-size: 0.78rem;"
-                      title="Tickets listed below; the sanction record beside the name counts every apprehension">
-                    <?= number_format($citationCount) ?> citation<?= $citationCount === 1 ? '' : 's' ?>
-                </span>
+    <style>
+    /* ── DOSSIER LAYOUT ─────────────────────────────────────────────────────
+       The administrator's violator view arrangement: Ticket History on the
+       left with one card per citation, and the vehicle and identity panels on
+       the right. The enforcer record reads the same way, with the officer's
+       own edit / cancel / delete tools on each pending ticket. */
+    .vp-page { --vp-ink:#0b1730; --vp-line:#dbe5f1; --vp-green-dark:#047857; }
+
+    .vp-section-card { background:#fff; border:1px solid var(--vp-line); border-radius:14px; box-shadow:0 3px 12px rgba(15,23,42,.045); overflow:hidden; }
+    .vp-section-head { display:flex; align-items:flex-start; justify-content:space-between; gap:.75rem; padding:1rem 1.15rem; border-bottom:1px solid #eaf0f7; background:linear-gradient(180deg,#fff,#fbfdff); }
+    .vp-section-title { font-weight:800; color:var(--vp-ink); font-size:1rem; }
+    .vp-section-title i { color:#0066cc; }
+    .vp-section-sub { font-size:.82rem; color:#52627a; margin-top:.16rem; }
+    .vp-count-badge { background:#eff6ff; border:1px solid #bfdbfe; color:#174ea6; font-size:.78rem; font-weight:800; border-radius:999px; padding:.28rem .7rem; white-space:nowrap; }
+
+    .vp-status-dot { width:7px; height:7px; border-radius:50%; background:#ef4444; box-shadow:0 0 6px rgba(239,68,68,.6); animation:vpPulse 2s infinite ease-in-out; }
+
+    .vp-ticket-list { padding:.85rem; display:flex; flex-direction:column; gap:.75rem; }
+    .vp-ticket { border:1px solid #e1e9f2; border-radius:12px; padding:.9rem 1rem; background:#fff; position:relative; transition:border-color .18s ease, box-shadow .18s ease; }
+    .vp-ticket:hover { border-color:#b9d5ff; box-shadow:0 4px 14px rgba(15,23,42,.06); }
+    .vp-ticket::before { content:''; position:absolute; left:0; top:12px; bottom:12px; width:3px; border-radius:0 3px 3px 0; background:#ef4444; }
+    .vp-ticket--paid::before { background:#10b981; }
+    .vp-ticket--cancelled::before { background:#ef4444; }
+    .vp-ticket-head { display:flex; align-items:center; justify-content:space-between; gap:.6rem; flex-wrap:wrap; }
+    .vp-ticket-id { display:inline-flex; align-items:center; gap:.4rem; background:#eff6ff; border:1px solid #bfdbfe; color:#0052cc; border-radius:8px; padding:.3rem .6rem; font-size:.84rem; font-weight:800; cursor:pointer; font-variant-numeric:tabular-nums; transition:background .18s ease, border-color .18s ease; }
+    .vp-ticket-id:hover { background:#dbeafe; border-color:#93c5fd; }
+    .vp-ticket-id i:last-child { opacity:.55; font-size:.68rem; }
+    .vp-ticket-status { display:inline-flex; align-items:center; gap:4px; font-size:.73rem; font-weight:800; border-radius:999px; padding:.28rem .65rem; text-transform:uppercase; letter-spacing:.04em; }
+    .vp-ticket-status--pending { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
+    .vp-ticket-status--paid { background:#ecfccb; color:#3f6212; border:1px solid #84cc16; }
+    .vp-ticket-status--cancelled { background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; }
+    .vp-ticket-date { font-size:.8rem; color:#475569; font-weight:650; white-space:nowrap; }
+    .vp-ticket-date i { margin-right:.2rem; color:#0066cc; }
+    .vp-ticket-meta { display:flex; flex-wrap:wrap; gap:.3rem .9rem; margin-top:.48rem; font-size:.8rem; color:#475569; }
+    .vp-ticket-meta i { color:#64748b; }
+    .vp-ticket-enforcer { display:inline-flex; align-items:center; gap:.35rem; background:#eff6ff; border:1px solid #93c5fd; color:#0052cc; border-radius:999px; padding:.2rem .62rem; font-weight:700; }
+    .vp-ticket-meta .vp-ticket-enforcer i { color:#0066ff; }
+    .vp-ticket-enforcer-label { font-size:.68rem; font-weight:900; text-transform:uppercase; letter-spacing:.05em; opacity:.8; }
+    .vp-ticket-receipt { display:inline-flex; align-items:center; gap:5px; padding:.2rem .62rem; border-radius:999px; background:#eff6ff; border:1px solid #bfdbfe; color:#5b21b6; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.8rem; line-height:1.2; white-space:nowrap; }
+    .vp-ticket-meta .vp-ticket-receipt i { font-size:.78rem; color:#0066ff; }
+    .vp-ticket-receipt-label { font-family:'Inter',system-ui,sans-serif; font-size:.7rem; font-weight:700; letter-spacing:.03em; text-transform:uppercase; color:#0066ff; }
+    .vp-ticket-receipt-value { font-weight:700; letter-spacing:.02em; font-variant-numeric:tabular-nums; }
+
+    .vp-infraction-table { margin-top:.6rem; border-top:1px dashed #e2e8f0; }
+    .vp-infraction-row { display:flex; justify-content:space-between; align-items:center; gap:.75rem; padding:.48rem 0; border-bottom:1px dashed #e7edf5; font-size:.86rem; }
+    .vp-infraction-row:last-child { border-bottom:none; }
+    .vp-infraction-name { color:#17243a; font-weight:650; display:flex; align-items:center; gap:.45rem; flex-wrap:wrap; }
+    .vp-infraction-dot { width:5px; height:5px; border-radius:50%; background:#ef4444; flex-shrink:0; }
+    .vp-infraction-state { font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; padding:.16rem .4rem; border-radius:5px; }
+    .vp-infraction-state--pending { background:#fee2e2; color:#991b1b; }
+    .vp-infraction-state--paid { background:#ecfccb; color:#3f6212; }
+    .vp-infraction-state--cancelled { background:#fef2f2; color:#b91c1c; }
+    .vp-infraction-amount { min-width:92px; text-align:right; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:.84rem; font-weight:800; color:#1e293b; white-space:nowrap; font-variant-numeric:tabular-nums; }
+
+    .vp-ticket-foot { display:flex; align-items:flex-end; justify-content:space-between; gap:.75rem; flex-wrap:wrap; margin-top:.65rem; padding-top:.6rem; border-top:1px solid #f1f5f9; }
+    .vp-ticket-totals { display:flex; gap:1rem; flex-wrap:wrap; }
+    .vp-ticket-totals > div + div { padding-left:1rem; border-left:1px solid #eef2f7; }
+    .vp-total-label { display:block; font-size:.7rem; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#52627a; }
+    .vp-total-value { font-size:.86rem; font-weight:900; color:#1e293b; font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-variant-numeric:tabular-nums; }
+    .vp-total-value--paid { color:var(--vp-green-dark); }
+    .vp-total-value--balance { color:#b91c1c; }
+    .vp-total-value--clear { color:var(--text-subtle, #5c6b80); }
+
+    .vp-ticket-actions { display:flex; flex-wrap:wrap; align-items:center; gap:.35rem; }
+    .vp-ticket-foot .vp-ticket-actions { padding-left:.8rem; border-left:1px solid #eef2f7; }
+    .vp-action { width:40px; height:40px; border-radius:9px; border:1.5px solid #d1dbe8; background:#fff; color:#334155; display:inline-flex; align-items:center; justify-content:center; font-size:.9rem; text-decoration:none; transition:all .18s ease; padding:0; }
+    .vp-action:hover { transform:translateY(-1px); box-shadow:0 3px 8px rgba(15,23,42,.12); }
+    .vp-action--view { background:#eff6ff; border-color:#bfdbfe; color:#0052cc; }
+    .vp-action--view:hover { background:#0052cc; border-color:#0052cc; color:#fff; }
+    .vp-action--print { background:#f8fafc; border-color:#cbd5e1; color:#334155; }
+    .vp-action--print:hover { background:#334155; border-color:#334155; color:#fff; }
+    .vp-action--edit { background:#fffbeb; border-color:#fde68a; color:#b45309; }
+    .vp-action--edit:hover { background:#b45309; border-color:#b45309; color:#fff; }
+    /* Cancel voids a ticket but keeps it on the record. */
+    .vp-action--cancel { background:#fffbeb; border-color:#fde68a; color:#b45309; }
+    .vp-action--cancel:hover { background:#b45309; border-color:#b45309; color:#fff; }
+    /* Delete is the only irreversible action on the row, so it reads red at rest. */
+    .vp-action--delete { background:#fff1f2; border-color:#fecdd3; color:#be123c; }
+    .vp-action--delete:hover { background:#be123c; border-color:#be123c; color:#fff; }
+    .vp-ticket-notes { margin-top:.55rem; padding-top:.5rem; border-top:1px dashed #e2e8f0; font-size:.8rem; color:#475569; }
+
+    .vp-empty { padding:2.5rem 1rem; text-align:center; }
+    .vp-empty-icon { width:54px; height:54px; border-radius:50%; background:#f1f5f9; border:1.5px solid #e2e8f0; color:var(--text-subtle, #5c6b80); display:inline-flex; align-items:center; justify-content:center; font-size:1.4rem; margin-bottom:.65rem; }
+    .vp-empty-title { font-weight:800; color:var(--vp-ink); }
+    .vp-empty-sub { color:#52627a; font-size:.86rem; }
+    .vp-empty .btn { background:linear-gradient(135deg,#0875ff,#0052cc); border-color:#0052cc; box-shadow:0 2px 8px rgba(0,102,255,.2); }
+    .vp-empty .btn:hover { background:#0047b3; border-color:#0047b3; }
+
+    .vp-side-empty { padding:1.4rem 1rem; text-align:center; color:#52627a; font-size:.86rem; display:flex; flex-direction:column; gap:.4rem; align-items:center; }
+    .vp-side-empty i { font-size:1.4rem; color:#cbd5e1; }
+    .vp-side-empty-hint { max-width:24ch; font-size:.74rem; color:var(--text-subtle, #64748b); line-height:1.4; }
+    .vp-vehicle-list { padding:.85rem; display:flex; flex-direction:column; gap:.5rem; }
+    .vp-vehicle { display:flex; align-items:center; justify-content:space-between; gap:.6rem; padding:.55rem .65rem; border:1px solid #eef2f7; border-radius:9px; background:#f8fafc; }
+    .vp-vehicle-id { display:flex; flex-direction:column; gap:.25rem; min-width:0; }
+    .vp-vehicle-label { font-size:.66rem; font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:#52627a; }
+    .vp-vehicle-plate { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-weight:900; font-size:.85rem; color:#0f172a; letter-spacing:.06em; background:#fff; border:1.5px solid #cbd5e1; border-radius:5px; padding:.12rem .45rem; }
+    .vp-vehicle-meta { display:flex; flex-direction:column; align-items:flex-end; font-size:.76rem; color:#52627a; }
+
+    .vp-detail-list { padding:.65rem 1rem .9rem; }
+    .vp-detail-row { display:flex; justify-content:space-between; align-items:center; gap:.75rem; padding:.58rem 0; border-bottom:1px dashed #e7edf5; font-size:.84rem; }
+    .vp-detail-row:last-child { border-bottom:none; }
+    .vp-detail-missing { display:inline-flex; align-items:center; gap:.25rem; padding:.15rem .5rem; border-radius:999px; background:#fffbeb; border:1px solid #fde68a; color:#b45309; font-size:.72rem; font-weight:700; }
+    .vp-detail-label { color:#52627a; font-weight:700; font-size:.78rem; }
+    .vp-detail-value { color:#1e293b; font-weight:650; text-align:right; word-break:break-word; font-variant-numeric:tabular-nums; }
+
+    /* ── DARK THEME ── */
+    :root[data-bs-theme="dark"] .vp-page { --vp-ink: #f8fafc; --vp-line: #334155; --vp-green-dark: #a3e635; }
+    :root[data-bs-theme="dark"] .vp-ticket-status--paid,
+    :root[data-bs-theme="dark"] .vp-infraction-state--paid { background: rgba(132, 204, 22, .16); border-color: rgba(163, 230, 53, .42); color: #bef264; }
+    :root[data-bs-theme="dark"] .vp-ticket-date,
+    :root[data-bs-theme="dark"] .vp-ticket-meta,
+    :root[data-bs-theme="dark"] .vp-infraction-name,
+    :root[data-bs-theme="dark"] .vp-infraction-amount,
+    :root[data-bs-theme="dark"] .vp-total-value,
+    :root[data-bs-theme="dark"] .vp-detail-value,
+    :root[data-bs-theme="dark"] .vp-vehicle-meta { color: #e2e8f0; }
+    :root[data-bs-theme="dark"] .vp-section-card,
+    :root[data-bs-theme="dark"] .vp-ticket { background: #111b2f; border-color: #334155; }
+    :root[data-bs-theme="dark"] .vp-section-head { background: linear-gradient(180deg, #172033, #111b2f); border-color: #334155; }
+    :root[data-bs-theme="dark"] .vp-section-sub,
+    :root[data-bs-theme="dark"] .vp-total-label,
+    :root[data-bs-theme="dark"] .vp-detail-label,
+    :root[data-bs-theme="dark"] .vp-empty-sub,
+    :root[data-bs-theme="dark"] .vp-side-empty,
+    :root[data-bs-theme="dark"] .vp-ticket-notes,
+    :root[data-bs-theme="dark"] .vp-side-empty-hint { color: #94a3b8; }
+    :root[data-bs-theme="dark"] .vp-detail-missing { background: rgba(251, 146, 60, .12); border-color: rgba(251, 146, 60, .35); color: #fdba74; }
+    :root[data-bs-theme="dark"] .vp-section-title,
+    :root[data-bs-theme="dark"] .vp-empty-title { color: #f8fafc; }
+    :root[data-bs-theme="dark"] .vp-ticket-meta i { color: #94a3b8; }
+    :root[data-bs-theme="dark"] .vp-ticket-enforcer { background: #172554; border-color: #0047b3; color: #93c5fd; }
+    :root[data-bs-theme="dark"] .vp-ticket-meta .vp-ticket-enforcer i { color: #60a5fa; }
+    :root[data-bs-theme="dark"] .vp-ticket-receipt { background: rgba(139, 92, 246, .15); border-color: rgba(129, 140, 248, .4); color: #bfdbfe; }
+    :root[data-bs-theme="dark"] .vp-ticket-receipt-label { color: #93c5fd; }
+    :root[data-bs-theme="dark"] .vp-ticket-id,
+    :root[data-bs-theme="dark"] .vp-count-badge { background: #172554; border-color: #1d4ed8; color: #bfdbfe; }
+    :root[data-bs-theme="dark"] .vp-ticket-id:hover { background: #1e3a8a; border-color: #3b82f6; }
+    :root[data-bs-theme="dark"] .vp-ticket { box-shadow: none; }
+    :root[data-bs-theme="dark"] .vp-ticket:hover { border-color: #475569; box-shadow: 0 4px 14px rgba(0, 0, 0, .28); }
+    :root[data-bs-theme="dark"] .vp-infraction-table,
+    :root[data-bs-theme="dark"] .vp-infraction-row,
+    :root[data-bs-theme="dark"] .vp-ticket-foot,
+    :root[data-bs-theme="dark"] .vp-ticket-foot .vp-ticket-actions,
+    :root[data-bs-theme="dark"] .vp-detail-row,
+    :root[data-bs-theme="dark"] .vp-ticket-notes { border-color: #334155; }
+    :root[data-bs-theme="dark"] .vp-total-value--balance { color: #fca5a5; }
+    :root[data-bs-theme="dark"] .vp-action { background: #1e293b; border-color: #475569; color: #e2e8f0; }
+    :root[data-bs-theme="dark"] .vp-action--view { background: rgba(37, 99, 235, .18); border-color: rgba(96, 165, 250, .4); color: #93c5fd; }
+    :root[data-bs-theme="dark"] .vp-action--print { background: #1e293b; border-color: #475569; color: #cbd5e1; }
+    :root[data-bs-theme="dark"] .vp-action--edit,
+    :root[data-bs-theme="dark"] .vp-action--cancel { background: rgba(245, 158, 11, .14); border-color: rgba(251, 191, 36, .35); color: #fcd34d; }
+    :root[data-bs-theme="dark"] .vp-action--delete { background: rgba(190, 18, 60, .16); border-color: rgba(244, 63, 94, .4); color: #fda4af; }
+    :root[data-bs-theme="dark"] .vp-vehicle { background: #172033; border-color: #334155; }
+    :root[data-bs-theme="dark"] .vp-vehicle-plate { background: #0f172a; border-color: #475569; color: #f8fafc; }
+    :root[data-bs-theme="dark"] .vp-vehicle-label { color: #94a3b8; }
+    :root[data-bs-theme="dark"] .vp-empty-icon { background: #1e293b; border-color: #334155; color: #94a3b8; }
+
+    /* ── PHONE: tickets stack as cards, tools move below the figures ── */
+    @media (max-width: 768px) {
+        .vp-ticket-head { align-items:flex-start; flex-direction:column; }
+        .vp-ticket-foot { flex-direction:column; align-items:stretch; }
+        .vp-ticket-actions { justify-content:flex-end; }
+        .vp-ticket-foot .vp-ticket-actions { padding-left:0; border-left:0; padding-top:.55rem; border-top:1px solid #eef2f7; }
+        .vp-action { width:40px; height:40px; font-size:.9rem; }
+    }
+    @media (max-width: 480px) {
+        .vp-section-head { padding:.9rem; }
+        .vp-section-sub { font-size:.78rem; }
+        .vp-ticket { padding:.8rem .85rem; }
+        .vp-ticket-totals { gap:.65rem; }
+        .vp-ticket-totals > div + div { padding-left:.65rem; }
+        .vp-infraction-amount { min-width:0; }
+    }
+    @media print {
+        .vp-section-card { box-shadow:none !important; }
+    }
+    </style>
+
+    <div class="row g-3">
+        <!-- TICKET HISTORY -->
+        <div class="col-lg-8">
+            <div class="vp-section-card premium-reveal" style="--reveal-delay:.08s;">
+                <div class="vp-section-head">
+                    <div>
+                        <div class="vp-section-title"><i class="bi bi-clock-history me-2"></i>Ticket History</div>
+                        <div class="vp-section-sub">Only live citations are listed.</div>
+                    </div>
+                    <span class="vp-count-badge" title="Live tickets and the offenses listed on them">
+                        <?= number_format($ticketCount) ?> ticket<?= $ticketCount === 1 ? '' : 's' ?>
+                        &middot; <?= number_format($infractionCount) ?> infraction<?= $infractionCount === 1 ? '' : 's' ?>
+                    </span>
+                </div>
+
+                <?php if (empty($tickets)): ?>
+                    <div class="vp-empty">
+                        <div class="vp-empty-icon"><i class="bi bi-inbox"></i></div>
+                        <div class="vp-empty-title"><?= $onlyCancelled ? 'No active citations' : 'No tickets recorded' ?></div>
+                        <div class="vp-empty-sub">
+                            <?= $onlyCancelled
+                                ? 'Every citation on this record was cancelled and is kept only in the audit trail.'
+                                : 'This violator has no linked citation yet.' ?>
+                        </div>
+                        <a href="<?= base_url('officer/violations?violator_id=' . (int) $violatorId) ?>" class="btn btn-dark btn-sm mt-3">
+                            <i class="bi bi-plus-circle me-1"></i><?= $onlyCancelled ? 'Record a new violation' : 'Record first violation' ?>
+                        </a>
+                    </div>
+                <?php else: ?>
+                    <div class="vp-ticket-list">
+                        <?php foreach ($tickets as $ticket): ?>
+                            <?php
+                                $ticketStatus = (string) ($ticket['status'] ?? 'Pending');
+                                $isPaid       = $ticketStatus === 'Paid';
+                                $isCancelled  = $ticketStatus === 'Cancelled';
+                                $ticketClass  = $isPaid ? 'paid' : ($isCancelled ? 'cancelled' : 'pending');
+                                // Editing, cancelling and deleting only apply to this
+                                // officer's own pending tickets; viewing and printing
+                                // stay available for every citation on record.
+                                $isOwnTicket = (int) ($ticket['officer_id'] ?? 0) === (int) session('id');
+                                $ticketHref  = base_url('officer/view/' . (int) $ticket['id'])
+                                    . '?from=violator-profile&violator=' . (int) ($violatorId ?? 0);
+                                $viewUrl  = $ticketHref . '&format=tct';
+                                $printUrl = $ticketHref . '&print=1';
+                            ?>
+                            <div class="vp-ticket vp-ticket--<?= esc($ticketClass) ?>">
+                                <div class="vp-ticket-head">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                                        <button type="button" class="vp-ticket-id font-monospace"
+                                                onclick="copyTicket('<?= esc($ticket['ticket_id'], 'js') ?>', this)"
+                                                title="Copy ticket ID">
+                                            <i class="bi bi-ticket-perforated"></i><?= esc($ticket['ticket_id']) ?>
+                                            <i class="bi bi-clipboard"></i>
+                                        </button>
+                                        <?php if ($isPaid): ?>
+                                            <span class="vp-ticket-status vp-ticket-status--paid"><i class="bi bi-check-circle-fill"></i>Paid</span>
+                                        <?php elseif ($isCancelled): ?>
+                                            <span class="vp-ticket-status vp-ticket-status--cancelled"><i class="bi bi-x-circle-fill"></i>Cancelled</span>
+                                        <?php else: ?>
+                                            <span class="vp-ticket-status vp-ticket-status--pending"><span class="vp-status-dot"></span>Pending</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div class="vp-ticket-date">
+                                        <i class="bi bi-calendar3"></i>
+                                        <?= ! empty($ticket['violation_date']) ? date('M d, Y · h:i A', strtotime((string) $ticket['violation_date'])) : '—' ?>
+                                    </div>
+                                </div>
+
+                                <div class="vp-ticket-meta">
+                                    <span><i class="bi bi-geo-alt me-1"></i><?= esc(($ticket['location'] ?? '') !== '' ? $ticket['location'] : 'Location not recorded') ?></span>
+                                    <span class="vp-ticket-enforcer" title="Enforcer who recorded this ticket">
+                                        <i class="bi bi-shield-check"></i>
+                                        <span class="vp-ticket-enforcer-label">Enforcer:</span>
+                                        <?= esc(($ticket['officer_name'] ?? '') !== '' ? $ticket['officer_name'] : 'Not recorded') ?>
+                                    </span>
+                                    <?php if (! empty($ticket['receipt_number'])): ?>
+                                        <span class="vp-ticket-receipt" title="Official Receipt (OR) number">
+                                            <i class="bi bi-receipt"></i>
+                                            <span class="vp-ticket-receipt-label">OR No.</span>
+                                            <span class="vp-ticket-receipt-value"><?= esc($ticket['receipt_number']) ?></span>
+                                        </span>
+                                    <?php endif; ?>
+                                    <?php if ($isPaid && ! empty($ticket['paid_date'])): ?>
+                                        <span><i class="bi bi-check2 me-1"></i>Paid <?= date('M d, Y', strtotime((string) $ticket['paid_date'])) ?></span>
+                                    <?php endif; ?>
+                                </div>
+
+                                <div class="vp-infraction-table">
+                                    <?php foreach ($ticket['violations'] as $infraction): ?>
+                                        <?php $infractionStatus = (string) ($infraction['status'] ?? $ticketStatus); ?>
+                                        <div class="vp-infraction-row">
+                                            <div class="vp-infraction-name">
+                                                <span class="vp-infraction-dot"></span>
+                                                <?= esc($infraction['type']) ?>
+                                                <span class="vp-infraction-state vp-infraction-state--<?= esc(strtolower($infractionStatus)) ?>"><?= esc($infractionStatus) ?></span>
+                                            </div>
+                                            <div class="vp-infraction-amount">₱<?= number_format((float) $infraction['amount'], 2) ?></div>
+                                        </div>
+                                    <?php endforeach; ?>
+                                </div>
+
+                                <div class="vp-ticket-foot">
+                                    <div class="vp-ticket-totals">
+                                        <div>
+                                            <span class="vp-total-label">Ticket total</span>
+                                            <span class="vp-total-value">₱<?= number_format((float) $ticket['total_amount'], 2) ?></span>
+                                        </div>
+                                        <div>
+                                            <span class="vp-total-label">Paid</span>
+                                            <span class="vp-total-value vp-total-value--paid">₱<?= number_format((float) ($ticket['paid_amount'] ?? 0), 2) ?></span>
+                                        </div>
+                                        <div>
+                                            <span class="vp-total-label">Balance</span>
+                                            <span class="vp-total-value <?= (float) ($ticket['balance'] ?? 0) > 0 ? 'vp-total-value--balance' : 'vp-total-value--clear' ?>">₱<?= number_format((float) ($ticket['balance'] ?? 0), 2) ?></span>
+                                        </div>
+                                    </div>
+
+                                    <div class="vp-ticket-actions no-print">
+                                        <a href="<?= esc($viewUrl) ?>" class="vp-action vp-action--view"
+                                           title="View citation" aria-label="View citation <?= esc($ticket['ticket_id'], 'attr') ?>">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+                                        <a href="<?= esc($printUrl) ?>" class="vp-action vp-action--print"
+                                           title="Print ticket in this tab" aria-label="Print ticket <?= esc($ticket['ticket_id'], 'attr') ?>">
+                                            <i class="bi bi-printer"></i>
+                                        </a>
+                                        <?php if ($ticketStatus === 'Pending' && $isOwnTicket): ?>
+                                            <a href="<?= base_url('officer/violator-profile/' . (int) ($violatorId ?? 0) . '?edit_ticket=' . (int) $ticket['id']) ?>"
+                                               class="vp-action vp-action--edit"
+                                               title="Edit citation" aria-label="Edit citation <?= esc($ticket['ticket_id'], 'attr') ?>">
+                                                <i class="bi bi-pencil"></i>
+                                            </a>
+                                            <button type="button" class="vp-action vp-action--cancel btn-cancel-ticket"
+                                                    data-id="<?= (int) $ticket['id'] ?>"
+                                                    title="Cancel ticket"
+                                                    aria-label="Cancel ticket <?= esc($ticket['ticket_id'], 'attr') ?>">
+                                                <i class="bi bi-x-circle"></i>
+                                            </button>
+                                            <button type="button" class="vp-action vp-action--delete btn-delete-ticket"
+                                                    data-id="<?= (int) $ticket['id'] ?>"
+                                                    data-ticket="<?= esc($ticket['ticket_id'], 'attr') ?>"
+                                                    title="Delete this ticket"
+                                                    aria-label="Delete ticket <?= esc($ticket['ticket_id'], 'attr') ?>">
+                                                <i class="bi bi-trash3"></i>
+                                            </button>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+
+                                <?php if (! empty($ticket['notes'])): ?>
+                                    <div class="vp-ticket-notes"><i class="bi bi-sticky me-1"></i><?= esc($ticket['notes']) ?></div>
+                                <?php endif; ?>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
-        <div class="card-body p-0">
-            <?php if (empty($tickets)): ?>
-                <div class="p-5 text-center text-muted">
-                    <i class="bi bi-folder-x fs-1 text-secondary opacity-50 mb-2 d-block"></i>
-                    <h6>No recorded violations found for this individual.</h6>
+
+        <!-- SIDE PANEL -->
+        <div class="col-lg-4">
+            <div class="vp-section-card premium-reveal mb-3" style="--reveal-delay:.12s;">
+                <div class="vp-section-head">
+                    <div>
+                        <div class="vp-section-title"><?= tricycle_icon('me-2') ?>Associated Vehicles</div>
+                        <div class="vp-section-sub">Plates seen across this violator's live tickets.</div>
+                    </div>
                 </div>
-            <?php else: ?>
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0" id="citationRecordsTable">
-                        <thead class="table-light">
-                            <tr style="font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.05em; color: #475569;">
-                                <th class="ps-4">Ticket ID</th>
-                                <th>Location</th>
-                                <th>Violations Infraction</th>
-                                <th class="text-end">Amount</th>
-                                <th class="text-end">Total Amount</th>
-                                <th>Status</th>
-                                <th>Date &amp; Time</th>
-                                <th class="text-end pe-4 no-print">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($tickets as $t): ?>
-                                <?php
-                                    $isPaid = strtolower($t['status'] ?? '') === 'paid';
-                                    $isCancelled = strtolower($t['status'] ?? '') === 'cancelled';
-                                    // Editing, cancelling and deleting only apply to this
-                                    // officer's own pending tickets; viewing and printing
-                                    // stay available for every citation on record.
-                                    $isOwnTicket = (int) ($t['officer_id'] ?? 0) === (int) session('id');
-                                ?>
-                                <tr style="border-bottom: 1px solid #f1f5f9;"
-                                    data-citation-status="<?= $isPaid ? 'paid' : ($isCancelled ? 'cancelled' : 'pending') ?>">
-                                    <td class="ps-4">
-                                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-monospace px-2.5 py-1.5 rounded-2 fw-bold" style="font-size: 0.82rem;">
-                                            <i class="bi bi-ticket-perforated me-1"></i><?= esc($t['ticket_id']) ?>
-                                        </span>
-                                    </td>
-                                    <td style="font-size: 0.85rem; color: #475569;">
-                                        <i class="bi bi-geo-alt text-secondary me-1"></i><?= esc($t['location'] ?: 'Kabankalan Proper') ?>
-                                    </td>
-                                    <td>
-                                        <div class="d-flex flex-column py-1">
-                                            <?php foreach ($t['violations'] as $vItem): ?>
-                                                <div class="d-flex align-items-center gap-1.5 vp-violation-row" style="font-size: 0.82rem; color: #1e293b; min-height: 26px; line-height: 26px;">
-                                                    <span style="color: #ef4444; font-size: 1.1rem; line-height: 0.7;">&bull;</span>
-                                                    <span class="fw-medium"><?= esc($vItem['type']) ?></span>
-                                                    <!-- Same figure as the Amount column, shown on phones where the
-                                                         column is collapsed so each name keeps its own fine. -->
-                                                    <span class="vp-amount-inline font-monospace fw-semibold ms-auto">&#8369;<?= number_format($vItem['amount'], 2) ?></span>
-                                                </div>
-                                            <?php endforeach; ?>
-                                        </div>
-                                    </td>
-                                    <!-- Each amount lines up with its violation on the left -->
-                                    <td class="text-end">
-                                        <div class="d-flex flex-column align-items-end py-1">
-                                            <?php foreach ($t['violations'] as $vItem): ?>
-                                                <div class="font-monospace fw-semibold" style="font-size: 0.8rem; color: #334155; min-height: 26px; line-height: 26px;">
-                                                    &#8369;<?= number_format($vItem['amount'], 2) ?>
-                                                </div>
-                                            <?php endforeach; ?>
-                                        </div>
-                                    </td>
-                                    <td class="text-end">
-                                        <span class="font-monospace fw-bold <?= $isPaid ? 'text-success' : 'text-danger' ?>" style="font-size: 0.95rem;">
-                                            &#8369;<?= number_format($t['total_amount'], 2) ?>
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <?php if ($isPaid): ?>
-                                            <span class="badge ticket-status-pill ticket-status-pill--paid rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.75rem;">
-                                                <i class="bi bi-check-circle-fill me-1"></i>PAID
-                                            </span>
-                                            <?php if (!empty($t['receipt_number'])): ?>
-                                                <div class="or-number-wrap">
-                                                    <div class="or-number-pill">
-                                                        <i class="bi bi-receipt"></i>
-                                                        <span class="or-number-label">OR No.</span>
-                                                        <span class="or-number-value"><?= esc($t['receipt_number']) ?></span>
-                                                    </div>
-                                                </div>
-                                            <?php endif; ?>
-                                        <?php elseif ($isCancelled): ?>
-                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.75rem;">
-                                                CANCELLED
-                                            </span>
-                                        <?php else: ?>
-                                            <span class="badge ticket-status-pill ticket-status-pill--pending rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.75rem;">
-                                                <i class="bi bi-hourglass-split me-1"></i>PENDING
-                                            </span>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td>
-                                        <div class="fw-semibold text-dark" style="font-size: 0.88rem;">
-                                            <?= !empty($t['violation_date']) ? date('M d, Y', strtotime($t['violation_date'])) : '-' ?>
-                                        </div>
-                                        <div class="small text-muted" style="font-size: 0.75rem;">
-                                            <?= !empty($t['violation_date']) ? date('h:i A', strtotime($t['violation_date'])) : '' ?>
-                                        </div>
-                                    </td>
-                                    <td class="text-end pe-4 no-print">
-                                        <button type="button" class="btn btn-sm btn-white border citation-menu-btn"
-                                                data-menu-id="citationMenu<?= (int) $t['id'] ?>"
-                                                aria-haspopup="true" aria-expanded="false" title="Citation Actions">
-                                            <i class="bi bi-three-dots-vertical text-secondary"></i>
-                                        </button>
-                                        <ul class="dropdown-menu citation-menu-pop shadow border-0 rounded-3 py-1" id="citationMenu<?= (int) $t['id'] ?>">
-                                            <li>
-                                                <?php $ticketHref = 'officer/view/' . $t['id'] . '?from=violator-profile&violator=' . (int) ($violatorId ?? 0); ?>
-                                                <a class="dropdown-item py-2 text-dark fw-semibold" href="<?= base_url($ticketHref . '&format=tct') ?>">
-                                                    <i class="bi bi-eye me-2 text-primary"></i> View Citation
-                                                </a>
-                                            </li>
-                                            <li>
-                                                <!-- Prints in this tab; the print view returns here afterwards. -->
-                                                <a class="dropdown-item py-2 text-dark fw-semibold" href="<?= base_url($ticketHref . '&print=1') ?>">
-                                                    <i class="bi bi-printer me-2 text-success"></i> Print Ticket
-                                                </a>
-                                            </li>
-                                            <?php if (! $isPaid && ! $isCancelled && $isOwnTicket): ?>
-                                                <li><hr class="dropdown-divider my-1"></li>
-                                                <li>
-                                                    <!-- Opens the edit modal on this page: the record stays
-                                                         behind it and saving lands back here. -->
-                                                    <a class="dropdown-item py-2 text-dark fw-semibold" href="<?= base_url('officer/violator-profile/' . (int) ($violatorId ?? 0) . '?edit_ticket=' . (int) $t['id']) ?>">
-                                                        <i class="bi bi-pencil me-2 text-warning"></i> Edit Citation
-                                                    </a>
-                                                </li>
-                                                <li>
-                                                    <button type="button" class="dropdown-item py-2 btn-cancel-ticket text-danger fw-semibold" data-id="<?= (int) $t['id'] ?>">
-                                                        <i class="bi bi-x-circle me-2 text-danger"></i> Cancel Ticket
-                                                    </button>
-                                                </li>
-                                                <li>
-                                                    <button type="button" class="dropdown-item py-2 btn-delete-ticket text-danger fw-semibold"
-                                                            data-id="<?= (int) $t['id'] ?>"
-                                                            data-ticket="<?= esc($t['ticket_id']) ?>">
-                                                        <i class="bi bi-trash3 me-2 text-danger"></i> Delete Permanently
-                                                    </button>
-                                                </li>
-                                            <?php endif; ?>
-                                        </ul>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
+                <?php if (empty($vehicles)): ?>
+                    <div class="vp-side-empty">
+                        <?= tricycle_icon() ?>
+                        <span>No vehicle plate recorded.</span>
+                        <small class="vp-side-empty-hint">Plates are picked up automatically from each ticket.</small>
+                    </div>
+                <?php else: ?>
+                    <div class="vp-vehicle-list">
+                        <?php foreach ($vehicles as $vehicleRow): ?>
+                            <div class="vp-vehicle">
+                                <div class="vp-vehicle-id">
+                                    <span class="vp-vehicle-label">Plate no.</span>
+                                    <div class="vp-vehicle-plate"><?= esc($vehicleRow['plate']) ?></div>
+                                </div>
+                                <div class="vp-vehicle-meta">
+                                    <span><?= (int) $vehicleRow['count'] ?> ticket<?= (int) $vehicleRow['count'] === 1 ? '' : 's' ?></span>
+                                    <?php if (! empty($vehicleRow['last_seen'])): ?>
+                                        <span>Last seen <?= date('M d, Y', strtotime((string) $vehicleRow['last_seen'])) ?></span>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <div class="vp-section-card premium-reveal" style="--reveal-delay:.16s;">
+                <div class="vp-section-head">
+                    <div>
+                        <div class="vp-section-title"><i class="bi bi-info-circle me-2"></i>Identity Details</div>
+                        <div class="vp-section-sub">Matching uses license, then name + plate.</div>
+                    </div>
                 </div>
-            <?php endif; ?>
+                <div class="vp-detail-list">
+                    <div class="vp-detail-row">
+                        <span class="vp-detail-label">Full name</span>
+                        <span class="vp-detail-value"><?= esc($fullName) ?></span>
+                    </div>
+                    <div class="vp-detail-row">
+                        <span class="vp-detail-label">License no.</span>
+                        <?php if ($license !== '' && ! $isPlaceholder($license)): ?>
+                            <span class="vp-detail-value"><?= esc($license) ?></span>
+                        <?php else: ?>
+                            <span class="vp-detail-missing"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>Not provided</span>
+                        <?php endif; ?>
+                    </div>
+                    <?php if ($vehicle !== '' && ! $isPlaceholder($vehicle)): ?>
+                    <div class="vp-detail-row">
+                        <span class="vp-detail-label">Vehicle</span>
+                        <span class="vp-detail-value"><?= esc($vehicle) ?></span>
+                    </div>
+                    <?php endif; ?>
+                    <?php if ($mtop !== '' && ! $isPlaceholder($mtop)): ?>
+                    <div class="vp-detail-row">
+                        <span class="vp-detail-label">MTOP no.</span>
+                        <span class="vp-detail-value font-monospace"><?= esc(strtoupper($mtop)) ?></span>
+                    </div>
+                    <?php endif; ?>
+                    <div class="vp-detail-row">
+                        <span class="vp-detail-label">Address</span>
+                        <?php if ($address !== ''): ?>
+                            <span class="vp-detail-value"><?= esc($address) ?></span>
+                        <?php else: ?>
+                            <span class="vp-detail-missing"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>Not provided</span>
+                        <?php endif; ?>
+                    </div>
+                    <div class="vp-detail-row">
+                        <span class="vp-detail-label">Owner</span>
+                        <?php if (! empty($violator['owner_name'])): ?>
+                            <span class="vp-detail-value"><?= esc($violator['owner_name']) ?></span>
+                        <?php else: ?>
+                            <span class="vp-detail-missing"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>Not provided</span>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
@@ -618,33 +924,6 @@
 <?= $this->include('officer/partials/edit_ticket_modal') ?>
 
 <style>
-    /* The citation actions float as a menu anchored to the page itself, so the
-       rounded card, the table's scroll box and the blurred backdrop can never
-       clip it or shove it off-screen. */
-    .citation-menu-pop {
-        position: absolute;
-        display: block;
-        min-width: 235px;
-        z-index: 1080;
-        opacity: 0;
-        transform: translateY(-6px) scale(.97);
-        transform-origin: top right;
-        pointer-events: none;
-        transition: opacity .16s ease, transform .16s ease;
-    }
-    .citation-menu-pop.show {
-        opacity: 1;
-        transform: none;
-        pointer-events: auto;
-    }
-    .citation-menu-btn i {
-        display: inline-block;
-        transition: transform .25s ease;
-    }
-    .citation-menu-btn[aria-expanded="true"] i {
-        transform: rotate(90deg);
-    }
-
 @media (max-width: 575.98px) {
     /* Header + records title: one item per row instead of three-line wraps. */
     .violator-page-head {
@@ -664,196 +943,7 @@
     .violator-page-head > .d-flex.gap-2 .btn {
         width: 100%;
     }
-    #citationRecordsCard > .card-header {
-        flex-direction: column;
-        align-items: flex-start !important;
-        gap: 0.5rem;
-    }
 }
-
-.vp-amount-inline {
-    display: none;
-}
-
-/* ── DESKTOP: the same eight columns, tightened so the table fits its card
-   The table used to run a few dozen pixels wider than the card on common
-   1280/1366 screens, which turned the whole card into a sideways scroll
-   pane — a wheel or trackpad nudge moved the records instead of the page.
-   Slightly closer cells keep every column and every value while letting
-   the table sit inside the card at any desktop width. */
-@media (min-width: 1260px) {
-    #citationRecordsTable th,
-    #citationRecordsTable td {
-        padding: 0.36rem 0.45rem;
-    }
-    #citationRecordsTable td:nth-child(1) .badge {
-        font-size: 0.76rem;
-        padding: 0.24rem 0.4rem !important;
-    }
-    #citationRecordsTable td:nth-child(6) {
-        font-size: 0.7rem;
-    }
-    #citationRecordsTable td:nth-child(5) span {
-        font-size: 0.88rem;
-    }
-    /* Long words wrap inside the column instead of widening the table. */
-    #citationRecordsTable td:nth-child(3) {
-        overflow-wrap: anywhere;
-    }
-}
-
-/* ── TABLE LEGIBILITY ───────────────────────────────────────────────
-   Code, status and date columns hold short fixed-shape values; letting
-   them wrap turned "Oct 23, 2026" into three lines and split the
-   "Date & Time" header. They stay on one line and the variable-length
-   violation text absorbs the difference. */
-#citationRecordsTable th:nth-child(1),
-#citationRecordsTable td:nth-child(1),
-#citationRecordsTable th:nth-child(6),
-#citationRecordsTable td:nth-child(6),
-#citationRecordsTable th:nth-child(7),
-#citationRecordsTable td:nth-child(7) {
-    white-space: nowrap;
-}
-#citationRecordsTable th:nth-child(4),
-#citationRecordsTable td:nth-child(4),
-#citationRecordsTable th:nth-child(5),
-#citationRecordsTable td:nth-child(5) {
-    white-space: nowrap;
-}
-/* Reclaim the outer gutters the cells do not need. */
-#citationRecordsTable th:first-child,
-#citationRecordsTable td:first-child {
-    padding-left: 1rem;
-}
-#citationRecordsTable th:last-child,
-#citationRecordsTable td:last-child {
-    padding-right: 1rem;
-}
-
-/* Give the amount column a gutter so it never touches the infraction text. */
-#citationRecordsTable td:nth-child(4),
-#citationRecordsTable th:nth-child(4) {
-    padding-left: 1rem;
-}
-@media (min-width: 768px) {
-    #citationRecordsTable th:nth-child(5),
-    #citationRecordsTable td:nth-child(5) {
-        padding-right: 1.25rem;
-    }
-    #citationRecordsTable th:nth-child(6),
-    #citationRecordsTable td:nth-child(6) {
-        padding-left: 1.25rem;
-    }
-}
-
-/* ── TABLET AND PHONE: the eight-column table becomes one card per ticket
-   Eight columns inside a narrow card only worked by swiping the whole row
-   sideways, and that sideways pan is what stole every scroll gesture: a
-   trackpad or a thumb swiping down would drift the table instead of moving
-   the page. Below the desktop width each ticket is a card: ticket + status
-   on the first line, location + date on the second, and the amounts sit
-   beside their violations so the pairing survives. No record detail
-   changes — only the arrangement. */
-/* Screen only: paper keeps the full table, so a printed record still shows
-   every column side by side. */
-@media screen and (max-width: 1259.98px) {
-    #citationRecordsTable {
-        min-width: 0 !important;
-    }
-    /* Grid rows still live inside the table box, which keeps its column
-       widths even once its rows are cards; blocks on the table and its
-       body let each ticket card take the full width. */
-    #citationRecordsTable,
-    #citationRecordsTable tbody {
-        display: block;
-        width: 100%;
-    }
-    #citationRecordsTable tbody tr {
-        width: 100%;
-        box-sizing: border-box;
-    }
-    #citationRecordsTable thead {
-        display: none;
-    }
-    #citationRecordsTable tbody tr {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 0.4rem 0.75rem;
-        align-items: start;
-        margin: 0 0 0.85rem;
-        padding: 0.75rem 0.9rem 0.85rem;
-        border: 1px solid var(--border-soft, #e2e8f0);
-        border-radius: 14px;
-        background: var(--surface-card, #fff);
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
-    }
-    #citationRecordsTable tbody tr:last-child {
-        margin-bottom: 0.35rem;
-    }
-    #citationRecordsTable tbody td {
-        display: block;
-        width: auto;
-        padding: 0 !important;
-        border: 0 !important;
-    }
-    /* Bootstrap paints the hover state per cell; in the card layout that
-       shows as grey patches, so the card itself carries the highlight. */
-    #citationRecordsTable.table-hover tbody tr:hover > td {
-        background-color: transparent !important;
-    }
-    #citationRecordsTable tbody td:nth-child(1) { grid-area: 1 / 1; }
-    #citationRecordsTable tbody td:nth-child(2) { grid-area: 2 / 1; }
-    #citationRecordsTable tbody td:nth-child(3) { grid-area: 3 / 1 / 3 / 3; }
-    /* The fine now travels inside each violation row, so the separate
-       amount column is not repeated in the card. */
-    #citationRecordsTable tbody td:nth-child(4) { display: none !important; }
-    #citationRecordsTable .vp-violation-row {
-        align-items: flex-start !important;
-        min-height: 0 !important;
-        line-height: 1.35 !important;
-        padding: 2px 0;
-    }
-    #citationRecordsTable .vp-violation-row > span:first-child {
-        line-height: 1.2 !important;
-        margin-top: 1px;
-    }
-    #citationRecordsTable .vp-amount-inline {
-        display: inline-block;
-        margin-left: 0.6rem;
-        white-space: nowrap;
-        font-size: 0.78rem;
-        opacity: 0.85;
-    }
-    #citationRecordsTable tbody td:nth-child(6) { grid-area: 1 / 2; justify-self: end; }
-    #citationRecordsTable tbody td:nth-child(7) { grid-area: 2 / 2; justify-self: end; text-align: right; }
-    #citationRecordsTable tbody td:nth-child(5) {
-        grid-area: 4 / 1;
-        display: flex;
-        align-items: baseline;
-        gap: 0.4rem;
-        margin-top: 0.15rem;
-        padding-top: 0.5rem !important;
-        border-top: 1px dashed var(--border-soft, #e2e8f0) !important;
-    }
-    #citationRecordsTable tbody td:nth-child(5)::before {
-        content: "TOTAL";
-        font-size: 0.68rem;
-        font-weight: 700;
-        letter-spacing: 0.05em;
-        color: #64748b;
-    }
-    #citationRecordsTable tbody td:nth-child(8) {
-        grid-area: 4 / 2;
-        justify-self: end;
-        margin-top: 0.15rem;
-        padding-top: 0.4rem !important;
-    }
-    #citationRecordsTable tbody td:nth-child(6) .badge {
-        font-size: 0.72rem !important;
-    }
-}
-
 @media print {
     .no-print, .sidebar, .navbar, .ht-header, .btn, .breadcrumb, #sidebar-wrapper {
         display: none !important;
@@ -875,103 +965,6 @@
 
 :root[data-bs-theme="dark"] .violator-page-title {
     color: #f8fafc !important;
-}
-:root[data-bs-theme="dark"] .violator-hero-card {
-    background: linear-gradient(135deg, #111b2f 0%, #0f172a 100%) !important;
-    border-color: #334155 !important;
-}
-:root[data-bs-theme="dark"] #citationRecordsCard {
-    background: #0f172a;
-    border-color: #334155 !important;
-}
-:root[data-bs-theme="dark"] #citationRecordsCard > .card-header {
-    background: #111b2f !important;
-    border-color: #334155 !important;
-}
-:root[data-bs-theme="dark"] #citationRecordsCard > .card-header h5 {
-    color: #f8fafc !important;
-}
-:root[data-bs-theme="dark"] #citationRecordsTable thead th {
-    background: #111b2f;
-    color: #cbd5e1;
-    border-color: #334155;
-}
-:root[data-bs-theme="dark"] #citationRecordsTable tbody tr {
-    background: #0f172a;
-    border-color: #334155 !important;
-}
-:root[data-bs-theme="dark"] #citationRecordsTable tbody td {
-    color: #cbd5e1;
-    border-color: #334155;
-}
-:root[data-bs-theme="dark"] #citationRecordsTable tbody td:nth-child(2),
-:root[data-bs-theme="dark"] #citationRecordsTable .vp-violation-row,
-:root[data-bs-theme="dark"] #citationRecordsTable .vp-violation-row .vp-amount-inline,
-:root[data-bs-theme="dark"] #citationRecordsTable tbody td:nth-child(4) .font-monospace {
-    color: #cbd5e1 !important;
-}
-:root[data-bs-theme="dark"] #citationRecordsTable tbody tr:hover,
-:root[data-bs-theme="dark"] #citationRecordsTable tbody tr:hover td {
-    background: #172554;
-}
-.ticket-status-pill {
-    border: 1px solid transparent;
-    transition: color .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease;
-}
-.ticket-status-pill--paid {
-    background: #d1fae5;
-    border-color: #a7f3d0;
-    color: #047857;
-}
-.ticket-status-pill--pending {
-    background: #fee2e2;
-    border-color: #fca5a5;
-    color: #991b1b;
-}
-/* Official Receipt number under the PAID pill: an explicit label plus the
-   number itself, sized to read at a glance instead of a faint caption. */
-/* Block wrapper so the pill drops onto its own line under the PAID pill
-   without stretching the status column. */
-.or-number-wrap { margin-top: 6px; }
-.or-number-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    color: #5b21b6;
-    font-family: ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
-    font-size: 0.8rem;
-    line-height: 1.2;
-    white-space: nowrap;
-}
-.or-number-pill i { font-size: 0.78rem; color: #0066ff; }
-.or-number-label {
-    font-family: 'Inter', system-ui, sans-serif;
-    font-size: 0.7rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: #0066ff;
-}
-.or-number-value { font-weight: 700; letter-spacing: 0.02em; }
-:root[data-bs-theme="dark"] .or-number-pill {
-    background: rgba(139, 92, 246, .15);
-    border-color: rgba(129, 140, 248, .4);
-    color: #bfdbfe;
-}
-:root[data-bs-theme="dark"] .or-number-label { color: #93c5fd; }
-:root[data-bs-theme="dark"] .ticket-status-pill--paid {
-    background: rgba(52, 211, 153, .15);
-    border-color: rgba(110, 231, 183, .35);
-    color: #6ee7b7;
-}
-:root[data-bs-theme="dark"] .ticket-status-pill--pending {
-    background: rgba(239, 68, 68, .15);
-    border-color: rgba(252, 165, 165, .35);
-    color: #fca5a5;
 }
 .sanction-level {
     border: 1px solid transparent;
@@ -1164,60 +1157,16 @@
 
 <?= $this->section('scripts') ?>
 <script>
+window.copyTicket = function (ticketId, el) {
+    if (!ticketId) return;
+    navigator.clipboard.writeText(ticketId).then(function () {
+        const original = el.innerHTML;
+        el.innerHTML = '<i class="bi bi-check2"></i>Copied!';
+        setTimeout(function () { el.innerHTML = original; }, 1500);
+    }).catch(function () {});
+};
+
 (function () {
-    // Citation actions float over the page: the menu is moved to <body> and
-    // positioned with document coordinates, so nothing inside the card can
-    // clip it and the blurred backdrop cannot displace it.
-    const citationMenus = Array.from(document.querySelectorAll('.citation-menu-pop'));
-
-    const closeCitationMenus = () => {
-        citationMenus.forEach(menu => menu.classList.remove('show'));
-        document.querySelectorAll('.citation-menu-btn').forEach(btn => btn.setAttribute('aria-expanded', 'false'));
-    };
-
-    document.querySelectorAll('.citation-menu-btn').forEach(btn => {
-        btn.addEventListener('click', function (event) {
-            event.stopPropagation();
-            // Look the menu up by id: it lives on <body> once it has been opened,
-            // so it is no longer the button's next sibling.
-            const menu = document.getElementById(this.dataset.menuId || '');
-            if (!menu || !menu.classList.contains('citation-menu-pop')) return;
-
-            const wasOpen = menu.classList.contains('show');
-            closeCitationMenus();
-            if (wasOpen) return;
-
-            if (menu.parentElement !== document.body) {
-                document.body.appendChild(menu);
-            }
-            menu.classList.add('show');
-            this.setAttribute('aria-expanded', 'true');
-
-            // Anchor it under its own button, flipping upward and shifting
-            // sideways whenever it would leave the screen.
-            const buttonRect = this.getBoundingClientRect();
-            const menuWidth  = menu.offsetWidth  || 235;
-            const menuHeight = menu.offsetHeight || 210;
-
-            let top = buttonRect.bottom + window.scrollY + 6;
-            if (buttonRect.bottom + menuHeight + 12 > window.innerHeight) {
-                top = Math.max(window.scrollY + 8, buttonRect.top + window.scrollY - menuHeight - 6);
-            }
-
-            let left = buttonRect.right + window.scrollX - menuWidth;
-            left = Math.min(Math.max(left, window.scrollX + 8), window.scrollX + document.documentElement.clientWidth - menuWidth - 8);
-
-            menu.style.top  = `${Math.round(top)}px`;
-            menu.style.left = `${Math.round(left)}px`;
-        });
-    });
-
-    document.addEventListener('click', closeCitationMenus);
-    document.addEventListener('keydown', event => {
-        if (event.key === 'Escape') closeCitationMenus();
-    });
-    window.addEventListener('scroll', closeCitationMenus, true);
-
     const cancelModalEl = document.getElementById('cancelTicketModal');
     const cancelForm    = document.getElementById('cancelTicketForm');
     if (cancelModalEl && cancelForm) {
