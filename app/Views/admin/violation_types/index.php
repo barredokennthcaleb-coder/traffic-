@@ -69,9 +69,20 @@
                                 }
                             ?>
                             <?php foreach ($groupedTypes as $category => $types): ?>
+                            <?php
+                                $letter = '';
+                                $label  = $category;
+                                if (preg_match('/^([A-Z])\.\s*(.+)$/', $category, $matches)) {
+                                    $letter = $matches[1];
+                                    $label  = $matches[2];
+                                }
+                            ?>
                             <tr class="violation-group" data-group="<?= esc($category, 'attr') ?>">
                                 <td colspan="5" class="violation-group-cell ps-4 py-3">
-                                    <span class="fw-bold text-uppercase small"><?= esc($category) ?></span>
+                                    <?php if ($letter !== ''): ?>
+                                        <span class="violation-group-letter" aria-hidden="true"><?= esc($letter) ?></span>
+                                    <?php endif; ?>
+                                    <span class="fw-bold text-uppercase small"><?= esc($label) ?></span>
                                     <span class="badge bg-secondary-subtle text-secondary ms-2"><?= count($types) ?></span>
                                 </td>
                             </tr>
@@ -243,10 +254,26 @@
     .violation-row { transition: background-color 0.3s ease; }
     .violation-row.highlight { background-color: #f0f7ff; }
     .violation-group-cell {
-        background: var(--surface-muted, #f8f9fa);
+        background: var(--brand-tint-50, #eff6ff);
         border-top: 1px solid var(--border-soft, #e2e8f0);
+        border-left: 4px solid var(--brand-primary, #0066ff);
+        color: var(--brand-800, #1e40af);
     }
     .violation-group:first-child .violation-group-cell { border-top: 0; }
+    .violation-group-letter {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        margin-right: 0.5rem;
+        border-radius: 6px;
+        background: var(--brand-primary, #0066ff);
+        color: #fff;
+        font-weight: 700;
+        font-size: 0.85rem;
+        vertical-align: middle;
+    }
     .btn-white { background: #fff; }
     .btn-white:hover { background: #f8f9fa; }
 
@@ -271,7 +298,9 @@
         background-color: rgba(59, 130, 246, 0.16);
     }
     :root[data-bs-theme="dark"] .violation-group-cell {
-        background: var(--surface-muted, #131c2e);
+        background: rgba(59, 130, 246, 0.16);
+        border-left-color: var(--brand-500, #3b82f6);
+        color: var(--brand-tint-300, #93c5fd);
     }
     :root[data-bs-theme="dark"] .btn-white {
         background: var(--surface-card, #0f172a);

@@ -845,14 +845,6 @@
 
         /* The final card must clear the dock and the home indicator. */
         #ledgerPane { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
-
-        /* The phone drawer keeps Logout at the bottom of its own scroll
-           column. Lift that column above the dock so Logout and the
-           built-in tab bar are both visible when the menu is open.
-           Page-scoped: screens without a dock keep their normal spacing. */
-        .sidebar > .position-sticky {
-            padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
-        }
     }
     @media (max-width: 767.98px) and (pointer: coarse) {
         .fab-new-violation { width: 60px; height: 60px; margin-top: -16px; }

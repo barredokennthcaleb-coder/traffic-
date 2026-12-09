@@ -141,6 +141,10 @@ $usersPath          = $routePath('users');
         color: #ffffff;
         font-weight: 600;
         border-radius: 12px;
+        /* On a tablet the header is a row inside the already-narrow content
+           column; keep the label on one line instead of stacking three. */
+        white-space: nowrap;
+        flex: 0 0 auto;
         transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
         box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
     }

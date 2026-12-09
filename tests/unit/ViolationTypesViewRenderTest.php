@@ -39,8 +39,10 @@ final class ViolationTypesViewRenderTest extends CIUnitTestCase
             ],
         ])->render('admin/violation_types/index');
 
-        $this->assertStringContainsString('B. Violation related to Licenses', $html);
-        $this->assertStringContainsString('G. Parking Violation', $html);
+        $this->assertMatchesRegularExpression('/violation-group-letter[^>]*>B</', $html);
+        $this->assertMatchesRegularExpression('/violation-group-letter[^>]*>G</', $html);
+        $this->assertStringContainsString('Violation related to Licenses', $html);
+        $this->assertStringContainsString('Parking Violation', $html);
         $this->assertStringContainsString('data-group="' . esc(ViolationTypeCatalog::categories()['B'], 'attr') . '"', $html);
         $this->assertStringContainsString('name="category"', $html);
     }

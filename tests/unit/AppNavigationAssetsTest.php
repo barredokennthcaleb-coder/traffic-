@@ -141,19 +141,57 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
 
     public function testDrawerCarriesTheFormerBottomBarDestinations(): void
     {
+        $helper   = (string) file_get_contents(APPPATH . 'Helpers/navigation_helper.php');
         $enforcer = app_nav_primary_links('enforcer');
         $driver   = app_nav_primary_links('driver');
         $admin    = app_nav_primary_links('admin');
 
         $this->assertSame(['Violations', 'My Profile'], array_column($enforcer, 0));
         $this->assertSame(['Dashboard', 'My Violations', 'History'], array_column($driver, 0));
-        $this->assertSame(['Dashboard', 'Violators', 'Reports', 'My Profile'], array_column($admin, 0));
+        $this->assertSame(['Dashboard', 'Violators', 'Reports'], array_column($admin, 0));
 
         // Lookup is the public driver portal, not an officer destination.
         $this->assertNotContains('Lookup', array_column($enforcer, 0));
         $this->assertStringEndsWith('/officer/profile', $enforcer[1][1]);
         $this->assertStringEndsWith('/user/history', $driver[2][1]);
-        $this->assertStringEndsWith('/profile', $admin[3][1]);
+        $this->assertStringEndsWith('/reports', $admin[2][1]);
+
+        // The admin has no personal-profile screen; the account is shown in
+        // the top bar and sidebar only.
+        $this->assertNotContains('My Profile', array_column($admin, 0));
+        $this->assertSame(0, substr_count($helper, "base_url('profile')"));
+    }
+
+    public function testPhoneDrawerKeepsLogoutReachableWithoutDuplicatingTheme(): void
+    {
+        $sidebar = (string) file_get_contents(APPPATH . 'Views/theme/sidebar.php');
+        $layout  = (string) file_get_contents(APPPATH . 'Views/layouts/admin.php');
+
+        // The header already carries the theme picker; one control per screen.
+        $this->assertStringNotContainsString('themeSelectSidebar', $sidebar);
+        $this->assertStringNotContainsString('sidebar-theme-switch', $sidebar);
+
+        // Logout clears the home indicator, and the drawer never extends past
+        // the visible viewport (100dvh), so the footer stays tappable.
+        $this->assertStringContainsString('env(safe-area-inset-bottom, 0px)', $sidebar);
+        $this->assertStringContainsString('height: 100dvh;', $layout);
+
+        // The same footer lift applies on every mobile screen, so Profile
+        // (which has no dock) keeps Logout above the browser chrome too.
+        $this->assertStringContainsString(
+            'padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px))',
+            $layout
+        );
+
+        // Floating install/offline notices must not sit over the drawer footer.
+        $this->assertStringContainsString('body.sidebar-open .pwa-notice-stack', $layout);
+
+        // The header picker is swapped with #mainContent on in-place
+        // navigation: the change listener lives on body and app-nav re-syncs
+        // the new picker, or the theme silently stops changing after one click.
+        $this->assertStringContainsString("document.body.addEventListener('change'", $layout);
+        $this->assertStringContainsString('window.AppShell.syncThemeSelects = syncThemeSelects;', $layout);
+        $this->assertStringContainsString('window.AppShell.syncThemeSelects();', $layout);
     }
 
     public function testPageLabelsAreTrimmedInOnePlace(): void
@@ -390,5 +428,42 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
         $this->assertStringContainsString('aria-live="polite"', $layout);
         $this->assertStringContainsString("getElementById('appNavAnnouncer')", $engine);
         $this->assertStringContainsString("announcer.textContent = announced + ' loaded'", $engine);
+    }
+
+    public function testFirstPaintIsCompleteWithoutABlankCover(): void
+    {
+        $layout = $this->layout();
+        $inter  = (string) file_get_contents(FCPATH . 'vendor/inter/inter.css');
+        $sw     = (string) file_get_contents(FCPATH . 'sw.js');
+
+        // A blank cover hid the first frame, but read as a page reload. Preload
+        // the icon font instead so the first painted frame is the finished one.
+        $this->assertStringNotContainsString('app-boot-cover', $layout);
+        $this->assertStringContainsString('rel="preload" as="font"', $layout);
+        $this->assertStringContainsString(
+            "base_url('vendor/bootstrap-icons/fonts/bootstrap-icons.woff2') ?>?1bb88866b4085542c8ed5fb61b9393dd",
+            $layout
+        );
+
+        // Optional never swaps the fallback after the first paint, so the
+        // header cannot reflow when Inter arrives.
+        $this->assertStringContainsString('font-display:optional', $inter);
+        $this->assertStringNotContainsString('font-display:swap', $inter);
+
+        // The stylesheet asks for the hashed font URL; precache that exact URL
+        // or the cache-first lookup misses on every visit.
+        $this->assertStringContainsString(
+            'vendor/bootstrap-icons/fonts/bootstrap-icons.woff2?1bb88866b4085542c8ed5fb61b9393dd',
+            $sw
+        );
+    }
+
+    public function testNavigationMarksTheClickedRailItemImmediately(): void
+    {
+        $engine = (string) file_get_contents(FCPATH . 'js/app-nav.js');
+
+        $this->assertStringContainsString('function markActive(anchor)', $engine);
+        $this->assertStringContainsString("anchor.closest('.sidebar')", $engine);
+        $this->assertStringContainsString('markActive(anchor);', $engine);
     }
 }

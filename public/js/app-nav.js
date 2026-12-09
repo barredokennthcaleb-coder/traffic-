@@ -578,6 +578,29 @@
         activeSource = null;
     }
 
+    // The rail reflects the destination as soon as the click is accepted, so
+    // the tap feels acknowledged while the server renders the next screen.
+    // syncShell() re-applies the server's own active state after the swap.
+    function markActive(anchor) {
+        var sidebar = anchor && anchor.closest && anchor.closest('.sidebar');
+        if (!sidebar) return;
+
+        var href = anchor.getAttribute('href');
+        if (!href) return;
+
+        Array.prototype.forEach.call(sidebar.querySelectorAll('.nav-link'), function (link) {
+            var selected = link.getAttribute('href') === href;
+            link.classList.toggle('active', selected);
+            if (!selected) return;
+
+            var subnav = link.closest('.sidebar-subnav');
+            var group = subnav && subnav.closest('.collapse');
+            if (group && group.previousElementSibling) {
+                group.previousElementSibling.classList.add('active');
+            }
+        });
+    }
+
     // The control that caused the move acknowledges the tap while the next
     // screen is on its way. Sidebar links and top-bar buttons stay mounted,
     // so the class must be removed explicitly instead of waiting for a swap.
@@ -993,6 +1016,7 @@
 
         event.preventDefault();
         markSource(anchor);
+        markActive(anchor);
         navigate(url.href, { push: true });
     });
 

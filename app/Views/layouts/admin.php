@@ -101,6 +101,11 @@
          with the shell so it is already decoded when a report is filtered or
          switched in place, instead of popping in a moment later. -->
     <link rel="preload" as="image" href="<?= base_url('img/pic-1.png') ?>">
+    <!-- The icon font is part of the shell: sidebar rail, header buttons and
+         table actions all point at it. Start it with the document so the first
+         visible frame has icons instead of empty slots. -->
+    <link rel="preload" as="font" type="font/woff2" crossorigin="anonymous"
+          href="<?= base_url('vendor/bootstrap-icons/fonts/bootstrap-icons.woff2') ?>?1bb88866b4085542c8ed5fb61b9393dd">
     <?= $this->include('theme/pwa_head') ?>
     <link href="<?= base_url('vendor/bootstrap/bootstrap.min.css') ?>" rel="stylesheet">
     <link rel="stylesheet" href="<?= base_url('vendor/bootstrap-icons/bootstrap-icons.css') ?>">
@@ -190,10 +195,25 @@
             display: inline-flex;
             align-items: center;
             gap: 0.65rem;
+            /* The header must fit on a tablet even when the page label is long
+               ("Generated Traffic Violation Report"). The breadcrumb yields
+               space and ellipsises; the controls keep their size. */
+            flex: 1 1 auto;
+            min-width: 0;
+            overflow: hidden;
             color: var(--text-muted);
             font-size: 0.85rem;
             font-weight: 600;
             white-space: nowrap;
+        }
+        .dashboard-breadcrumb a,
+        .dashboard-breadcrumb i {
+            flex: 0 0 auto;
+        }
+        .dashboard-breadcrumb [aria-current="page"] {
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         .dashboard-breadcrumb a {
             color: inherit;
@@ -201,7 +221,10 @@
         }
         .dashboard-breadcrumb a:hover,
         .dashboard-breadcrumb [aria-current="page"] { color: var(--text-strong); }
-        .dashboard-header-actions { min-width: 0; }
+        .dashboard-header-actions {
+            flex: 0 0 auto;
+            min-width: 0;
+        }
         .dashboard-notification,
         .mobile-header-icon {
             display: inline-flex;
@@ -1834,6 +1857,7 @@
             /* The bar stays a slim control strip: breadcrumb on the left,
                search, notifications, theme and identity on the right. */
             padding: 0.5rem 1rem !important;
+            gap: 0.75rem;
             box-shadow: var(--shadow-sm);
             margin-bottom: 1.25rem;
             display: flex;
@@ -1872,11 +1896,27 @@
             display: flex;
             align-items: center;
             gap: 0.75rem;
+            min-width: 0;
+            max-width: 100%;
             padding: 0.5rem 1rem;
             background: var(--surface-muted);
             border: 1px solid var(--border-soft);
             border-radius: 12px;
             transition: all 0.3s var(--ease-premium);
+        }
+
+        /* A long display name must not push the header controls off the edge.
+           The text block shrinks and the name ellipsises; the avatar keeps its
+           size. */
+        .user-profile-badge > .d-flex.flex-column {
+            min-width: 0;
+        }
+
+        .user-profile-badge > .d-flex.flex-column > .fw-bold {
+            display: block;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
         }
 
         [data-bs-theme="dark"] .user-profile-badge {
@@ -2505,11 +2545,36 @@
                 pointer-events: none;
                 transition: left var(--transition-speed) var(--ease-premium), width var(--transition-speed) var(--ease-premium), box-shadow var(--transition-speed) var(--ease-premium);
             }
+            .sidebar,
+            .sidebar.active,
+            .sidebar.active.collapsed {
+                /* 100dvh tracks the visible viewport as the phone's browser
+                   bars collapse, so the drawer's footer is never pushed below
+                   the screen edge where it cannot be tapped. */
+                height: 100vh;
+                height: 100dvh;
+                min-height: 0;
+            }
             .sidebar.active,
             .sidebar.active.collapsed {
                 left: 0;
                 box-shadow: var(--shadow-lg);
                 pointer-events: auto;
+            }
+            .sidebar > .position-sticky {
+                min-height: 100vh;
+                min-height: 100dvh;
+                max-height: 100vh;
+                max-height: 100dvh;
+                /* Lift Logout above the phone's bottom dock, browser bar and
+                   home indicator on every screen — including Profile, which
+                   has no dock of its own. */
+                padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+            }
+            /* Install/offline notices float above everything and used to cover
+               the drawer's Logout. They return as soon as the drawer closes. */
+            body.sidebar-open .pwa-notice-stack {
+                display: none;
             }
             .sidebar.collapsed .nav-text,
             .sidebar.collapsed .sidebar-header-text,
@@ -2637,11 +2702,14 @@
 
             /* The header now carries search and notifications too. On a
                portrait tablet the identity block keeps its avatar but drops
-               the name/role text so the controls never collide. */
+               the name/role text so the controls never collide. The !important
+               is required: Bootstrap's .d-flex rule sets display:flex
+               !important, which otherwise wins over this media query. */
             .desktop-header .user-profile-badge > .d-flex.flex-column {
-                display: none;
+                display: none !important;
             }
             .desktop-header .user-profile-badge {
+                flex: 0 0 auto;
                 padding: 0.35rem 0.55rem;
             }
             .desktop-header .dashboard-header-actions {
@@ -4329,15 +4397,15 @@
         const THEME_KEY = 'trafficThemePreference';
         const root = document.documentElement;
         // One painted frame with the shell frozen is enough; after that the
-        // normal sidebar/collapse/hover transitions can run again.
+        // normal sidebar/collapse/hover transitions can run again. Fonts use
+        // font-display: optional, so they can never reflow this first frame.
         window.requestAnimationFrame(function () {
             window.requestAnimationFrame(function () {
                 root.classList.remove('app-loading');
             });
         });
-        const themeSelectDesktop = document.getElementById('themeSelectDesktop');
-        const themeSelectMobile = document.getElementById('themeSelectMobile');
         const darkPreference = window.matchMedia('(prefers-color-scheme: dark)');
+        const THEME_SELECTS = '.theme-select';
 
         const getSavedTheme = () => {
             try {
@@ -4345,6 +4413,14 @@
             } catch (e) {
                 return 'auto';
             }
+        };
+
+        // Every visible theme picker shows the mode that is actually painted.
+        const syncThemeSelects = () => {
+            const mode = getSavedTheme();
+            document.querySelectorAll(THEME_SELECTS).forEach(function (select) {
+                select.value = mode;
+            });
         };
 
         const applyTheme = (theme, shouldPersist = false) => {
@@ -4362,8 +4438,9 @@
             root.setAttribute('data-bs-theme', mode === 'auto'
                 ? (darkPreference.matches ? 'dark' : 'light')
                 : mode);
-            if (themeSelectDesktop) themeSelectDesktop.value = mode;
-            if (themeSelectMobile) themeSelectMobile.value = mode;
+            document.querySelectorAll(THEME_SELECTS).forEach(function (select) {
+                select.value = mode;
+            });
             if (shouldPersist) {
                 try {
                     localStorage.setItem(THEME_KEY, mode);
@@ -4374,13 +4451,20 @@
 
         applyTheme(getSavedTheme());
 
-        themeSelectDesktop?.addEventListener('change', function() {
-            applyTheme(this.value, true);
+        // The phone/desktop header is swapped on every in-place navigation,
+        // so bind from the persistent body: a direct listener on the original
+        // select dies with that element and the new picker silently stops
+        // changing the theme.
+        document.body.addEventListener('change', function (event) {
+            const select = event.target.closest && event.target.closest('.theme-select');
+            if (!select) return;
+            applyTheme(select.value, true);
         });
 
-        themeSelectMobile?.addEventListener('change', function() {
-            applyTheme(this.value, true);
-        });
+        // app-nav re-runs initPage() after each swap; this keeps a freshly
+        // inserted picker on the saved mode instead of resetting it to Auto.
+        window.AppShell = window.AppShell || {};
+        window.AppShell.syncThemeSelects = syncThemeSelects;
 
         darkPreference.addEventListener('change', function() {
             if (getSavedTheme() === 'auto') applyTheme('auto');
@@ -4504,6 +4588,9 @@
         // hard-loaded page — no layout scatter between the two paths.
         const initPage = function (root) {
             root = root || document;
+            if (window.AppShell && window.AppShell.syncThemeSelects) {
+                window.AppShell.syncThemeSelects();
+            }
             root.querySelectorAll('table').forEach(function(table) {
                 if (!table.closest('.table-responsive')) {
                     const wrapper = document.createElement('div');

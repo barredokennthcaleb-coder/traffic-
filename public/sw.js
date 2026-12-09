@@ -15,7 +15,7 @@
    every installed device drops the old cache on the next visit.
    ========================================================================== */
 
-const VERSION = 'v4';
+const VERSION = 'v5';
 const STATIC_CACHE = `traffic-static-${VERSION}`;
 const RUNTIME_CACHE = `traffic-runtime-${VERSION}`;
 
@@ -36,7 +36,9 @@ const PRECACHE_PATHS = [
     'vendor/bootstrap/bootstrap.min.css',
     'vendor/bootstrap/bootstrap.bundle.min.js',
     'vendor/bootstrap-icons/bootstrap-icons.css',
-    'vendor/bootstrap-icons/fonts/bootstrap-icons.woff2',
+    // The stylesheet requests the font with its build hash; precache that exact
+    // URL or the cache-first lookup misses and the first frame has no icons.
+    'vendor/bootstrap-icons/fonts/bootstrap-icons.woff2?1bb88866b4085542c8ed5fb61b9393dd',
     'vendor/inter/inter.css',
     'vendor/inter/inter-400.woff2',
     'vendor/inter/inter-500.woff2',

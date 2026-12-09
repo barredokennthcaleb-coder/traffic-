@@ -75,8 +75,6 @@ if (! function_exists('app_nav_section_active')) {
                     return strpos($uri, 'settings/backup') === 0;
                 case 'inspections':
                     return strpos($uri, 'inspections') === 0;
-                case 'profile':
-                    return $uri === 'profile';
                 default:
                     return false;
             }
@@ -724,7 +722,6 @@ if (! function_exists('app_nav_primary_links')) {
                 ['Dashboard', base_url('dashboard'), 'bi-speedometer2', app_nav_section_active('dashboard', $role)],
                 ['Violators', base_url('violators'), 'bi-person-vcard', app_nav_section_active('violators', $role)],
                 ['Reports', base_url('reports'), 'bi-file-earmark-bar-graph', app_nav_section_active('reports', $role)],
-                ['My Profile', base_url('profile'), 'bi-person-badge', app_nav_section_active('profile', $role)],
             ];
         }
 

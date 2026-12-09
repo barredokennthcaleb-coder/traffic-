@@ -24,7 +24,7 @@
         <i class="bi bi-chevron-left" aria-hidden="true"></i>
     </button>
     
-    <div class="position-sticky pt-3 d-flex flex-column" style="min-height: 100vh;">
+    <div class="position-sticky pt-3 d-flex flex-column" style="min-height: 100vh; min-height: 100dvh;">
         <!-- Brand Header -->
         <div class="sidebar-brand-wrap px-3 mb-3 text-center">
             <div class="brand-logo-container mx-auto">
@@ -520,6 +520,14 @@
 .sidebar-nav .nav-link-logout {
     box-sizing: border-box;
     color: #fca5a5 !important;
+}
+
+@media (max-width: 768px) {
+    /* The drawer footer keeps Logout clear of the home indicator and the
+       browser's collapsing bottom bar (100dvh handles the latter). */
+    .sidebar-nav .nav-item-logout {
+        padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px)) !important;
+    }
 }
 
 /* ── Collapse toggle ──────────────────────────────────────────────── */

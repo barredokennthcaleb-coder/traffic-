@@ -55,6 +55,51 @@
 }
 
 @media (max-width: 479.98px) {
+    /* Phones keep the four headline numbers in two columns: a single column
+       made the user scroll past four tall cards before reaching the charts.
+       The card internals shrink a step so every label and figure still fits. */
+    .admin-dashboard .kpi-deck {
+        gap: 10px;
+    }
+
+    .admin-dashboard .kpi-card__body {
+        min-height: 156px;
+        padding: 14px 15px;
+    }
+
+    .admin-dashboard .kpi-card__top {
+        gap: 8px;
+        margin-bottom: 8px;
+    }
+
+    .admin-dashboard .kpi-card__icon {
+        flex-basis: 34px;
+        width: 34px;
+        height: 34px;
+        font-size: 15px;
+    }
+
+    .admin-dashboard .kpi-card__label {
+        font-size: 10px;
+        letter-spacing: 0.06em;
+    }
+
+    .admin-dashboard .kpi-card__bottom {
+        padding-top: 10px;
+    }
+
+    .admin-dashboard .kpi-card__footer {
+        padding-top: 8px;
+    }
+
+    .admin-dashboard .kpi-card__footer-text {
+        font-size: 10px;
+    }
+}
+
+/* Below 360px the two-up card is too narrow for the peso totals; fall back
+   to one full-width card per row. */
+@media (max-width: 359.98px) {
     .admin-dashboard .kpi-deck {
         grid-template-columns: minmax(0, 1fr);
     }
