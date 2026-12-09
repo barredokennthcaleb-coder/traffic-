@@ -4188,7 +4188,6 @@
         // stay in sync without a reload.
         const themeBtn  = document.getElementById('dashboardThemeToggle');
         const themeIcon = document.getElementById('dashboardThemeIcon');
-        const THEME_STORAGE_KEY = 'trafficThemePreference';
         const syncThemeButton = function () {
             if (!themeBtn || !themeIcon) return;
             const dark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
@@ -4200,17 +4199,9 @@
         syncThemeButton();
         if (themeBtn) {
             themeBtn.addEventListener('click', function () {
-                const root = document.documentElement;
-                const next = root.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
-                root.setAttribute('data-theme', next);
-                root.setAttribute('data-bs-theme', next);
-                try { localStorage.setItem(THEME_STORAGE_KEY, next); } catch (e) {}
-                ['themeSelectDesktop', 'themeSelectMobile'].forEach(function (id) {
-                    const select = document.getElementById(id);
-                    if (select) select.value = next;
-                });
-                syncThemeButton();
-                window.dispatchEvent(new CustomEvent('themechange', { detail: { mode: next } }));
+                if (window.AppShell && typeof window.AppShell.toggleTheme === 'function') {
+                    window.AppShell.toggleTheme();
+                }
             });
         }
         window.addEventListener('themechange', syncThemeButton);

@@ -6,7 +6,6 @@ use CodeIgniter\Config\Filters as BaseFilters;
 use CodeIgniter\Filters\Cors;
 use CodeIgniter\Filters\CSRF;
 use CodeIgniter\Filters\DebugToolbar;
-use CodeIgniter\Filters\ForceHTTPS;
 use CodeIgniter\Filters\Honeypot;
 use CodeIgniter\Filters\InvalidChars;
 use CodeIgniter\Filters\PageCache;
@@ -31,7 +30,7 @@ class Filters extends BaseFilters
         'invalidchars'  => InvalidChars::class,
         'secureheaders' => SecureHeaders::class,
         'cors'          => Cors::class,
-        'forcehttps'    => ForceHTTPS::class,
+        'forcehttps'    => \App\Filters\ForceHttps::class,
         'pagecache'     => PageCache::class,
         'performance'   => PerformanceMetrics::class,
         'auth'          => \App\Filters\Auth::class,
@@ -67,6 +66,7 @@ class Filters extends BaseFilters
         'after' => [
             'pagecache',   // Web Page Caching
             'performance', // Performance Metrics
+            'forcehttps',  // HSTS on secure public responses
             // 'toolbar' is off on purpose. Its after-filter injects the debug
             // bar into every page, which cost an extra ~520 KB request and a
             // re-render on each load. Error pages keep their full detail; only

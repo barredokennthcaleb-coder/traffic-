@@ -3,6 +3,7 @@
 namespace App\Controllers\Officer;
 
 use App\Controllers\BaseController;
+use App\Libraries\ImageOptimizer;
 use App\Models\ViolatorModel;
 use App\Models\ViolatorRecord;
 use App\Models\ViolationTypeModel;
@@ -454,6 +455,10 @@ class OfficerController extends BaseController
             }
             return redirect()->to(base_url('officer/profile'))->with('error', 'Unable to save uploaded photo.');
         }
+
+        // Resize/re-encode before the filename reaches the database. A failure
+        // keeps the original file, so the upload is never lost.
+        ImageOptimizer::optimize($uploadPath . $newName, 1000, 82);
 
         $oldImage = trim((string) ($officer['profile_image'] ?? ''));
 
@@ -1751,13 +1756,9 @@ class OfficerController extends BaseController
             return redirect()->to($backUrl)->with('error', 'Unable to save uploaded photo.');
         }
 
+        ImageOptimizer::optimize($uploadPath . $newName, 1280, 82);
+
         $oldImage = trim((string) ($violator['profile_image'] ?? ''));
-        if ($oldImage !== '') {
-            $oldPath = $uploadPath . $oldImage;
-            if (is_file($oldPath)) {
-                @unlink($oldPath);
-            }
-        }
 
         if (! $this->violatorModel->update($violatorId, ['profile_image' => $newName])) {
             $newPath = $uploadPath . $newName;
@@ -1768,6 +1769,15 @@ class OfficerController extends BaseController
                 return $this->response->setStatusCode(500)->setJSON(['status' => 'error', 'message' => 'Failed to update the violator record.']);
             }
             return redirect()->to($backUrl)->with('error', 'Failed to update the violator record.');
+        }
+
+        // Keep the old file until the new name is safely stored; a failed DB
+        // write must not leave the violator without a photo.
+        if ($oldImage !== '') {
+            $oldPath = $uploadPath . $oldImage;
+            if (is_file($oldPath)) {
+                @unlink($oldPath);
+            }
         }
 
         $photoUrl = base_url('uploads/violators/' . $newName);

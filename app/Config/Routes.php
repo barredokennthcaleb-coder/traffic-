@@ -21,6 +21,17 @@ $routes->post('auth/google/credential', 'GoogleAuthController::credential');
 
 // Public Portal Route
 $routes->get('lookup', 'LookupController::index');
+// Older public-search address still found in bookmarks and shared links.
+// Send it to the canonical public portal instead of the 404 page.
+$routes->get('officer/violations/public', 'LookupController::legacy');
+
+// Public legal pages (database-free)
+$routes->get('privacy', 'LegalController::privacy');
+$routes->get('terms', 'LegalController::terms');
+
+// Dynamic SEO files. The static files were removed so these routes are reached.
+$routes->get('robots.txt', 'SeoController::robots');
+$routes->get('sitemap.xml', 'SeoController::sitemap');
 
 // Officer Routes
 $routes->group('officer', ['filter' => 'officer'], function($routes) {

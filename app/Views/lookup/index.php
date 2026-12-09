@@ -35,14 +35,24 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="<?= base_url('lookup') ?>">
     <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Traffic Citation &amp; Enforcement System">
     <meta property="og:title" content="Public Citation & Violation Inquiry">
     <meta property="og:description" content="Search active traffic violations, check offense attempt history, and verify payment status instantly.">
     <meta property="og:url" content="<?= base_url('lookup') ?>">
-    <link rel="icon" type="image/png" href="<?= base_url('img/pic-1.png') ?>">
+    <meta property="og:image" content="<?= base_url('img/og-image.jpg') ?>">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Public Citation and Violation Inquiry">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Public Citation & Violation Inquiry">
+    <meta name="twitter:description" content="Search active traffic violations, check offense attempt history, and verify payment status instantly.">
+    <meta name="twitter:image" content="<?= base_url('img/og-image.jpg') ?>">
+    <link rel="icon" type="image/png" sizes="32x32" href="<?= base_url('pwa-icons/favicon-32.png') ?>">
+    <link rel="shortcut icon" href="<?= base_url('favicon.ico') ?>">
+    <link rel="preload" as="image" href="<?= base_url('img/pic-1.png') ?>">
     <?= view('theme/pwa_head', ['pwaThemeDark' => '#0f172a', 'pwaThemeLight' => '#0f172a']) ?>
     <link href="<?= base_url('vendor/bootstrap/bootstrap.min.css') ?>" rel="stylesheet">
     <link rel="stylesheet" href="<?= base_url('vendor/bootstrap-icons/bootstrap-icons.css') ?>">
-    <link rel="stylesheet" href="<?= base_url('vendor/inter/inter.css') ?>">
 
     <style>
         :root {
@@ -93,7 +103,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
         }
 
         .hero-subtitle {
-            color: #5c6b80;
+            color: #94a3b8;
             font-size: 0.98rem;
             max-width: 580px;
             margin: 0.5rem auto 0;
@@ -127,7 +137,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
         }
 
         .search-input-group .form-control::placeholder {
-            color: #64748b;
+            color: #94a3b8;
         }
 
         .search-input-group .form-control:focus {
@@ -144,7 +154,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
             transform: translateY(-50%);
             background: transparent;
             border: none;
-            color: #5c6b80;
+            color: #94a3b8;
             font-size: 1.2rem;
             cursor: pointer;
             padding: 4px;
@@ -292,7 +302,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
 
         .table-glass thead th {
             background: rgba(15, 23, 42, 0.9) !important;
-            color: #5c6b80 !important;
+            color: #94a3b8 !important;
             font-size: 0.78rem;
             font-weight: 700;
             text-transform: uppercase;
@@ -477,7 +487,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
 
         .lookup-total-count {
             display: block;
-            color: #64748b;
+            color: #94a3b8;
             font-weight: 500;
             font-size: 0.78rem;
             text-transform: none;
@@ -525,7 +535,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
 
         .badge-cancelled {
             background: rgba(148, 163, 184, 0.15);
-            color: #5c6b80;
+            color: #cbd5e1;
             border: 1px solid rgba(148, 163, 184, 0.3);
         }
 
@@ -536,7 +546,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
 
         .empty-state i {
             font-size: 3rem;
-            color: #64748b;
+            color: #94a3b8;
             margin-bottom: 1rem;
         }
 
@@ -637,7 +647,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                 font-weight: 700;
                 letter-spacing: 0.06em;
                 text-transform: uppercase;
-                color: #5c6b80;
+                color: #94a3b8;
                 margin-bottom: 2px;
             }
             /* The offense list keeps its own line: name and price on one
@@ -845,6 +855,40 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                 transform: none !important;
             }
         }
+        .portal-footer {
+            max-width: 860px;
+            margin: 2.25rem auto 0;
+            padding: 0 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem 0.7rem;
+            color: #cbd5e1;
+            font-size: 0.82rem;
+            text-align: center;
+        }
+        .portal-footer a,
+        .portal-footer button {
+            color: #e2e8f0;
+            background: none;
+            border: 0;
+            padding: 0;
+            font: inherit;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .portal-footer a:hover,
+        .portal-footer button:hover {
+            color: #ffffff;
+            text-decoration: underline;
+        }
+        .portal-footer :focus-visible {
+            outline: 3px solid #34d399;
+            outline-offset: 3px;
+            border-radius: 3px;
+        }
     </style>
 </head>
 <body>
@@ -861,7 +905,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
     <!-- Header Section -->
     <div class="portal-header">
         <div class="brand-badge">
-            <img src="<?= base_url('img/pic-1.png') ?>" alt="Traffic System Logo">
+            <img src="<?= base_url('img/pic-1.png') ?>" alt="Traffic System Logo" width="72" height="72" fetchpriority="high">
         </div>
         <h1 class="hero-title">Public Citation & Violation Inquiry</h1>
         <p class="hero-subtitle">
@@ -1191,6 +1235,14 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
         <?php endif; ?>
     </div>
 
+    <footer class="portal-footer">
+        <a href="<?= base_url('privacy') ?>">Privacy Policy</a>
+        <span aria-hidden="true">&middot;</span>
+        <a href="<?= base_url('terms') ?>">Terms of Use</a>
+        <span aria-hidden="true">&middot;</span>
+        <button type="button" data-cookie-settings>Cookie settings</button>
+    </footer>
+
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const queryInput = document.getElementById('query');
@@ -1291,5 +1343,6 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
         });
     </script>
 <?= view('theme/pwa_scripts') ?>
+<?= view('theme/cookie_consent') ?>
 </body>
 </html>

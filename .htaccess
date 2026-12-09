@@ -8,6 +8,15 @@
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+
+    # Same public-host HTTPS rule as public/.htaccess. This file only runs if
+    # a document root is pointed at the project root by mistake.
+    RewriteCond %{HTTPS} off
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteCond %{HTTP_HOST} !^(?:localhost|127\.0\.0\.1|\[::1\]|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3}|[^.]*\.local|[^.]*\.localhost|[^.]*\.test)(?::\d+)?$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=308,L]
+
     RewriteRule ^(\.env(\..*)?|\.git|app|system|tests|vendor|writable|composer\.(json|lock)|database\.sql|spark|phpunit\.xml\.dist)(/|$) - [F,L]
 </IfModule>
 

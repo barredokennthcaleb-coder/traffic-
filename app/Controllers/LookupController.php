@@ -7,6 +7,11 @@ use CodeIgniter\Controller;
 
 class LookupController extends Controller
 {
+    public function legacy()
+    {
+        return redirect()->to(base_url('lookup'));
+    }
+
     public function index()
     {
         $db = \Config\Database::connect();

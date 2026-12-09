@@ -90,6 +90,28 @@
             transition: none !important;
             animation: none !important;
         }
+
+        /* Theme changes animate only the surfaces that actually switch palette.
+           The class is removed after ~300 ms; a permanent global transition
+           would make every hover, modal and in-place swap feel laggy. */
+        html.theme-transition,
+        html.theme-transition *,
+        html.theme-transition *::before,
+        html.theme-transition *::after {
+            transition-property: background-color, border-color, color, fill, stroke, box-shadow, outline-color !important;
+            transition-duration: 280ms !important;
+            transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+            transition-delay: 0s !important;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            html.theme-transition,
+            html.theme-transition *,
+            html.theme-transition *::before,
+            html.theme-transition *::after {
+                transition: none !important;
+            }
+        }
     </style>
     <!-- saveData: the same title is shown again in the phone bar and the
          desktop header, and the first render used to consume it, leaving both
@@ -4406,6 +4428,24 @@
         });
         const darkPreference = window.matchMedia('(prefers-color-scheme: dark)');
         const THEME_SELECTS = '.theme-select';
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+        let themeTransitionTimer = null;
+
+        const startThemeTransition = () => {
+            if (reducedMotion.matches) return;
+            window.clearTimeout(themeTransitionTimer);
+            // Keep the class on for a rapid second switch as well: updating the
+            // theme while the colours are still mid-flight reverses smoothly
+            // instead of snapping back to the previous palette.
+            root.classList.add('theme-transition');
+            // Establish the current colours as the start state before applyTheme
+            // changes the attributes in the same task.
+            void root.offsetWidth;
+            themeTransitionTimer = window.setTimeout(function () {
+                root.classList.remove('theme-transition');
+                themeTransitionTimer = null;
+            }, 300);
+        };
 
         const getSavedTheme = () => {
             try {
@@ -4423,8 +4463,14 @@
             });
         };
 
-        const applyTheme = (theme, shouldPersist = false) => {
+        const applyTheme = (theme, shouldPersist = false, shouldAnimate = false) => {
             const mode = (theme === 'light' || theme === 'dark') ? theme : 'auto';
+            const nextDark = mode === 'auto' ? darkPreference.matches : mode === 'dark';
+            const currentDark = root.getAttribute('data-bs-theme') === 'dark';
+            if (shouldAnimate && nextDark !== currentDark) {
+                startThemeTransition();
+            }
+
             if (mode === 'auto') {
                 root.removeAttribute('data-theme');
             } else {
@@ -4435,9 +4481,7 @@
             // dark surfaces. Nothing was setting it, so every
             // [data-bs-theme="dark"] rule was dead code and dark mode left
             // light cards and dark text behind.
-            root.setAttribute('data-bs-theme', mode === 'auto'
-                ? (darkPreference.matches ? 'dark' : 'light')
-                : mode);
+            root.setAttribute('data-bs-theme', nextDark ? 'dark' : 'light');
             document.querySelectorAll(THEME_SELECTS).forEach(function (select) {
                 select.value = mode;
             });
@@ -4458,16 +4502,20 @@
         document.body.addEventListener('change', function (event) {
             const select = event.target.closest && event.target.closest('.theme-select');
             if (!select) return;
-            applyTheme(select.value, true);
+            applyTheme(select.value, true, true);
         });
 
         // app-nav re-runs initPage() after each swap; this keeps a freshly
         // inserted picker on the saved mode instead of resetting it to Auto.
         window.AppShell = window.AppShell || {};
         window.AppShell.syncThemeSelects = syncThemeSelects;
+        window.AppShell.applyTheme = applyTheme;
+        window.AppShell.toggleTheme = function () {
+            applyTheme(root.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark', true, true);
+        };
 
         darkPreference.addEventListener('change', function() {
-            if (getSavedTheme() === 'auto') applyTheme('auto');
+            if (getSavedTheme() === 'auto') applyTheme('auto', false, true);
         });
 
         const sidebar = document.querySelector('.sidebar');
@@ -5442,5 +5490,6 @@
 <!-- app:page-scripts:end -->
 <?= $this->include('theme/posthog') ?>
 <?= $this->include('theme/pwa_scripts') ?>
+<?= $this->include('theme/cookie_consent') ?>
 </body>
 </html>

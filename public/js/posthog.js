@@ -148,6 +148,19 @@ function initPostHog(config, instance) {
         return;
     }
 
+    // The shared site notice owns the first choice when it is on the page.
+    // Wait for its event instead of rendering a second banner.
+    if (document.getElementById('traffic-cookie-banner')) {
+        instance.opt_out_capturing();
+        instance.stopSessionRecording();
+
+        window.addEventListener('traffic:consent', function (event) {
+            const choice = event && event.detail ? event.detail.choice : '';
+            applyConsent(choice === GRANTED ? GRANTED : DENIED);
+        });
+        return;
+    }
+
     showConsentBanner(applyConsent);
 }
 

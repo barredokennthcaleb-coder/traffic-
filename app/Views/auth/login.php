@@ -4,8 +4,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - Traffic System</title>
-    <link rel="icon" type="image/png" href="<?= base_url('img/pic-1.png') ?>">
+    <meta name="description" content="Official traffic citation and enforcement system for Kabankalan City. Sign in to manage citations, payments, and inspections, or verify a citation through the public lookup.">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="<?= base_url() ?>">
+    <link rel="icon" type="image/png" sizes="32x32" href="<?= base_url('pwa-icons/favicon-32.png') ?>">
     <link rel="shortcut icon" href="<?= base_url('favicon.ico') ?>">
+    <link rel="preload" as="image" href="<?= base_url('img/pic-1.png') ?>">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Traffic Citation &amp; Enforcement System">
+    <meta property="og:title" content="Login - Traffic System">
+    <meta property="og:description" content="Official traffic citation and enforcement system for Kabankalan City. Sign in to manage citations, payments, and inspections, or verify a citation through the public lookup.">
+    <meta property="og:url" content="<?= base_url() ?>">
+    <meta property="og:image" content="<?= base_url('img/og-image.jpg') ?>">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Traffic Citation and Enforcement System">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Login - Traffic System">
+    <meta name="twitter:description" content="Sign in to manage traffic citations and payments, or verify a citation through the public lookup.">
+    <meta name="twitter:image" content="<?= base_url('img/og-image.jpg') ?>">
     <?= view('theme/pwa_head', ['pwaThemeDark' => '#faf3f3', 'pwaThemeLight' => '#faf3f3']) ?>
     <link href="<?= base_url('vendor/bootstrap/bootstrap.min.css') ?>" rel="stylesheet">
     <link href="<?= base_url('vendor/bootstrap-icons/bootstrap-icons.css') ?>" rel="stylesheet">
@@ -82,7 +99,7 @@
         }
         .form-head p {
             margin-top: 6px;
-            color: #718096;
+            color: #64748b;
             margin-bottom: 22px;
         }
         .form-label {
@@ -107,7 +124,7 @@
             padding: 0.78rem 0.9rem;
         }
         .form-control::placeholder {
-            color: #a0aec0;
+            color: #64748b;
         }
         .form-control:focus {
             border-color: #6ee7b7;
@@ -163,7 +180,7 @@
             margin: 0;
         }
         .remember-label {
-            color: #718096;
+            color: #64748b;
             font-size: 0.875rem;
         }
         .login-actions {
@@ -222,7 +239,7 @@
             align-items: center;
             gap: 12px;
             margin: 1.25rem 0 1rem;
-            color: #a0aec0;
+            color: #64748b;
             font-size: 0.78rem;
             font-weight: 600;
             letter-spacing: 0.08em;
@@ -287,11 +304,44 @@
         .alert-danger { background-color: #4a2530; color: #ffd7de; }
         .alert-warning { background-color: #57451f; color: #ffebb5; }
         .help-text {
-            color: #718096;
+            color: #64748b;
             font-size: 0.9rem;
             text-align: center;
             margin-top: 12px;
             margin-bottom: 0;
+        }
+        .login-legal {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 0.35rem 0.65rem;
+            margin-top: 1.1rem;
+            color: #64748b;
+            font-size: 0.8rem;
+            line-height: 1.4;
+            text-align: center;
+        }
+        .login-legal a,
+        .login-legal button {
+            color: #047857;
+            background: none;
+            border: 0;
+            padding: 0;
+            font: inherit;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .login-legal a:hover,
+        .login-legal button:hover {
+            color: #064e3b;
+            text-decoration: underline;
+        }
+        .login-legal :focus-visible {
+            outline: 3px solid #047857;
+            outline-offset: 2px;
+            border-radius: 3px;
         }
         .login-support {
             margin-top: 22px;
@@ -621,7 +671,7 @@ $contactChannels = array_values($contactChannels);
     <div class="form-side">
         <div class="form-head text-center">
             <div class="brand-mark">
-                <img class="brand-logo" id="brandLogo" src="img/pic-1.png" alt="Traffic System Logo">
+                <img class="brand-logo" id="brandLogo" src="<?= base_url('img/pic-1.png') ?>" alt="Traffic System Logo" width="90" height="90" fetchpriority="high">
                 <span class="brand-fallback" id="brandFallback" aria-hidden="true" hidden>TS</span>
             </div>
             <h2>Traffic System</h2>
@@ -735,6 +785,13 @@ $contactChannels = array_values($contactChannels);
                 <i class="bi bi-download" aria-hidden="true"></i>
                 Install app
             </button>
+        </div>
+        <div class="login-legal">
+            <a href="<?= base_url('privacy') ?>">Privacy Policy</a>
+            <span aria-hidden="true">&middot;</span>
+            <a href="<?= base_url('terms') ?>">Terms of Use</a>
+            <span aria-hidden="true">&middot;</span>
+            <button type="button" data-cookie-settings>Cookie settings</button>
         </div>
     </div>
 </div>
@@ -1004,5 +1061,6 @@ $contactChannels = array_values($contactChannels);
 
 <?= view('theme/posthog') ?>
 <?= view('theme/pwa_scripts') ?>
+<?= view('theme/cookie_consent') ?>
 </body>
 </html>
