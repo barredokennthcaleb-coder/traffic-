@@ -27,7 +27,7 @@ A CodeIgniter 4 application for traffic citation records, violator histories, pa
    php spark db:seed ViolationTypesSeeder
    ```
 
-   Run the seeder only on a fresh setup: it replaces the contents of the violation-types table.
+   The seeder is safe to re-run: it only adds missing violation types and never deletes existing ones.
 
 6. Point Apache's document root at the project's `public` folder, or use CodeIgniter's development server:
 

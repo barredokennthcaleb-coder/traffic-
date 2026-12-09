@@ -1437,7 +1437,7 @@ class OfficerController extends BaseController
         }
 
         $rules = [
-            'violation_name' => 'required|min_length[3]|max_length[100]|is_unique[violation_types.violation_name]',
+            'violation_name' => 'required|min_length[3]|max_length[255]|is_unique[violation_types.violation_name]',
             'description'    => 'permit_empty|max_length[500]',
             'fine_amount'    => 'required|decimal',
             'points'         => 'permit_empty|integer',

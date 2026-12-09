@@ -62,8 +62,21 @@
                                 </td>
                             </tr>
                         <?php else: ?>
-                            <?php foreach ($violationTypes as $type): ?>
-                            <tr id="row-<?= $type['id'] ?>" class="violation-row">
+                            <?php
+                                $groupedTypes = [];
+                                foreach ($violationTypes as $type) {
+                                    $groupedTypes[$type['category'] ?: 'Uncategorized'][] = $type;
+                                }
+                            ?>
+                            <?php foreach ($groupedTypes as $category => $types): ?>
+                            <tr class="violation-group" data-group="<?= esc($category, 'attr') ?>">
+                                <td colspan="5" class="violation-group-cell ps-4 py-3">
+                                    <span class="fw-bold text-uppercase small"><?= esc($category) ?></span>
+                                    <span class="badge bg-secondary-subtle text-secondary ms-2"><?= count($types) ?></span>
+                                </td>
+                            </tr>
+                            <?php foreach ($types as $type): ?>
+                            <tr id="row-<?= $type['id'] ?>" class="violation-row" data-group="<?= esc($category, 'attr') ?>">
                                 <td class="ps-4" data-label="Violation Name"><strong><?= esc($type['violation_name']) ?></strong></td>
                                 <td class="text-muted small" data-label="Description"><?= esc($type['description'] ?? 'N/A') ?></td>
                                 <td data-label="Fine Amount"><span class="badge bg-success-subtle text-success border border-success-subtle px-3">₱<?= number_format($type['fine_amount'], 2) ?></span></td>
@@ -93,6 +106,7 @@
                                 </td>
                             </tr>
                             <?php endforeach; ?>
+                            <?php endforeach; ?>
                         <?php endif; ?>
                     </tbody>
                 </table>
@@ -114,7 +128,16 @@
                 <div class="modal-body p-4">
                     <div class="mb-3">
                         <label class="form-label fw-bold" for="add_violation_name">Violation Name *</label>
-                        <input type="text" name="violation_name" id="add_violation_name" class="form-control shadow-sm" required placeholder="e.g. Over Speeding">
+                        <input type="text" name="violation_name" id="add_violation_name" class="form-control shadow-sm" required maxlength="255" placeholder="e.g. Over Speeding">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="add_category">Category</label>
+                        <select name="category" id="add_category" class="form-select shadow-sm">
+                            <option value="">Uncategorized</option>
+                            <?php foreach ($categories as $category): ?>
+                                <option value="<?= esc($category, 'attr') ?>"><?= esc($category) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold" for="add_description">Description</label>
@@ -158,7 +181,16 @@
                     <input type="hidden" name="id" id="edit_id">
                     <div class="mb-3">
                         <label class="form-label fw-bold" for="edit_violation_name">Violation Name *</label>
-                        <input type="text" name="violation_name" id="edit_violation_name" class="form-control shadow-sm" required>
+                        <input type="text" name="violation_name" id="edit_violation_name" class="form-control shadow-sm" required maxlength="255">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-bold" for="edit_category">Category</label>
+                        <select name="category" id="edit_category" class="form-select shadow-sm">
+                            <option value="">Uncategorized</option>
+                            <?php foreach ($categories as $category): ?>
+                                <option value="<?= esc($category, 'attr') ?>"><?= esc($category) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                     <div class="mb-3">
                         <label class="form-label fw-bold" for="edit_description">Description</label>
@@ -210,6 +242,11 @@
 <style>
     .violation-row { transition: background-color 0.3s ease; }
     .violation-row.highlight { background-color: #f0f7ff; }
+    .violation-group-cell {
+        background: var(--surface-muted, #f8f9fa);
+        border-top: 1px solid var(--border-soft, #e2e8f0);
+    }
+    .violation-group:first-child .violation-group-cell { border-top: 0; }
     .btn-white { background: #fff; }
     .btn-white:hover { background: #f8f9fa; }
 
@@ -232,6 +269,9 @@
 
     :root[data-bs-theme="dark"] .violation-row.highlight {
         background-color: rgba(59, 130, 246, 0.16);
+    }
+    :root[data-bs-theme="dark"] .violation-group-cell {
+        background: var(--surface-muted, #131c2e);
     }
     :root[data-bs-theme="dark"] .btn-white {
         background: var(--surface-card, #0f172a);
@@ -309,6 +349,22 @@
         #violationTable .btn-group {
             flex-wrap: nowrap;
         }
+        #violationTable tbody tr.violation-group {
+            margin: 0.85rem 0 0.35rem;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+        }
+        #violationTable tbody tr.violation-group td {
+            display: block;
+            padding: 0.35rem 0.25rem;
+            border-bottom: 2px solid var(--border-soft, #e2e8f0);
+            text-align: left;
+        }
+        #violationTable tbody tr.violation-group td::before {
+            display: none;
+        }
     }
 </style>
 
@@ -338,16 +394,22 @@
         searchInput.addEventListener('input', function() {
             const keyword = this.value.toLowerCase();
             const rows = document.querySelectorAll('.violation-row');
+            const visibleGroups = new Set();
             let hasResults = false;
 
             rows.forEach(row => {
                 const text = row.textContent.toLowerCase();
                 if (text.includes(keyword)) {
                     row.style.display = '';
+                    visibleGroups.add(row.dataset.group);
                     hasResults = true;
                 } else {
                     row.style.display = 'none';
                 }
+            });
+
+            document.querySelectorAll('.violation-group').forEach(header => {
+                header.style.display = visibleGroups.has(header.dataset.group) ? '' : 'none';
             });
 
             const noDataRow = document.getElementById('noDataRow');
@@ -407,6 +469,7 @@
             const data = JSON.parse(this.dataset.type);
             document.getElementById('edit_id').value = data.id;
             document.getElementById('edit_violation_name').value = data.violation_name;
+            document.getElementById('edit_category').value = data.category || '';
             document.getElementById('edit_description').value = data.description || '';
             document.getElementById('edit_fine_amount').value = data.fine_amount;
             document.getElementById('edit_status').value = data.status;
@@ -435,21 +498,7 @@
             if (result.status === 'success') {
                 showToast(result.message);
                 bootstrap.Modal.getInstance(document.getElementById('editModal')).hide();
-                
-                // Dynamically update the row
-                const row = document.getElementById(`row-${result.data.id}`);
-                row.classList.add('highlight');
-                row.cells[0].innerHTML = '';
-                const nameEl = document.createElement('strong');
-                nameEl.textContent = result.data.violation_name;
-                row.cells[0].appendChild(nameEl);
-                row.cells[1].textContent = result.data.description || 'N/A';
-                row.cells[2].innerHTML = `<span class="badge bg-success-subtle text-success border border-success-subtle px-3">₱${parseFloat(result.data.fine_amount).toLocaleString(undefined, {minimumFractionDigits: 2})}</span>`;
-                row.cells[3].innerHTML = result.data.status === 'active' 
-                    ? '<span class="badge bg-success rounded-pill px-3">Active</span>' 
-                    : '<span class="badge bg-secondary rounded-pill px-3">Inactive</span>';
-                
-                setTimeout(() => row.classList.remove('highlight'), 2000);
+                if (window.AppNavigation) window.AppNavigation.refresh('violation-type-updated');
             } else {
                 showToast(Object.values(result.errors).join('\n'), 'error');
             }
@@ -493,10 +542,8 @@
 
             if (result.status === 'success') {
                 showToast(result.message);
-                const row = document.getElementById(`row-${deleteId}`);
-                row.style.opacity = '0';
-                setTimeout(() => row.remove(), 300);
                 bootstrap.Modal.getInstance(document.getElementById('deleteModal')).hide();
+                if (window.AppNavigation) window.AppNavigation.refresh('violation-type-deleted');
             } else {
                 showToast(result.message, 'error');
             }

@@ -12,7 +12,7 @@ class ViolationTypeModel extends Model
     protected $returnType       = 'array';
     protected $useSoftDeletes   = false;
     protected $protectFields    = true;
-    protected $allowedFields    = ['violation_name', 'description', 'fine_amount', 'points', 'status'];
+    protected $allowedFields    = ['violation_name', 'description', 'category', 'sort_order', 'fine_amount', 'points', 'status'];
 
     protected $useTimestamps = true;
     protected $dateFormat    = 'datetime';
@@ -21,8 +21,10 @@ class ViolationTypeModel extends Model
 
     protected $validationRules = [
         'id'             => 'permit_empty',
-        'violation_name' => 'required|min_length[3]|is_unique[violation_types.violation_name,id,{id}]',
+        'violation_name' => 'required|min_length[3]|max_length[255]|is_unique[violation_types.violation_name,id,{id}]',
         'description'    => 'permit_empty',
+        'category'       => 'permit_empty|max_length[150]',
+        'sort_order'     => 'permit_empty|integer',
         'fine_amount'    => 'required|decimal',
         'points'         => 'permit_empty|integer',
         'status'         => 'permit_empty|in_list[active,inactive]',
