@@ -100,10 +100,13 @@ try {
     .table-container {
         width: 100%;
         border-collapse: collapse;
+        table-layout: fixed;
     }
     .table-container th, .table-container td {
         border: 1px solid #000;
         padding: 8px 12px;
+        line-height: 1.25;
+        vertical-align: middle;
     }
     .table-container th {
         border-top: 0;
@@ -116,8 +119,15 @@ try {
     .col-account { width: 25%; text-align: center; }
     .col-amount { width: 25%; border-right: 0; text-align: right; }
     
+    .table-container tr {
+        height: 35px;
+    }
     .table-container td {
         height: 35px; /* Empty rows */
+    }
+    /* Keep empty rows from collapsing when Chrome prints the table. */
+    .table-container td:empty::after {
+        content: "\00a0";
     }
     
     .total-row {
@@ -186,6 +196,25 @@ try {
         .sidebar, .navbar { display: none !important; }
         .receipt-container {
             border: 2px solid #000 !important;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        /* Print engines drop collapsed borders and shrink empty rows unless
+           every cell owns its border and has a line box. */
+        .table-container {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .table-container tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+            height: 35px !important;
+        }
+        .table-container th,
+        .table-container td {
+            border: 1px solid #000 !important;
+            height: 35px !important;
+            line-height: 1.25;
         }
     }
 
