@@ -389,6 +389,8 @@ class ViolatorRecord extends Model
                 'number'  => (string) $number,
                 'message' => $e->getMessage(),
             ]);
+            // Render only shows stderr in its log stream, not writable/logs.
+            error_log('OR reservation failed: ' . $e->getMessage());
             return false;
         }
     }
@@ -1173,6 +1175,8 @@ class ViolatorRecord extends Model
                 'tickets' => implode(', ', $ticketIds),
                 'message' => $e->getMessage(),
             ]);
+            // Render only shows stderr in its log stream, not writable/logs.
+            error_log('Batch payment recording failed: ' . $e->getMessage());
 
             return null;
         }
