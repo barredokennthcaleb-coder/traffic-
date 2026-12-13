@@ -725,7 +725,7 @@
             <div>
                 <p class="nt-eyebrow">Admin activity centre</p>
                 <h1 class="nt-title">Admin notifications</h1>
-                <p class="nt-subtitle">Security alerts, enforcement activity, payments and admin/system changes. Opening this page marks new notifications as read.</p>
+                <p class="nt-subtitle">Security alerts, enforcement activity and admin/system changes. Opening this page marks new notifications as read.</p>
             </div>
         </div>
         <a class="nt-back btn-back-electric" href="<?= base_url('dashboard') ?>">

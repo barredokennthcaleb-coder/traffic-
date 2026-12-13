@@ -3,8 +3,8 @@
      * Shared notification trigger + feed shell.
      *
      * The admin bell is the shared activity feed for security, enforcement,
-     * payment, cancellation and system events. A new admin event category only
-     * needs a notification_events row and it will appear here. Each row can be
+     * cancellation and system events. A new admin event category only needs a
+     * notification_events row and it will appear here. Each row can be
      * dismissed or switched off and back on without touching the underlying
      * audit record.
      *

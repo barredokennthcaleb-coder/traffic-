@@ -330,7 +330,7 @@ if (! function_exists('app_notification_mark_seen')) {
             $db = db_connect();
 
             // Every admin-visible event category participates in the badge,
-            // including enforcement and payment activity.
+            // including enforcement activity.
             if (app_notification_event_table_exists()) {
                 $eventBuilder = $db->table('notification_events')
                     ->select('event_key')
@@ -422,8 +422,9 @@ if (! function_exists('app_admin_notification_summary')) {
 
 if (! function_exists('app_notification_retired_event_types')) {
     /**
-     * Types produced only by removed password-reset/recovery features.
+     * Event types no longer delivered in the admin feed.
      *
+     * Password reset/recovery rows and payment receipts now live elsewhere.
      * Their rows stay in the audit table until they age out; excluding them
      * keeps the bell, badge and inbox clean in the meantime.
      */
@@ -435,6 +436,7 @@ if (! function_exists('app_notification_retired_event_types')) {
             'recovery-code',
             'master-recovery',
             'recovery-rate-limit',
+            'received',
         ];
     }
 }
@@ -453,8 +455,8 @@ if (! function_exists('app_admin_notifications')) {
     /**
      * Admin activity feed for the header bell and the full notifications page.
      *
-     * Security, enforcement, payment, cancellation and system events all live
-     * in one feed. Dismissed items are hidden; turned-off items stay visible
+     * Security, enforcement, cancellation and system events all live in one
+     * feed. Dismissed items are hidden; turned-off items stay visible
      * (dimmed) so they can be switched back on without losing the record.
      *
      * "Unread" is the number of active items that have not been marked seen by

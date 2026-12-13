@@ -109,8 +109,8 @@ class NotificationController extends BaseController
      * Fresh dropdown content for the persistent shell.
      *
      * The admin header survives app-nav swaps, so without this endpoint a
-     * security alert, enforcement event or payment raised in another tab
-     * would stay invisible until a hard reload.
+     * security alert or enforcement event raised in another tab would stay
+     * invisible until a hard reload.
      */
     public function feed()
     {

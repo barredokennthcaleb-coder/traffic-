@@ -5,10 +5,9 @@
  *
  * Anything in the application can add an admin notification by calling
  * app_notification_event(). The helpers below wrap the common cases:
- * security-sensitive activity, system activity, violation issuance, payments
- * and cancellations. The admin feed, bell and inbox all read these rows. A
- * future admin module does not need to edit the notification views just to
- * appear.
+ * security-sensitive activity, system activity, violation issuance and
+ * cancellations. The admin feed, bell and inbox all read these rows. A future
+ * admin module does not need to edit the notification views just to appear.
  */
 
 if (! function_exists('app_notification_event_cutoff')) {
@@ -595,59 +594,6 @@ if (! function_exists('app_notification_record_violation_event')) {
             ]);
         } catch (\Throwable $e) {
             log_message('error', 'Unable to record violation notification: {message}', [
-                'message' => $e->getMessage(),
-            ]);
-        }
-    }
-}
-
-if (! function_exists('app_notification_record_payment_event')) {
-    /**
-     * Announce a settled citation. Payment rows are a reconciliation signal
-     * for the admin team, so they stay in the activity centre instead of
-     * disappearing into the payment history.
-     */
-    function app_notification_record_payment_event(
-        string $ticketId,
-        int $violationId,
-        string $driverName,
-        float $amount,
-        string $method,
-        string $actor
-    ): void {
-        try {
-            $ticketId = trim($ticketId);
-            if ($ticketId === '' || $violationId <= 0) {
-                return;
-            }
-
-            $parts = ['₱' . number_format(max(0.0, $amount), 2)];
-            if (trim($method) !== '') {
-                $parts[] = 'via ' . trim($method);
-            }
-            if (trim($driverName) !== '') {
-                $parts[] = trim($driverName);
-            }
-
-            app_notification_event([
-                'key'      => app_notification_ticket_key('payment.record', (string) $violationId),
-                'category' => 'payment',
-                'type'     => 'received',
-                'severity' => 'info',
-                'title'    => 'Payment received · ' . $ticketId,
-                'message'  => implode(' · ', $parts),
-                'url'      => base_url('penalties/view/' . $violationId),
-                'icon'     => 'bi-cash-coin',
-                'actor'    => $actor,
-                'details'  => [
-                    'ticket_id'    => $ticketId,
-                    'violation_id' => $violationId,
-                    'amount'       => max(0.0, $amount),
-                    'method'       => trim($method),
-                ],
-            ]);
-        } catch (\Throwable $e) {
-            log_message('error', 'Unable to record payment notification: {message}', [
                 'message' => $e->getMessage(),
             ]);
         }

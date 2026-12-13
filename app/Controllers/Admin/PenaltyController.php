@@ -268,16 +268,6 @@ class PenaltyController extends BaseController
             if ($this->violationRecord->recordPayment($violationId, $paymentMethod, $remarks, null, $collectingOfficerName, $collectingOfficerSignature)) {
                 $this->rememberCollectorSignature($collectingOfficerSignature);
 
-                $amount = (float) ($violation['penalty_amount'] ?? 0);
-                app_notification_record_payment_event(
-                    '',
-                    (int) ($violation['id'] ?? 0),
-                    (string) ($violation['driver_name'] ?? ''),
-                    $amount,
-                    $paymentMethod,
-                    $collectingOfficerName
-                );
-
                 return redirect()->to(base_url('penalties'))->with('payment_settled', 'Payment has been settled successfully!');
             }
 
@@ -313,29 +303,6 @@ class PenaltyController extends BaseController
 
         if ($receiptNumber !== null) {
             $this->rememberCollectorSignature($collectingOfficerSignature);
-
-            // One activity event per covered ticket keeps the feed useful while
-            // the OR stays the single receipt document.
-            foreach ($ticketIds as $ticketId) {
-                $infractions = $this->violationRecord->getTicketInfractions($ticketId);
-                if ($infractions === []) {
-                    continue;
-                }
-                $amount = array_sum(array_map(
-                    static fn (array $row): float => (float) ($row['penalty_amount'] ?? 0),
-                    $infractions
-                ));
-                $first = $infractions[0];
-
-                app_notification_record_payment_event(
-                    $ticketId,
-                    (int) ($first['id'] ?? 0),
-                    (string) ($violation['driver_name'] ?? ''),
-                    (float) $amount,
-                    $paymentMethod,
-                    $collectingOfficerName
-                );
-            }
 
             log_message('info', 'OR {or} recorded for tickets {tickets} by user {user}.', [
                 'or'      => $receiptNumber,

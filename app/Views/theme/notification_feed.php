@@ -5,8 +5,8 @@
      * This partial is rendered in two places: inside notification_menu.php on a
      * full page load, and by GET notifications/feed when the shell refreshes the
      * bell after an in-place navigation or a background poll. Keep the markup
-     * self-contained so both paths stay identical. Payment and cancellation
-     * activity also flows through this same feed.
+     * self-contained so both paths stay identical. Cancellation activity also
+     * flows through this same feed.
      *
      * @var list<array<string, mixed>> $notifications
      * @var int                        $visibleCount
