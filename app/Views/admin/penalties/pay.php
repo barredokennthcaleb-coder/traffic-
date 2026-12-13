@@ -107,14 +107,11 @@
                             <div class="col-flex" style="width: 50%; display: flex; align-items: center; justify-content: center;">
                                 <span style="font-size: 20px; margin-right: 15px;">NO.</span>
                                 <div style="text-align:center;">
-                                    <input
-                                        type="text"
+                                    <span
                                         class="orcr-auto-number"
-                                        value="<?= esc($next_orcr_number) ?>"
-                                        readonly
                                         aria-label="Official Receipt (OR) preview"
                                         title="Preview only. The final OR number is assigned when you confirm."
-                                    >
+                                    ><?= esc($next_orcr_number) ?></span>
                                     <div style="font-size:11px;color:#64748b;margin-top:4px;">Assigned automatically when you confirm</div>
                                 </div>
                             </div>
@@ -656,6 +653,7 @@
     word-break: break-word;
 }
 .orcr-auto-number {
+    display: inline-block;
     width: 155px;
     border: 0;
     border-bottom: 1px dashed #000;
@@ -664,13 +662,11 @@
     font-size: 24px;
     font-weight: 700;
     letter-spacing: 2px;
+    line-height: 1.2;
     text-align: center;
     font-family: monospace;
-    outline: none;
-}
-.orcr-auto-number:focus {
-    border-bottom-style: solid;
-    box-shadow: 0 1px 0 #dc2626;
+    cursor: default;
+    user-select: none;
 }
 .payment-radio {
     accent-color: #000;
