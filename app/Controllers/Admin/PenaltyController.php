@@ -254,11 +254,9 @@ class PenaltyController extends BaseController
 
     public function history()
     {
-        // Payment timestamps are stored in UTC while the office works in
-        // Philippine time: days on this screen are local calendar days and each
-        // row's clock time is converted for display.
+        // Payment timestamps are stored in Philippine time, the same clock the
+        // office works on, so calendar-day filters use these values directly.
         $localTz = new \DateTimeZone('Asia/Manila');
-        $utcTz   = new \DateTimeZone('UTC');
         $today = new \DateTimeImmutable('today', $localTz);
         $period = trim((string) $this->request->getGet('period'));
         $monthParam = trim((string) $this->request->getGet('month'));
@@ -276,8 +274,8 @@ class PenaltyController extends BaseController
         if ($period === 'year') {
             $yearStart = new \DateTimeImmutable(sprintf('%04d-01-01 00:00:00', $currentYear), $localTz);
             $yearEnd = $yearStart->modify('+1 year');
-            $filterStart = $yearStart->setTimezone($utcTz)->format('Y-m-d H:i:s');
-            $filterEnd = $yearEnd->setTimezone($utcTz)->format('Y-m-d H:i:s');
+            $filterStart = $yearStart->format('Y-m-d H:i:s');
+            $filterEnd = $yearEnd->format('Y-m-d H:i:s');
             $periodLabel = (string) $currentYear;
         } elseif ($period === 'week') {
             $weekDate = $dateParam !== ''
@@ -292,8 +290,8 @@ class PenaltyController extends BaseController
 
             $weekStart = $weekDate->modify('monday this week')->setTime(0, 0);
             $weekEnd = $weekStart->modify('+5 days');
-            $filterStart = $weekStart->setTimezone($utcTz)->format('Y-m-d H:i:s');
-            $filterEnd = $weekEnd->setTimezone($utcTz)->format('Y-m-d H:i:s');
+            $filterStart = $weekStart->format('Y-m-d H:i:s');
+            $filterEnd = $weekEnd->format('Y-m-d H:i:s');
             $selectedDate = $weekDate->format('Y-m-d');
             $periodLabel = $weekStart->format('M d, Y') . ' - ' . $weekEnd->modify('-1 day')->format('M d, Y');
         } elseif ($period === 'month') {
@@ -309,8 +307,8 @@ class PenaltyController extends BaseController
             }
 
             $monthEnd = $monthDate->modify('+1 month');
-            $filterStart = $monthDate->setTimezone($utcTz)->format('Y-m-d H:i:s');
-            $filterEnd = $monthEnd->setTimezone($utcTz)->format('Y-m-d H:i:s');
+            $filterStart = $monthDate->format('Y-m-d H:i:s');
+            $filterEnd = $monthEnd->format('Y-m-d H:i:s');
             $selectedMonth = $monthDate->format('Y-m');
             $periodLabel = $monthDate->format('F Y');
             $period = 'month';
@@ -330,8 +328,8 @@ class PenaltyController extends BaseController
         $yearRevenueRow = $this->violationRecord
             ->select('IFNULL(SUM(violations.penalty_amount), 0) as year_revenue')
             ->where('violations.status', 'Paid')
-            ->where('violations.paid_date >=', (new \DateTimeImmutable(sprintf('%04d-01-01 00:00:00', $currentYear), $localTz))->setTimezone($utcTz)->format('Y-m-d H:i:s'))
-            ->where('violations.paid_date <', (new \DateTimeImmutable(sprintf('%04d-01-01 00:00:00', $currentYear + 1), $localTz))->setTimezone($utcTz)->format('Y-m-d H:i:s'))
+            ->where('violations.paid_date >=', (new \DateTimeImmutable(sprintf('%04d-01-01 00:00:00', $currentYear), $localTz))->format('Y-m-d H:i:s'))
+            ->where('violations.paid_date <', (new \DateTimeImmutable(sprintf('%04d-01-01 00:00:00', $currentYear + 1), $localTz))->format('Y-m-d H:i:s'))
             ->get()
             ->getRowArray();
 
