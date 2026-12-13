@@ -164,10 +164,44 @@ class PenaltyController extends BaseController
 
         $violation['penalty_amount'] = $infractions === [] ? (float) $violation['penalty_amount'] : $ticketTotal;
 
+        // Other pending tickets of the same violator can be settled under the
+        // same OR. Their lines stay hidden until the collector ticks them.
+        $otherTickets = [];
+        foreach ($this->violationRecord->getOtherPendingTickets(
+            (int) ($violation['violator_id'] ?? 0),
+            (string) ($violation['ticket_id'] ?? '')
+        ) as $ticket) {
+            $lines = $this->violationRecord->getTicketInfractions($ticket['ticket_id'] ?? '');
+            if ($lines === []) {
+                continue;
+            }
+
+            $ticket['infractions']  = $lines;
+            $ticket['total_amount'] = array_sum(array_map(
+                static fn (array $line): float => (float) ($line['penalty_amount'] ?? 0),
+                $lines
+            ));
+            $otherTickets[] = $ticket;
+        }
+
+        $collectorId = (int) (session()->get('id') ?? 0);
+        $collectorSignature = '';
+        if ($collectorId > 0) {
+            $signatureRow = \Config\Database::connect()
+                ->table('users')
+                ->select('signature_image')
+                ->where('id', $collectorId)
+                ->get()
+                ->getRowArray();
+            $collectorSignature = trim((string) ($signatureRow['signature_image'] ?? ''));
+        }
+
         $data = [
             'title' => 'Record Payment',
             'violation' => $violation,
             'infractions' => $infractions,
+            'other_tickets' => $otherTickets,
+            'collector_signature' => $collectorSignature,
             'next_orcr_number' => $nextOrcrNumber,
         ];
         return view('admin/penalties/pay', $data);
@@ -178,7 +212,6 @@ class PenaltyController extends BaseController
         $rules = [
             'violation_id'                 => 'required|integer',
             'payment_method'               => 'required|in_list[Cash,Check,Money Order]',
-            'receipt_number'               => 'required|max_length[18]',
             'remarks'                      => 'permit_empty|max_length[500]',
             'collecting_officer_name'      => 'required|max_length[255]',
             'collecting_officer_signature' => 'required|max_length[5000000]',
@@ -191,14 +224,9 @@ class PenaltyController extends BaseController
         $violationId   = (int) $this->request->getPost('violation_id');
         $paymentMethod = (string) $this->request->getPost('payment_method');
         $remarks       = trim((string) ($this->request->getPost('remarks') ?? ''));
-        $receiptNumber = trim((string) $this->request->getPost('receipt_number'));
 
         $collectingOfficerName      = preg_replace('/\s+/', ' ', trim((string) $this->request->getPost('collecting_officer_name')));
         $collectingOfficerSignature = trim((string) $this->request->getPost('collecting_officer_signature'));
-
-        if (! ctype_digit($receiptNumber) || (int) $receiptNumber < 1) {
-            return redirect()->back()->withInput()->with('error', 'Enter a valid numeric Official Receipt (OR) number greater than zero.');
-        }
 
         // Only accept an image data URL produced by the signature pad/uploader,
         // never arbitrary posted markup that could be echoed on the receipt.
@@ -219,37 +247,107 @@ class PenaltyController extends BaseController
             return redirect()->to(base_url('penalties'))->with('error', 'This ticket is not pending payment.');
         }
 
-        if ($this->violationRecord->recordPayment($violationId, $paymentMethod, $remarks, $receiptNumber, $collectingOfficerName, $collectingOfficerSignature)) {
-            $infractions = $this->violationRecord->getTicketInfractions($violation['ticket_id'] ?? '');
-            $amount      = array_sum(array_map(
-                static fn (array $row): float => (float) ($row['penalty_amount'] ?? 0),
-                $infractions
-            ));
-            if ($amount <= 0) {
-                $amount = (float) ($violation['penalty_amount'] ?? 0);
-            }
-
-            app_notification_record_payment_event(
-                (string) ($violation['ticket_id'] ?? ''),
-                (int) ($violation['id'] ?? 0),
-                (string) ($violation['driver_name'] ?? ''),
-                (float) $amount,
-                $paymentMethod,
-                $collectingOfficerName !== ''
-                    ? $collectingOfficerName
-                    : (string) (session()->get('full_name') ?? 'Administrator')
-            );
-
-            log_message('info', 'OR {or} recorded for ticket {ticket} by user {user}.', [
-                'or'     => $receiptNumber,
-                'ticket' => $violation['ticket_id'] ?? '',
-                'user'   => session()->get('id'),
-            ]);
-
-            return redirect()->to(base_url('penalties'))->with('payment_settled', 'Payment has been settled successfully!');
+        // The signature belongs to the signed-in collector, not to a name typed
+        // into the form. Keep the two from drifting apart.
+        $sessionName = trim((string) (session()->get('full_name') ?? ''));
+        if ($sessionName === '') {
+            $sessionName = trim((string) (session()->get('username') ?? ''));
+        }
+        if ($sessionName !== '') {
+            $collectingOfficerName = $sessionName;
+        }
+        if ($collectingOfficerName === '') {
+            $collectingOfficerName = 'Administrator';
         }
 
-        return redirect()->back()->with('error', 'Failed to record payment. Check that the Official Receipt (OR) number is unused and try again.');
+        $mainTicketId = trim((string) ($violation['ticket_id'] ?? ''));
+
+        // Legacy rows without a TCT number still settle by violation ID.
+        if ($mainTicketId === '') {
+            if ($this->violationRecord->recordPayment($violationId, $paymentMethod, $remarks, null, $collectingOfficerName, $collectingOfficerSignature)) {
+                $this->rememberCollectorSignature($collectingOfficerSignature);
+
+                $amount = (float) ($violation['penalty_amount'] ?? 0);
+                app_notification_record_payment_event(
+                    '',
+                    (int) ($violation['id'] ?? 0),
+                    (string) ($violation['driver_name'] ?? ''),
+                    $amount,
+                    $paymentMethod,
+                    $collectingOfficerName
+                );
+
+                return redirect()->to(base_url('penalties'))->with('payment_settled', 'Payment has been settled successfully!');
+            }
+
+            return redirect()->back()->with('error', 'Failed to record payment. Please try again.');
+        }
+
+        $postedTickets = $this->request->getPost('ticket_ids');
+        if (! is_array($postedTickets)) {
+            $postedTickets = $postedTickets === null ? [] : [$postedTickets];
+        }
+
+        $ticketIds = [];
+        foreach ($postedTickets as $ticketId) {
+            if (! is_scalar($ticketId)) {
+                continue;
+            }
+            $ticketId = trim((string) $ticketId);
+            if ($ticketId !== '') {
+                $ticketIds[] = $ticketId;
+            }
+        }
+        $ticketIds[] = $mainTicketId;
+        $ticketIds = array_values(array_unique($ticketIds));
+
+        $receiptNumber = $this->violationRecord->recordPaymentForTickets(
+            $ticketIds,
+            $paymentMethod,
+            $remarks !== '' ? $remarks : null,
+            $collectingOfficerName,
+            $collectingOfficerSignature,
+            (int) (session()->get('id') ?? 0)
+        );
+
+        if ($receiptNumber !== null) {
+            $this->rememberCollectorSignature($collectingOfficerSignature);
+
+            // One activity event per covered ticket keeps the feed useful while
+            // the OR stays the single receipt document.
+            foreach ($ticketIds as $ticketId) {
+                $infractions = $this->violationRecord->getTicketInfractions($ticketId);
+                if ($infractions === []) {
+                    continue;
+                }
+                $amount = array_sum(array_map(
+                    static fn (array $row): float => (float) ($row['penalty_amount'] ?? 0),
+                    $infractions
+                ));
+                $first = $infractions[0];
+
+                app_notification_record_payment_event(
+                    $ticketId,
+                    (int) ($first['id'] ?? 0),
+                    (string) ($violation['driver_name'] ?? ''),
+                    (float) $amount,
+                    $paymentMethod,
+                    $collectingOfficerName
+                );
+            }
+
+            log_message('info', 'OR {or} recorded for tickets {tickets} by user {user}.', [
+                'or'      => $receiptNumber,
+                'tickets' => implode(', ', $ticketIds),
+                'user'    => session()->get('id'),
+            ]);
+
+            return redirect()
+                ->to(base_url('penalties/receipt/' . rawurlencode($mainTicketId)) . '?print=1&upload=1')
+                ->with('success', 'Payment recorded. Print the OR, sign the hardcopy, then upload the wet-signed photo.');
+        }
+
+        return redirect()->back()->withInput()->with('error', 'Failed to record payment. One of the selected tickets may already be paid, or they belong to different violators.');
     }
 
     public function history()
@@ -317,7 +415,7 @@ class PenaltyController extends BaseController
         }
 
         $summaryQuery = $this->violationRecord
-            ->select('COUNT(DISTINCT violations.ticket_id) as total_transactions, IFNULL(SUM(violations.penalty_amount), 0) as total_revenue')
+            ->select('COUNT(DISTINCT violations.receipt_number) as total_transactions, IFNULL(SUM(violations.penalty_amount), 0) as total_revenue')
             ->where('violations.status', 'Paid');
         if ($filterStart !== null) {
             $summaryQuery->where('violations.paid_date >=', $filterStart)
@@ -334,8 +432,9 @@ class PenaltyController extends BaseController
             ->getRowArray();
 
         $paymentsQuery = $this->violationRecord
-            ->select('violations.*, ' . ViolatorRecord::officerNameSql() . ' as officer_name, GROUP_CONCAT(CONCAT(violation_type, \'::\', penalty_amount) SEPARATOR \'||\') as concatenated_violations, SUM(penalty_amount) as total_penalty_sum, SUM(points) as total_points_sum')
+            ->select('violations.*, ' . ViolatorRecord::officerNameSql() . ' as officer_name, GROUP_CONCAT(CONCAT(violation_type, \'::\', penalty_amount) SEPARATOR \'||\') as concatenated_violations, SUM(penalty_amount) as total_penalty_sum, SUM(points) as total_points_sum, MAX(rr.receipt_no) AS registry_receipt_no, MAX(rr.paid_at) AS receipt_paid_at, MAX(CASE WHEN rr.wet_signed_image IS NOT NULL AND rr.wet_signed_image <> \'\' THEN 1 ELSE 0 END) AS has_wet_proof')
             ->join('users', 'users.id = violations.officer_id', 'left')
+            ->join('receipt_registry rr', 'rr.receipt_number = violations.receipt_number', 'left')
             ->where('violations.status', 'Paid');
 
         if ($filterStart !== null) {
@@ -429,9 +528,103 @@ class PenaltyController extends BaseController
             'selected_month'  => $selectedMonth,
             'period_label'    => $periodLabel,
             'sort_by'         => $grouped ? 'driver' : 'date',
+            'pending_wet_proofs' => $this->violationRecord->getPendingWetSignatureCount(),
         ];
 
         return view('admin/penalties/history', $data);
+    }
+
+    public function wetSignatures()
+    {
+        $perPage = 15;
+        $total   = $this->violationRecord->getPendingWetSignatureCount();
+        $page    = max(1, (int) ($this->request->getGet('page') ?? 1));
+        if ($total > 0) {
+            $page = min($page, (int) ceil($total / $perPage));
+        }
+
+        $receipts = $this->violationRecord->getPendingWetSignatures($perPage, ($page - 1) * $perPage);
+
+        foreach ($receipts as $index => $receipt) {
+            $tickets = $this->violationRecord->getReceiptTickets((string) ($receipt['receipt_number'] ?? ''));
+            $receipts[$index]['tickets']      = $tickets;
+            $receipts[$index]['first_ticket'] = $tickets[0] ?? '';
+        }
+
+        $pager = service('pager');
+        $pager->store('wet_signatures', $page, $perPage, $total, 0);
+
+        return view('admin/penalties/wet_signatures', [
+            'title'         => 'Wet-signed ORs',
+            'receipts'      => $receipts,
+            'pager'         => $pager,
+            'pending_count' => $total,
+        ]);
+    }
+
+    public function uploadWetSignature($receiptNo = null)
+    {
+        $receiptNo = (int) $receiptNo;
+        $target    = $this->wetProofRedirectTarget();
+        $db = \Config\Database::connect();
+
+        $registry = $db->table('receipt_registry')
+            ->where('receipt_no', $receiptNo)
+            ->get()
+            ->getRowArray();
+
+        if (! $registry || empty($registry['paid_at'])) {
+            return redirect()->to($target)->with('error', 'This receipt is not waiting for a wet-signed copy.');
+        }
+
+        $file = $this->request->getFile('wet_signed_image');
+        if (! $file || ! $file->isValid() || $file->hasMoved()) {
+            return redirect()->to($target)->with('error', 'Choose a photo or scan of the wet-signed OR.');
+        }
+
+        if ($file->getSize() > 6 * 1024 * 1024) {
+            return redirect()->to($target)->with('error', 'The wet-signed photo must be 6 MB or smaller.');
+        }
+
+        $mime = strtolower((string) $file->getMimeType());
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
+            return redirect()->to($target)->with('error', 'Upload a JPG, PNG, or WebP photo/scan.');
+        }
+
+        $tempPath = $file->getTempName();
+        if (@getimagesize($tempPath) === false) {
+            return redirect()->to($target)->with('error', 'The uploaded file is not a readable image.');
+        }
+
+        $bytes = file_get_contents($tempPath);
+        if ($bytes === false || $bytes === '') {
+            return redirect()->to($target)->with('error', 'The uploaded image could not be read.');
+        }
+
+        $saved = $this->violationRecord->saveWetSignature(
+            $receiptNo,
+            'data:' . $mime . ';base64,' . base64_encode($bytes)
+        );
+
+        if (! $saved) {
+            return redirect()->to($target)->with('error', 'Could not save the wet-signed copy. Please try again.');
+        }
+
+        return redirect()->to($target)->with('success', 'Wet-signed OR uploaded. The payment record is complete.');
+    }
+
+    /**
+     * Keep receipt uploads on the receipt (without auto-print) and queue uploads
+     * on the queue. Only admin proof paths are accepted as return targets.
+     */
+    private function wetProofRedirectTarget(): string
+    {
+        $returnTo = trim((string) ($this->request->getPost('return_to') ?? ''));
+        if ($returnTo !== '' && preg_match('#^penalties/(?:receipt/[A-Za-z0-9%_.~-]+|wet-signatures)$#', $returnTo) === 1) {
+            return base_url($returnTo);
+        }
+
+        return base_url('penalties/wet-signatures');
     }
 
     public function reverse($id = null)
@@ -442,6 +635,7 @@ class PenaltyController extends BaseController
             return redirect()->to(base_url('penalties/history'))->with('error', 'Violation not found or not in Paid status.');
         }
 
+        $receiptNumber = trim((string) ($violation['receipt_number'] ?? ''));
         $updateData = [
             'status'                       => 'Pending',
             'paid_date'                    => null,
@@ -451,18 +645,21 @@ class PenaltyController extends BaseController
             'collecting_officer_signature' => null,
         ];
 
+        $reversed = false;
         if (!empty($violation['ticket_id'])) {
             // Only Paid rows are reversed: Cancelled infractions on the ticket
             // must never be resurrected to Pending.
-            if ($this->violationRecord->where('ticket_id', $violation['ticket_id'])->where('status', 'Paid')->set($updateData)->update()) {
-                return redirect()->to(base_url('penalties/history'))->with('success', 'Payment has been reversed and ticket is now Pending.');
-            }
+            $reversed = $this->violationRecord->where('ticket_id', $violation['ticket_id'])->where('status', 'Paid')->set($updateData)->update();
         } else {
-            if ($this->violationRecord->where('id', $id)->where('status', 'Paid')->set($updateData)->update()) {
-                return redirect()->to(base_url('penalties/history'))->with('success', 'Payment has been reversed and ticket is now Pending.');
-            }
+            $reversed = $this->violationRecord->where('id', $id)->where('status', 'Paid')->set($updateData)->update();
         }
-        
+
+        if ($reversed) {
+            $this->releaseReceiptProofIfUnused($receiptNumber);
+
+            return redirect()->to(base_url('penalties/history'))->with('success', 'Payment has been reversed and ticket is now Pending.');
+        }
+
         return redirect()->to(base_url('penalties/history'))->with('error', 'Failed to reverse payment.');
     }
 
@@ -477,12 +674,28 @@ class PenaltyController extends BaseController
             return redirect()->to(base_url('penalties/history'))->with('error', 'Paid receipt not found.');
         }
 
+        $receiptNumber = trim((string) ($violation['receipt_number'] ?? ''));
+        $infractions   = $this->violationRecord->getTicketInfractions($violation['ticket_id']);
+
+        // One OR can cover several tickets. Print every paid row under the
+        // receipt number, not only the ticket used to open this page.
+        if ($receiptNumber !== '') {
+            $receiptRows = $this->violationRecord->getPaidViolationsByReceipt($receiptNumber);
+            if ($receiptRows !== []) {
+                $infractions = $receiptRows;
+            }
+        }
+
         return view('user/receipt', [
             'title'            => 'Official Receipt',
             'violation'        => $violation,
-            'infractions'      => $this->violationRecord->getTicketInfractions($violation['ticket_id']),
+            'infractions'      => $infractions,
             'is_admin_receipt' => true,
             'auto_print'       => $this->request->getGet('print') === '1',
+            'just_recorded'    => $this->request->getGet('upload') === '1',
+            'payment_receipt'  => $receiptNumber !== ''
+                ? $this->violationRecord->getReceiptRegistryByNumber($receiptNumber)
+                : null,
         ]);
     }
 
@@ -490,8 +703,13 @@ class PenaltyController extends BaseController
     {
         $postedReceiptNumber = $this->request->getPost('receipt_number');
         $receiptNumber = is_string($postedReceiptNumber) ? trim($postedReceiptNumber) : '';
-        if ($receiptNumber === '' || mb_strlen($receiptNumber) > 50) {
-            return redirect()->to(base_url('penalties/history'))->with('error', 'Enter a valid Official Receipt (OR) number (up to 50 characters).');
+        if (
+            $receiptNumber === ''
+            || ! ctype_digit($receiptNumber)
+            || (int) $receiptNumber < 1
+            || strlen($receiptNumber) > 18
+        ) {
+            return redirect()->to(base_url('penalties/history'))->with('error', 'Enter a valid numeric Official Receipt (OR) number greater than zero (up to 18 digits).');
         }
 
         $violation = $this->violationRecord->find($id);
@@ -503,6 +721,10 @@ class PenaltyController extends BaseController
         if ($ticketId === '') {
             return redirect()->to(base_url('penalties/history'))->with('error', 'This payment is not linked to a citation ticket.');
         }
+
+        $oldReceiptRaw = trim((string) ($violation['receipt_number'] ?? ''));
+        $oldNumber     = ctype_digit($oldReceiptRaw) ? (int) $oldReceiptRaw : 0;
+        $newNumber     = (int) $receiptNumber;
 
         $db = \Config\Database::connect();
         $db->transBegin();
@@ -517,44 +739,92 @@ class PenaltyController extends BaseController
                 return redirect()->to(base_url('penalties/history'))->with('error', 'Official Receipt (OR) sequence is not initialized. Run the database migrations.');
             }
 
-            $duplicateQuery = $db->table('violations')
-                ->where('status', 'Paid')
-                ->where('ticket_id !=', $ticketId);
-            if (ctype_digit($receiptNumber)) {
-                $numericReceiptColumn = strcasecmp($db->DBDriver, 'MySQLi') === 0
-                    ? 'CAST(receipt_number AS UNSIGNED)'
-                    : 'CAST(receipt_number AS INTEGER)';
-                $duplicateQuery->where($numericReceiptColumn . ' =', (int) $receiptNumber, false);
+            // All tickets printed on the old OR move together, otherwise a
+            // multi-ticket receipt would be split into different numbers.
+            $groupQuery = $db->table('violations')
+                ->select('id, ticket_id')
+                ->where('status', 'Paid');
+            if ($oldReceiptRaw !== '') {
+                $groupQuery->where('receipt_number', $oldReceiptRaw);
             } else {
-                $duplicateQuery->where('receipt_number', $receiptNumber);
+                $groupQuery->where('ticket_id', $ticketId);
             }
-            if ($duplicateQuery->countAllResults() > 0) {
-                $db->transRollback();
-                return redirect()->to(base_url('penalties/history'))->with('error', 'That Official Receipt (OR) number is already assigned to another citation.');
-            }
+            $groupRows = $groupQuery->get()->getResultArray();
 
-            $updated = (new ViolatorRecord())
-                ->where('ticket_id', $ticketId)
-                ->where('status', 'Paid')
-                ->set('receipt_number', $receiptNumber)
-                ->update();
-
-            if (ctype_digit($receiptNumber)) {
-                $editedNumber = (int) $receiptNumber;
-                $lastNumber = (int) $sequence['last_number'];
-                $numberWidth = max((int) $sequence['number_width'], strlen($receiptNumber));
-                if ($editedNumber > $lastNumber || $numberWidth > (int) $sequence['number_width']) {
-                    $db->table('orcr_sequences')->where('id', 1)->update([
-                        'last_number'  => max($lastNumber, $editedNumber),
-                        'number_width' => $numberWidth,
-                        'updated_at'   => date('Y-m-d H:i:s'),
-                    ]);
+            $groupTicketIds = [];
+            foreach ($groupRows as $row) {
+                $rowTicketId = trim((string) ($row['ticket_id'] ?? ''));
+                if ($rowTicketId !== '') {
+                    $groupTicketIds[] = $rowTicketId;
                 }
+            }
+            $groupTicketIds = array_values(array_unique($groupTicketIds));
+
+            $numericReceiptColumn = strcasecmp($db->DBDriver, 'MySQLi') === 0
+                ? 'CAST(receipt_number AS UNSIGNED)'
+                : 'CAST(receipt_number AS INTEGER)';
+
+            if ($newNumber !== $oldNumber) {
+                $duplicate = $db->table('violations')
+                    ->where('status', 'Paid')
+                    ->where($numericReceiptColumn . ' =', $newNumber, false);
+                if ($duplicate->countAllResults() > 0) {
+                    $db->transRollback();
+                    return redirect()->to(base_url('penalties/history'))->with('error', 'That Official Receipt (OR) number is already assigned to another citation.');
+                }
+
+                if ($db->table('receipt_registry')->where('receipt_no', $newNumber)->countAllResults() > 0) {
+                    $db->transRollback();
+                    return redirect()->to(base_url('penalties/history'))->with('error', 'That Official Receipt (OR) number is already reserved.');
+                }
+            }
+
+            $updateQuery = $db->table('violations')
+                ->where('status', 'Paid');
+            if ($oldReceiptRaw !== '') {
+                $updateQuery->where('receipt_number', $oldReceiptRaw);
+            } else {
+                $updateQuery->where('ticket_id', $ticketId);
+            }
+            $updated = $updateQuery->update(['receipt_number' => $receiptNumber]);
+
+            $oldRegistry = $oldNumber > 0
+                ? $db->table('receipt_registry')->where('receipt_no', $oldNumber)->get()->getRowArray()
+                : null;
+
+            if ($oldRegistry && $oldNumber !== $newNumber) {
+                $db->table('receipt_registry')->where('receipt_no', $oldNumber)->update([
+                    'receipt_no'     => $newNumber,
+                    'receipt_number' => $receiptNumber,
+                    'updated_at'     => date('Y-m-d H:i:s'),
+                ]);
+            } elseif ($oldRegistry) {
+                $db->table('receipt_registry')->where('receipt_no', $oldNumber)->update([
+                    'receipt_number' => $receiptNumber,
+                    'updated_at'     => date('Y-m-d H:i:s'),
+                ]);
+            } elseif (! $db->table('receipt_registry')->where('receipt_no', $newNumber)->countAllResults()) {
+                $db->table('receipt_registry')->insert([
+                    'receipt_no'     => $newNumber,
+                    'ticket_id'      => $groupTicketIds[0] ?? $ticketId,
+                    'receipt_number' => $receiptNumber,
+                    'created_at'     => date('Y-m-d H:i:s'),
+                ]);
+            }
+
+            $lastNumber = (int) $sequence['last_number'];
+            $numberWidth = max((int) $sequence['number_width'], strlen($receiptNumber));
+            if ($newNumber > $lastNumber || $numberWidth > (int) $sequence['number_width']) {
+                $db->table('orcr_sequences')->where('id', 1)->update([
+                    'last_number'  => max($lastNumber, $newNumber),
+                    'number_width' => $numberWidth,
+                    'updated_at'   => date('Y-m-d H:i:s'),
+                ]);
             }
 
             if ($updated && $db->transStatus()) {
                 $db->transCommit();
-                return redirect()->to(base_url('penalties/history'))->with('success', 'Official Receipt (OR) number updated for this citation ticket.');
+                return redirect()->to(base_url('penalties/history'))->with('success', 'Official Receipt (OR) number updated for every ticket on this receipt.');
             }
 
             $db->transRollback();
@@ -633,8 +903,9 @@ class PenaltyController extends BaseController
             return redirect()->to($redirectUrl)->with('error', 'Violation record not found.');
         }
 
-        $violatorId = (int) ($violation['violator_id'] ?? 0);
-        $deleted    = false;
+        $violatorId   = (int) ($violation['violator_id'] ?? 0);
+        $receiptNumber = trim((string) ($violation['receipt_number'] ?? ''));
+        $deleted      = false;
 
         if (!empty($violation['ticket_id'])) {
             $deleted = $this->violationRecord->where('ticket_id', $violation['ticket_id'])->delete();
@@ -644,11 +915,68 @@ class PenaltyController extends BaseController
 
         if ($deleted) {
             $this->violatorModel->pruneIfOrphan($violatorId);
+            $this->releaseReceiptProofIfUnused($receiptNumber);
 
             return redirect()->to($redirectUrl)->with('success', 'Violation ticket deleted successfully.');
         }
 
         return redirect()->to($redirectUrl)->with('error', 'Failed to delete violation record.');
+    }
+
+    private function rememberCollectorSignature(string $signature): void
+    {
+        $userId = (int) (session()->get('id') ?? 0);
+        if ($userId <= 0 || $signature === '') {
+            return;
+        }
+
+        $db = \Config\Database::connect();
+        $db->table('users')->where('id', $userId)->update([
+            'signature_image' => $signature,
+            'updated_at'      => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /**
+     * A reversed/deleted payment no longer needs its wet-signed proof. Keep the
+     * OR number reserved but clear the receipt header so it drops out of the
+     * proof queue.
+     */
+    private function releaseReceiptProofIfUnused(string $receiptNumber): void
+    {
+        $receiptNumber = trim($receiptNumber);
+        if ($receiptNumber === '') {
+            return;
+        }
+
+        $db = \Config\Database::connect();
+        if (! $db->tableExists('receipt_registry')) {
+            return;
+        }
+
+        $stillPaid = $db->table('violations')
+            ->where('receipt_number', $receiptNumber)
+            ->where('status', 'Paid')
+            ->countAllResults();
+
+        if ($stillPaid > 0) {
+            return;
+        }
+
+        $db->table('receipt_registry')
+            ->where('receipt_number', $receiptNumber)
+            ->update([
+                'collector_id'         => null,
+                'collector_name'       => null,
+                'collector_signature'  => null,
+                'payment_method'       => null,
+                'total_amount'         => null,
+                'remarks'              => null,
+                'paid_at'              => null,
+                'wet_signed_image'     => null,
+                'wet_signed_at'        => null,
+                'updated_at'           => date('Y-m-d H:i:s'),
+            ]);
     }
 
     public function search()

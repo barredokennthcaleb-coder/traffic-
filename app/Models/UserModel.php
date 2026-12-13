@@ -12,7 +12,7 @@ class UserModel extends Model
     protected $returnType       = 'array';
     protected $useSoftDeletes   = false;
     protected $protectFields    = true;
-    protected $allowedFields    = ['username', 'firstname', 'lastname', 'middle_initial', 'name_suffix', 'age', 'birthdate', 'address', 'contact_number', 'license_number', 'assigned_station', 'assigned_area', 'duty_status', 'break_started_at', 'profile_image', 'email', 'password', 'backup_password_hash', 'backup_password_set_at', 'role', 'status', 'auth_version', 'recovery_code_hash', 'recovery_code_set_at', 'recovery_code_expires_at'];
+    protected $allowedFields    = ['username', 'firstname', 'lastname', 'middle_initial', 'name_suffix', 'age', 'birthdate', 'address', 'contact_number', 'license_number', 'assigned_station', 'assigned_area', 'duty_status', 'break_started_at', 'profile_image', 'email', 'password', 'backup_password_hash', 'backup_password_set_at', 'role', 'status', 'auth_version', 'recovery_code_hash', 'recovery_code_set_at', 'recovery_code_expires_at', 'signature_image'];
 
     // Dates
     protected $useTimestamps = true;

@@ -343,11 +343,23 @@ class ViolatorRecord extends Model
      * Reserve an Official Receipt number for a ticket (one row per number, not
      * per infraction). Must be called inside the payment transaction.
      */
-    public function reserveReceiptNumber($number, string $ticketId, string $receiptNumber): bool
+    public function reserveReceiptNumber($number, string $ticketId, string $receiptNumber, array $details = []): bool
     {
         if (! $this->db->tableExists('receipt_registry')) {
             return true;
         }
+
+        // Only these receipt-header columns may be supplied by callers.
+        $details = array_intersect_key($details, array_flip([
+            'collector_id',
+            'collector_name',
+            'collector_signature',
+            'payment_method',
+            'total_amount',
+            'remarks',
+            'paid_at',
+            'updated_at',
+        ]));
 
         // Re-using this ticket's own OR (for example after a reversal) is not a
         // conflict: the registry already records it against the same citation.
@@ -356,16 +368,22 @@ class ViolatorRecord extends Model
             ->get()
             ->getRowArray();
         if ($existing) {
-            return trim((string) ($existing['ticket_id'] ?? '')) === $ticketId;
+            if (trim((string) ($existing['ticket_id'] ?? '')) !== $ticketId) {
+                return false;
+            }
+            $this->db->table('receipt_registry')
+                ->where('receipt_no', (int) $number)
+                ->update(array_merge($details, ['receipt_number' => $receiptNumber]));
+            return true;
         }
 
         try {
-            return $this->db->table('receipt_registry')->insert([
+            return $this->db->table('receipt_registry')->insert(array_merge([
                 'receipt_no'     => (int) $number,
                 'ticket_id'      => $ticketId,
                 'receipt_number' => $receiptNumber,
                 'created_at'     => date('Y-m-d H:i:s'),
-            ]) !== false;
+            ], $details)) !== false;
         } catch (\Throwable $e) {
             log_message('error', 'OR reservation failed for {number}: {message}', [
                 'number'  => (string) $number,
@@ -750,6 +768,32 @@ class ViolatorRecord extends Model
                     ->findAll();
     }
 
+    /**
+     * Other pending tickets for the same violator, used to settle several
+     * tickets under one Official Receipt.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getOtherPendingTickets(int $violatorId, string $excludeTicketId = ''): array
+    {
+        if ($violatorId <= 0) {
+            return [];
+        }
+
+        $builder = $this->db->table('violations')
+            ->select('ticket_id, MIN(violation_date) AS violation_date, SUM(penalty_amount) AS total_amount, GROUP_CONCAT(violation_type SEPARATOR \'||\') AS violation_types')
+            ->where('violator_id', $violatorId)
+            ->where('status', 'Pending')
+            ->groupBy('ticket_id')
+            ->orderBy('ticket_id', 'ASC');
+
+        if ($excludeTicketId !== '') {
+            $builder->where('ticket_id !=', $excludeTicketId);
+        }
+
+        return $builder->get()->getResultArray();
+    }
+
     public function getAllDetailed($status = null, $limit = null, $offset = 0)
     {
         $builder = $this->select('violations.*, ' . self::officerNameSql() . ' as officer_name')
@@ -968,6 +1012,172 @@ class ViolatorRecord extends Model
         }
     }
 
+    /**
+     * Record one payment covering one or more tickets. All selected tickets
+     * must belong to the same violator and still be pending.
+     *
+     * @param list<string> $ticketIds
+     *
+     * @return string|null The assigned OR number, or null on failure.
+     */
+    public function recordPaymentForTickets(
+        array $ticketIds,
+        string $paymentMethod,
+        ?string $remarks = null,
+        ?string $collectingOfficerName = null,
+        ?string $collectingOfficerSignature = null,
+        ?int $collectorId = null
+    ): ?string {
+        $ticketIds = array_values(array_unique(array_filter(array_map(
+            static fn ($id): string => trim((string) $id),
+            $ticketIds
+        ), static fn (string $id): bool => $id !== '')));
+
+        if ($ticketIds === []) {
+            log_message('error', 'Batch payment rejected: no ticket IDs were supplied.');
+            return null;
+        }
+
+        $db = $this->db;
+        $db->transBegin();
+
+        try {
+            $lockSuffix = strcasecmp($db->DBDriver, 'MySQLi') === 0 ? ' FOR UPDATE' : '';
+            $sequence = $db->query(
+                'SELECT last_number, number_width FROM orcr_sequences WHERE id = 1' . $lockSuffix
+            )->getRowArray();
+
+            if (! $sequence) {
+                throw new \RuntimeException('Official Receipt (OR) sequence is not initialized. Run the database migrations.');
+            }
+
+            $placeholders = implode(',', array_fill(0, count($ticketIds), '?'));
+            $rows = $db->query(
+                'SELECT id, ticket_id, violator_id, status, penalty_amount FROM violations WHERE ticket_id IN (' . $placeholders . ')' . $lockSuffix,
+                $ticketIds
+            )->getResultArray();
+
+            if ($rows === []) {
+                throw new \RuntimeException('No violations were found for the selected tickets.');
+            }
+
+            $pendingRows = [];
+            $ticketHasPending = [];
+            $violatorIds = [];
+
+            foreach ($rows as $row) {
+                $ticketId = trim((string) ($row['ticket_id'] ?? ''));
+                if (($row['status'] ?? '') === 'Paid') {
+                    throw new \RuntimeException('One of the selected tickets is already paid.');
+                }
+                if (($row['status'] ?? '') === 'Pending') {
+                    $pendingRows[] = $row;
+                    $ticketHasPending[$ticketId] = true;
+                }
+
+                // Keep 0 in the set so a legacy/no-violator ticket cannot be
+                // mixed with an identified violator on the same OR.
+                $violatorIds[(int) ($row['violator_id'] ?? 0)] = true;
+            }
+
+            foreach ($ticketIds as $ticketId) {
+                if (empty($ticketHasPending[$ticketId])) {
+                    throw new \RuntimeException('Only pending tickets can be paid.');
+                }
+            }
+
+            if (count($violatorIds) > 1) {
+                throw new \RuntimeException('One OR can only cover tickets belonging to one violator.');
+            }
+
+            if ($pendingRows === []) {
+                throw new \RuntimeException('No pending violations were found for the selected tickets.');
+            }
+
+            $totalAmount = array_sum(array_map(
+                static fn (array $row): float => (float) ($row['penalty_amount'] ?? 0),
+                $pendingRows
+            ));
+
+            $width      = max(6, (int) $sequence['number_width']);
+            $lastNumber = (int) $sequence['last_number'];
+            $nextNumber = $lastNumber + 1;
+
+            // The sequence is locked, so this loop only skips gaps left by
+            // manually edited or legacy OR numbers. It is not the concurrency
+            // guard; the registry primary key is.
+            while ($this->isOrcrNumberInUse($nextNumber)) {
+                $nextNumber++;
+            }
+
+            if ($nextNumber < 1) {
+                throw new \RuntimeException('Official Receipt (OR) number must be greater than zero.');
+            }
+
+            $receiptNumber = str_pad(
+                (string) $nextNumber,
+                max($width, strlen((string) $nextNumber)),
+                '0',
+                STR_PAD_LEFT
+            );
+
+            $now = date('Y-m-d H:i:s');
+            $details = [
+                'collector_id'         => $collectorId,
+                'collector_name'       => $collectingOfficerName,
+                'collector_signature'  => $collectingOfficerSignature,
+                'payment_method'       => $paymentMethod,
+                'total_amount'         => $totalAmount,
+                'remarks'              => $remarks,
+                'paid_at'              => $now,
+                'updated_at'           => $now,
+            ];
+
+            // One registry row represents the whole OR. The remaining tickets
+            // are linked through the same receipt_number on violations.
+            if (! $this->reserveReceiptNumber($nextNumber, $ticketIds[0], $receiptNumber, $details)) {
+                throw new \RuntimeException('That Official Receipt (OR) number is already assigned to another citation.');
+            }
+
+            $db->table('orcr_sequences')->where('id', 1)->update([
+                'last_number'  => max($lastNumber, $nextNumber),
+                'number_width' => max($width, strlen($receiptNumber)),
+                'updated_at'   => $now,
+            ]);
+
+            $payload = [
+                'status'                       => 'Paid',
+                'paid_date'                    => $now,
+                'payment_method'               => $paymentMethod,
+                'receipt_number'               => $receiptNumber,
+                'remarks'                      => $remarks,
+                'collecting_officer_name'      => $collectingOfficerName,
+                'collecting_officer_signature' => $collectingOfficerSignature,
+            ];
+
+            $db->table('violations')
+                ->whereIn('ticket_id', $ticketIds)
+                ->where('status', 'Pending')
+                ->update($payload);
+
+            if ($db->affectedRows() !== count($pendingRows) || $db->transStatus() === false) {
+                throw new \RuntimeException('Unable to record every selected ticket.');
+            }
+
+            $db->transCommit();
+
+            return $receiptNumber;
+        } catch (\Throwable $e) {
+            $db->transRollback();
+            log_message('error', 'Batch payment recording failed for tickets {tickets}: {message}', [
+                'tickets' => implode(', ', $ticketIds),
+                'message' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
+    }
+
     public function getNextOrcrNumber()
     {
         $sequence = $this->db->table('orcr_sequences')
@@ -991,6 +1201,121 @@ class ViolatorRecord extends Model
             '0',
             STR_PAD_LEFT
         );
+    }
+
+    /**
+     * Every paid row printed on one OR, across all covered tickets.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getPaidViolationsByReceipt(string $receiptNumber): array
+    {
+        $receiptNumber = trim($receiptNumber);
+        if ($receiptNumber === '') {
+            return [];
+        }
+
+        return $this->where('receipt_number', $receiptNumber)
+            ->where('status', 'Paid')
+            ->orderBy('ticket_id', 'ASC')
+            ->orderBy('id', 'ASC')
+            ->findAll();
+    }
+
+    public function getReceiptRegistryByNumber(string $receiptNumber): ?array
+    {
+        if (! $this->db->tableExists('receipt_registry')) {
+            return null;
+        }
+
+        $row = $this->db->table('receipt_registry')
+            ->where('receipt_number', trim($receiptNumber))
+            ->get()
+            ->getRowArray();
+
+        return $row ?: null;
+    }
+
+    /**
+     * Ticket IDs covered by one OR.
+     *
+     * @return list<string>
+     */
+    public function getReceiptTickets(string $receiptNumber): array
+    {
+        $receiptNumber = trim($receiptNumber);
+        if ($receiptNumber === '') {
+            return [];
+        }
+
+        $rows = $this->db->table('violations')
+            ->select('ticket_id')
+            ->where('receipt_number', $receiptNumber)
+            ->where('status', 'Paid')
+            ->groupBy('ticket_id')
+            ->orderBy('ticket_id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        return array_values(array_filter(array_map(
+            static fn (array $row): string => trim((string) ($row['ticket_id'] ?? '')),
+            $rows
+        )));
+    }
+
+    public function getPendingWetSignatureCount(): int
+    {
+        if (! $this->db->tableExists('receipt_registry')) {
+            return 0;
+        }
+
+        return (int) $this->db->table('receipt_registry')
+            ->where('paid_at IS NOT NULL', null, false)
+            ->groupStart()
+                ->where('wet_signed_image IS NULL', null, false)
+                ->orWhere('wet_signed_image', '')
+            ->groupEnd()
+            ->countAllResults();
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function getPendingWetSignatures(int $limit = 100, int $offset = 0): array
+    {
+        if (! $this->db->tableExists('receipt_registry')) {
+            return [];
+        }
+
+        return $this->db->table('receipt_registry')
+            ->select('receipt_no, ticket_id, receipt_number, collector_name, total_amount, paid_at')
+            ->where('paid_at IS NOT NULL', null, false)
+            ->groupStart()
+                ->where('wet_signed_image IS NULL', null, false)
+                ->orWhere('wet_signed_image', '')
+            ->groupEnd()
+            ->orderBy('paid_at', 'DESC')
+            ->limit($limit, $offset)
+            ->get()
+            ->getResultArray();
+    }
+
+    public function saveWetSignature(int $receiptNo, string $dataUrl): bool
+    {
+        if ($receiptNo <= 0 || $dataUrl === '' || ! $this->db->tableExists('receipt_registry')) {
+            return false;
+        }
+
+        $now = date('Y-m-d H:i:s');
+
+        return $this->db->table('receipt_registry')
+            ->where('receipt_no', $receiptNo)
+            ->where('paid_at IS NOT NULL', null, false)
+            ->update([
+                'wet_signed_image' => $dataUrl,
+                'wet_signed_at'    => $now,
+                'updated_at'       => $now,
+            ]);
     }
 
     private function isOrcrNumberInUse(int $number, array $violation = []): bool

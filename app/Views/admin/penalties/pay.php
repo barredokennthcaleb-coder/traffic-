@@ -25,7 +25,53 @@
             <form action="<?= base_url('penalties/store') ?>" method="POST" id="paymentForm">
                 <?= csrf_field() ?>
                 <input type="hidden" name="violation_id" value="<?= $violation['id'] ?>">
-                <input type="hidden" name="amount_paid" value="<?= number_format((float) $violation['penalty_amount'], 2, '.', '') ?>">
+
+                <?php
+                    $mainTicketId    = trim((string) ($violation['ticket_id'] ?? ''));
+                    $mainTicketTotal = (float) ($violation['penalty_amount'] ?? 0);
+                    $otherTickets    = $other_tickets ?? [];
+                ?>
+                <div class="pay-batch-card d-print-none">
+                    <div class="pay-batch-head">
+                        <div>
+                            <h2 class="pay-batch-title">Pay one or more tickets under one OR</h2>
+                            <p class="pay-batch-sub">Tick other pending tickets for this violator to settle them on the same receipt.</p>
+                        </div>
+                        <div class="pay-batch-total">
+                            <span>Total to collect</span>
+                            <strong id="batchTotalDisplay">&#8369;<?= number_format($mainTicketTotal, 2) ?></strong>
+                        </div>
+                    </div>
+                    <div class="pay-batch-list">
+                        <label class="pay-batch-item is-fixed">
+                            <input type="checkbox" checked disabled>
+                            <span class="pay-batch-ticket"><?= esc($mainTicketId !== '' ? $mainTicketId : 'Ticket') ?></span>
+                            <span class="pay-batch-meta">Current ticket</span>
+                            <span class="pay-batch-amount">&#8369;<?= number_format($mainTicketTotal, 2) ?></span>
+                            <?php if ($mainTicketId !== ''): ?>
+                                <input type="hidden" name="ticket_ids[]" value="<?= esc($mainTicketId, 'attr') ?>">
+                            <?php endif; ?>
+                        </label>
+                        <?php foreach ($otherTickets as $ticket): ?>
+                            <label class="pay-batch-item">
+                                <input type="checkbox"
+                                       name="ticket_ids[]"
+                                       value="<?= esc((string) $ticket['ticket_id'], 'attr') ?>"
+                                       class="pay-batch-check"
+                                       data-ticket="<?= esc((string) $ticket['ticket_id'], 'attr') ?>"
+                                       data-total="<?= number_format((float) $ticket['total_amount'], 2, '.', '') ?>">
+                                <span class="pay-batch-ticket"><?= esc((string) $ticket['ticket_id']) ?></span>
+                                <span class="pay-batch-meta" title="<?= esc((string) ($ticket['violation_types'] ?? ''), 'attr') ?>">
+                                    <?= esc(str_replace('||', ', ', (string) ($ticket['violation_types'] ?? ''))) ?>
+                                </span>
+                                <span class="pay-batch-amount">&#8369;<?= number_format((float) $ticket['total_amount'], 2) ?></span>
+                            </label>
+                        <?php endforeach; ?>
+                        <?php if ($otherTickets === []): ?>
+                            <div class="pay-batch-empty">No other pending tickets for this violator.</div>
+                        <?php endif; ?>
+                    </div>
+                </div>
 
                 <div class="receipt-wrapper">
                     <div class="receipt-container">
@@ -60,18 +106,17 @@
                             </div>
                             <div class="col-flex" style="width: 50%; display: flex; align-items: center; justify-content: center;">
                                 <span style="font-size: 20px; margin-right: 15px;">NO.</span>
-                                <input
-                                    type="text"
-                                    name="receipt_number"
-                                    class="orcr-auto-number"
-                                    value="<?= esc(old('receipt_number', $next_orcr_number)) ?>"
-                                    inputmode="numeric"
-                                    pattern="[0-9]{1,18}"
-                                    maxlength="18"
-                                    required
-                                    aria-label="Official Receipt (OR) number"
-                                    title="Enter the Official Receipt (OR) number. The next number is prefilled."
-                                >
+                                <div style="text-align:center;">
+                                    <input
+                                        type="text"
+                                        class="orcr-auto-number"
+                                        value="<?= esc($next_orcr_number) ?>"
+                                        readonly
+                                        aria-label="Official Receipt (OR) preview"
+                                        title="Preview only. The final OR number is assigned when you confirm."
+                                    >
+                                    <div style="font-size:11px;color:#64748b;margin-top:4px;">Assigned automatically when you confirm</div>
+                                </div>
                             </div>
                         </div>
 
@@ -99,43 +144,55 @@
                             <tbody>
                                 <?php
                                     // One receipt line per violation, each with its own fine.
-                                    $receiptLines  = $infractions ?? [];
-                                    $blankRows     = max(0, 7 - count($receiptLines));
+                                    // Other tickets' lines stay hidden until their checkbox is ticked.
+                                    $lineGroups = [[
+                                        'ticket_id'   => $mainTicketId,
+                                        'visible'     => true,
+                                        'infractions' => $infractions ?? [],
+                                    ]];
+                                    if ($lineGroups[0]['infractions'] === []) {
+                                        $lineGroups[0]['infractions'] = [[
+                                            'violation_type' => $violation['violation_type'] ?? '',
+                                            'penalty_amount' => $violation['penalty_amount'] ?? 0,
+                                            'ticket_id'      => $mainTicketId,
+                                        ]];
+                                    }
+                                    foreach ($otherTickets as $ticket) {
+                                        if (empty($ticket['infractions'])) {
+                                            continue;
+                                        }
+                                        $lineGroups[] = [
+                                            'ticket_id'   => (string) $ticket['ticket_id'],
+                                            'visible'     => false,
+                                            'infractions' => $ticket['infractions'],
+                                        ];
+                                    }
+                                    $totalLineCount = array_sum(array_map(
+                                        static fn (array $group): int => count($group['infractions']),
+                                        $lineGroups
+                                    ));
+                                    $blankRows = max(0, 7 - $totalLineCount);
                                 ?>
-                                <?php if ($receiptLines === []): ?>
-                                <tr>
-                                    <td class="col-nature"><textarea rows="2" class="receipt-input receipt-nature" aria-label="Nature of collection and TCT number"><?= esc($violation['violation_type']) ?> - Ticket #<?= esc($violation['ticket_id']) ?></textarea></td>
-                                    <td class="col-account"><input type="text" class="receipt-input" style="text-align: center;"></td>
-                                    <td class="col-amount">
-                                        <div class="d-flex align-items-center justify-content-end">
-                                            <span class="me-1">&#8369;</span>
-                                            <input type="number" step="0.01" name="amount_paid" class="receipt-input text-end amount-row" style="width: 100px; padding: 0;" required value="<?= $violation['penalty_amount'] ?>">
-                                        </div>
-                                    </td>
-                                </tr>
-                                <?php else: ?>
-                                    <?php foreach ($receiptLines as $index => $line): ?>
-                                    <tr>
+                                <?php foreach ($lineGroups as $group): ?>
+                                    <?php $firstLine = true; ?>
+                                    <?php foreach ($group['infractions'] as $line): ?>
+                                    <tr data-ticket-line="<?= esc($group['ticket_id'], 'attr') ?>"
+                                        data-amount="<?= (float) $line['penalty_amount'] ?>"
+                                        <?= $group['visible'] ? '' : 'style="display:none"' ?>>
                                         <td class="col-nature">
-                                            <?php
-                                                // The TCT number lives on the ticket line; older records
-                                                // kept it only on the parent violation. Show whichever
-                                                // is present so the receipt never prints "Ticket #" blank.
-                                                $ticketNo = trim((string) ($line['ticket_id'] ?? ''));
-                                                if ($ticketNo === '') $ticketNo = trim((string) ($violation['ticket_id'] ?? ''));
-                                            ?>
-                                            <textarea rows="2" class="receipt-input receipt-nature" aria-label="Nature of collection and TCT number"><?= esc($line['violation_type']) ?><?= $index === 0 ? ' - Ticket #' . esc($ticketNo) : '' ?></textarea>
+                                            <textarea rows="2" class="receipt-input receipt-nature" aria-label="Nature of collection and TCT number"><?= esc($line['violation_type']) ?><?= $firstLine && $group['ticket_id'] !== '' ? ' - Ticket #' . esc($group['ticket_id']) : '' ?></textarea>
                                         </td>
                                         <td class="col-account"><input type="text" class="receipt-input" style="text-align: center;"></td>
                                         <td class="col-amount">
                                             <div class="d-flex align-items-center justify-content-end">
                                                 <span class="me-1">&#8369;</span>
-                                                <input type="text" class="receipt-input text-end amount-row" style="width: 100px; padding: 0;" value="<?= number_format((float) $line['penalty_amount'], 2, '.', '') ?>">
+                                                <input type="text" class="receipt-input text-end" style="width: 100px; padding: 0;" readonly tabindex="-1" value="<?= number_format((float) $line['penalty_amount'], 2, '.', '') ?>">
                                             </div>
                                         </td>
                                     </tr>
+                                    <?php $firstLine = false; ?>
                                     <?php endforeach; ?>
-                                <?php endif; ?>
+                                <?php endforeach; ?>
                                 <?php for($i=0; $i<$blankRows; $i++): ?>
                                 <tr>
                                     <td class="col-nature"><input type="text" class="receipt-input"></td>
@@ -229,7 +286,7 @@
                                             <img id="collectingSigPreview" src="" alt="Collecting officer e-signature">
                                             <span id="collectingSigPlaceholder">E-signature not yet applied</span>
                                         </div>
-                                        <input type="text" name="collecting_officer_name" id="collecting_officer_name" class="receipt-input" style="height: 30px; text-align: center; font-size: 18px;" value="<?= esc(old('collecting_officer_name', $collectorName)) ?>" required>
+                                        <input type="text" name="collecting_officer_name" id="collecting_officer_name" class="receipt-input" style="height: 30px; text-align: center; font-size: 18px;" value="<?= esc(old('collecting_officer_name', $collectorName)) ?>" readonly>
                                         <div style="text-align: center; font-size: 14px; margin-top: 5px;">COLLECTING OFFICER</div>
                                         <div class="collecting-sig-actions">
                                             <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-0" id="openCollectingSigBtn">
@@ -238,11 +295,12 @@
                                             <button type="button" class="btn btn-link text-danger btn-sm p-0 ms-1" id="clearCollectingSigBtn" style="display:none;" title="Remove signature">
                                                 <i class="bi bi-x-circle-fill fs-6"></i>
                                             </button>
+                                            <div class="small text-muted mt-2">Your saved signature is applied automatically.</div>
                                         </div>
                                     </div>
                                 </div>
                             </div>
-                            <input type="hidden" name="collecting_officer_signature" id="collecting_officer_signature" value="">
+                            <input type="hidden" name="collecting_officer_signature" id="collecting_officer_signature" value="<?= esc($collector_signature ?? '') ?>">
                         </div>
                         
                         <!-- Footer Note -->
@@ -634,6 +692,93 @@
     height: 100%;
 }
 
+/* ── MULTI-TICKET SELECTION ─────────────────────────────────── */
+.pay-batch-card {
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    background: #f8fafc;
+    padding: 16px 18px;
+    margin-bottom: 1rem;
+}
+.pay-batch-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+.pay-batch-title {
+    font-size: 1rem;
+    font-weight: 700;
+    margin: 0;
+    color: #0f172a;
+}
+.pay-batch-sub {
+    font-size: 0.8rem;
+    color: #64748b;
+    margin: 4px 0 0;
+}
+.pay-batch-total { text-align: right; }
+.pay-batch-total span {
+    display: block;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #64748b;
+}
+.pay-batch-total strong {
+    font-size: 1.35rem;
+    color: #15803d;
+}
+.pay-batch-list {
+    margin-top: 12px;
+    display: grid;
+    gap: 8px;
+}
+.pay-batch-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+    cursor: pointer;
+    margin: 0;
+}
+.pay-batch-item.is-fixed {
+    cursor: default;
+    background: #f1f5f9;
+}
+.pay-batch-item input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #15803d;
+}
+.pay-batch-ticket {
+    font-family: monospace;
+    font-weight: 700;
+    color: #0f172a;
+}
+.pay-batch-meta {
+    flex: 1;
+    color: #64748b;
+    font-size: 0.8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pay-batch-amount {
+    font-weight: 700;
+    color: #0f172a;
+    white-space: nowrap;
+}
+.pay-batch-empty {
+    font-size: 0.8rem;
+    color: #64748b;
+    padding: 6px 2px 0;
+}
+
 /* ── FORM ACTIONS ───────────────────────────────────────────── */
 .form-actions {
     margin-top: 1.5rem;
@@ -864,7 +1009,6 @@
 <script>
 (function () {
     // ── Collecting officer e-signature ──────────────────────────────
-    const STORAGE_KEY = 'collecting_sig_<?= (int) session()->get('id') ?>';
     const hiddenSig   = document.getElementById('collecting_officer_signature');
     const previewImg  = document.getElementById('collectingSigPreview');
     const placeholder = document.getElementById('collectingSigPlaceholder');
@@ -877,7 +1021,7 @@
     const uploadImg   = document.getElementById('collectingUploadPreview');
     let ctx = null, isDrawing = false, hasDrawn = false, uploadedData = '', bsModal = null;
 
-    function applySignature(dataUrl, remember) {
+    function applySignature(dataUrl) {
         if (!hiddenSig) return;
         hiddenSig.value = dataUrl;
         if (previewImg) {
@@ -887,9 +1031,6 @@
         if (placeholder) placeholder.style.display = 'none';
         if (clearBtn) clearBtn.style.display = 'inline-block';
         if (btnLabel) btnLabel.textContent = 'Change Signature';
-        if (remember) {
-            try { localStorage.setItem(STORAGE_KEY, dataUrl); } catch (e) { /* storage may be unavailable */ }
-        }
     }
 
     function clearSignature() {
@@ -901,7 +1042,6 @@
         if (placeholder) placeholder.style.display = 'inline';
         if (clearBtn) clearBtn.style.display = 'none';
         if (btnLabel) btnLabel.textContent = 'Sign Here';
-        try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* storage may be unavailable */ }
     }
 
     function getPos(e) {
@@ -1011,15 +1151,52 @@
             }
             dataUrl = canvas.toDataURL('image/png');
         }
-        applySignature(dataUrl, true);
+        applySignature(dataUrl);
         bsModal?.hide();
     });
 
-    // Reuse the officer's saved signature on this device, if any.
-    try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved && hiddenSig && !hiddenSig.value) applySignature(saved, false);
-    } catch (e) { /* storage may be unavailable */ }
+    // Apply the signature saved on the signed-in collector's account.
+    const savedSignature = hiddenSig ? hiddenSig.value.trim() : '';
+    if (savedSignature) {
+        applySignature(savedSignature);
+    }
+
+    // ── One OR, several tickets ──────────────────────────────────────
+    const mainTicketId = <?= json_encode((string) ($violation['ticket_id'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    const mainTotal    = <?= json_encode((float) ($violation['penalty_amount'] ?? 0)) ?>;
+    const batchChecks  = Array.from(document.querySelectorAll('.pay-batch-check'));
+    const batchTotalEl = document.getElementById('batchTotalDisplay');
+
+    function peso(value) {
+        return '₱' + value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function syncBatchSelection() {
+        const selected = new Set(batchChecks.filter(check => check.checked).map(check => check.dataset.ticket));
+        selected.add(mainTicketId);
+
+        let total = mainTotal;
+        batchChecks.forEach(check => {
+            if (check.checked) {
+                total += parseFloat(check.dataset.total || '0') || 0;
+            }
+        });
+
+        document.querySelectorAll('[data-ticket-line]').forEach(row => {
+            row.style.display = selected.has(row.dataset.ticketLine) ? '' : 'none';
+        });
+
+        const totalDisplay = document.getElementById('totalDisplay');
+        if (totalDisplay) {
+            totalDisplay.textContent = total.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+        if (batchTotalEl) {
+            batchTotalEl.textContent = peso(total);
+        }
+    }
+
+    batchChecks.forEach(check => check.addEventListener('change', syncBatchSelection));
+    syncBatchSelection();
 
     // Require a signature before the payment can be recorded.
     document.getElementById('paymentForm')?.addEventListener('submit', function (e) {
@@ -1038,20 +1215,5 @@
         }
     });
 })();
-
-// Auto-calculate TOTAL from amount rows
-function recalcTotal() {
-    const rows = document.querySelectorAll('.amount-row');
-    let sum = 0;
-    rows.forEach(r => {
-        const v = parseFloat(r.value);
-        if (!isNaN(v)) sum += v;
-    });
-    const display = document.getElementById('totalDisplay');
-    if (display) display.textContent = sum.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-document.querySelectorAll('.amount-row').forEach(input => {
-    input.addEventListener('input', recalcTotal);
-});
 </script>
 <?= $this->endSection() ?>

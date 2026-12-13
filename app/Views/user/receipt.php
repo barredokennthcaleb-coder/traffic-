@@ -261,6 +261,9 @@ try {
         <a href="<?= !empty($is_admin_receipt) ? base_url('penalties/history') : base_url('user/dashboard') ?>" class="btn btn-secondary btn-back-electric"><?= !empty($is_admin_receipt) ? 'Back to Payment History' : 'Back to Dashboard' ?></a>
         <div class="d-flex flex-wrap gap-2">
             <button onclick="window.print()" class="btn btn-primary"><i class="bi bi-printer"></i> Print Official Receipt</button>
+            <?php if (!empty($is_admin_receipt) && !empty($payment_receipt['paid_at']) && empty($payment_receipt['wet_signed_image'])): ?>
+                <a href="#wetProofCard" class="btn btn-warning"><i class="bi bi-camera"></i> Upload Wet-signed OR</a>
+            <?php endif; ?>
         </div>
     </div>
 </div>
@@ -330,14 +333,20 @@ try {
                 </tr>
             </thead>
             <tbody>
-                <?php foreach ($receiptLines as $index => $line): ?>
+                <?php $lastTicketId = null; ?>
+                <?php foreach ($receiptLines as $line): ?>
+                <?php
+                    $lineTicketId = trim((string) ($line['ticket_id'] ?? $violation['ticket_id'] ?? ''));
+                    $showTicket   = $lineTicketId !== $lastTicketId;
+                ?>
                 <tr>
                     <td class="col-nature">
-                        <?= esc($line['violation_type']) ?><?= $index === 0 ? ' - Ticket #' . esc($line['ticket_id'] ?? $violation['ticket_id']) : '' ?>
+                        <?= esc($line['violation_type']) ?><?= $showTicket && $lineTicketId !== '' ? ' - Ticket #' . esc($lineTicketId) : '' ?>
                     </td>
                     <td class="col-account"></td>
                     <td class="col-amount"><?= number_format((float) $line['penalty_amount'], 2) ?></td>
                 </tr>
+                <?php $lastTicketId = $lineTicketId; ?>
                 <?php endforeach; ?>
                 <?php for($i=0; $i<$blankRows; $i++): ?>
                 <tr>
@@ -424,6 +433,73 @@ try {
         </div>
     </div>
 </div>
+
+<?php if (!empty($is_admin_receipt) && !empty($payment_receipt['paid_at'])): ?>
+<div class="container-fluid pb-4 no-print" style="max-width: 750px; margin: 0 auto;">
+    <div class="card border-0 shadow-sm" id="wetProofCard">
+        <div class="card-body">
+            <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
+                <div>
+                    <h5 class="mb-1"><i class="bi bi-camera text-primary me-2"></i>Wet-signed OR</h5>
+                    <p class="text-muted mb-0">
+                        Print the OR, sign the hardcopy by hand, then upload a clear photo or scan.
+                    </p>
+                </div>
+                <?php if (!empty($payment_receipt['wet_signed_image'])): ?>
+                    <span class="badge bg-success fs-6"><i class="bi bi-check2-circle me-1"></i>Uploaded</span>
+                <?php else: ?>
+                    <span class="badge bg-danger fs-6"><i class="bi bi-exclamation-circle me-1"></i>Required</span>
+                <?php endif; ?>
+            </div>
+
+            <?php if (!empty($just_recorded) && empty($payment_receipt['wet_signed_image'])): ?>
+                <div class="alert alert-warning mt-3 mb-3">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Payment recorded. The print dialog should already be open. After signing the paper OR, upload its photo/scan below.
+                </div>
+            <?php endif; ?>
+
+            <?php if (!empty($payment_receipt['wet_signed_image'])): ?>
+                <div class="mt-3">
+                    <div class="small text-muted mb-2">
+                        Uploaded <?= !empty($payment_receipt['wet_signed_at']) ? esc(date('M d, Y h:i A', strtotime($payment_receipt['wet_signed_at']))) : '' ?>
+                    </div>
+                    <img src="<?= esc($payment_receipt['wet_signed_image'], 'attr') ?>"
+                         alt="Wet-signed Official Receipt"
+                         style="max-width: 100%; max-height: 360px; border: 1px solid #e2e8f0; border-radius: 10px;">
+                    <details class="mt-3">
+                        <summary class="small text-primary" style="cursor: pointer;">Replace this photo</summary>
+                        <form action="<?= base_url('penalties/wet-signatures/upload/' . (int) $payment_receipt['receipt_no']) ?>"
+                              method="post" enctype="multipart/form-data" class="mt-2">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="return_to" value="<?= esc('penalties/receipt/' . rawurlencode((string) ($violation['ticket_id'] ?? '')), 'attr') ?>">
+                            <div class="input-group">
+                                <input type="file" name="wet_signed_image"
+                                       class="form-control" accept="image/jpeg,image/png,image/webp" required>
+                                <button type="submit" class="btn btn-outline-primary">Replace</button>
+                            </div>
+                            <div class="form-text">JPG, PNG, or WebP. Maximum 6 MB.</div>
+                        </form>
+                    </details>
+                </div>
+            <?php else: ?>
+                <form action="<?= base_url('penalties/wet-signatures/upload/' . (int) $payment_receipt['receipt_no']) ?>"
+                      method="post" enctype="multipart/form-data" class="mt-3">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="return_to" value="<?= esc('penalties/receipt/' . rawurlencode((string) ($violation['ticket_id'] ?? '')), 'attr') ?>">
+                    <label for="wetSignedImage" class="form-label fw-semibold">Photo or scan of the signed OR</label>
+                    <input type="file" id="wetSignedImage" name="wet_signed_image"
+                           class="form-control" accept="image/jpeg,image/png,image/webp" required>
+                    <div class="form-text">JPG, PNG, or WebP. Maximum 6 MB.</div>
+                    <button type="submit" class="btn btn-primary mt-3">
+                        <i class="bi bi-upload me-1"></i> Upload Wet-signed OR
+                    </button>
+                </form>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <?= $this->endSection() ?>
 
