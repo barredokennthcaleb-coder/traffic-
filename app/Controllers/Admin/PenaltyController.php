@@ -343,8 +343,8 @@ class PenaltyController extends BaseController
             ]);
 
             return redirect()
-                ->to(base_url('penalties/receipt/' . rawurlencode($mainTicketId)) . '?print=1&upload=1')
-                ->with('success', 'Payment recorded. Print the OR, sign the hardcopy, then upload the wet-signed photo.');
+                ->to(base_url('penalties/receipt/' . rawurlencode($mainTicketId)) . '?print=1')
+                ->with('success', 'Payment recorded. Print the OR and sign the hardcopy.');
         }
 
         return redirect()->back()->withInput()->with('error', 'Failed to record payment. One of the selected tickets may already be paid, or they belong to different violators.');
@@ -432,9 +432,8 @@ class PenaltyController extends BaseController
             ->getRowArray();
 
         $paymentsQuery = $this->violationRecord
-            ->select('violations.*, ' . ViolatorRecord::officerNameSql() . ' as officer_name, GROUP_CONCAT(CONCAT(violation_type, \'::\', penalty_amount) SEPARATOR \'||\') as concatenated_violations, SUM(penalty_amount) as total_penalty_sum, SUM(points) as total_points_sum, MAX(rr.receipt_no) AS registry_receipt_no, MAX(rr.paid_at) AS receipt_paid_at, MAX(CASE WHEN rr.wet_signed_image IS NOT NULL AND rr.wet_signed_image <> \'\' THEN 1 ELSE 0 END) AS has_wet_proof')
+            ->select('violations.*, ' . ViolatorRecord::officerNameSql() . ' as officer_name, GROUP_CONCAT(CONCAT(violation_type, \'::\', penalty_amount) SEPARATOR \'||\') as concatenated_violations, SUM(penalty_amount) as total_penalty_sum, SUM(points) as total_points_sum')
             ->join('users', 'users.id = violations.officer_id', 'left')
-            ->join('receipt_registry rr', 'rr.receipt_number = violations.receipt_number', 'left')
             ->where('violations.status', 'Paid');
 
         if ($filterStart !== null) {
@@ -528,103 +527,9 @@ class PenaltyController extends BaseController
             'selected_month'  => $selectedMonth,
             'period_label'    => $periodLabel,
             'sort_by'         => $grouped ? 'driver' : 'date',
-            'pending_wet_proofs' => $this->violationRecord->getPendingWetSignatureCount(),
         ];
 
         return view('admin/penalties/history', $data);
-    }
-
-    public function wetSignatures()
-    {
-        $perPage = 15;
-        $total   = $this->violationRecord->getPendingWetSignatureCount();
-        $page    = max(1, (int) ($this->request->getGet('page') ?? 1));
-        if ($total > 0) {
-            $page = min($page, (int) ceil($total / $perPage));
-        }
-
-        $receipts = $this->violationRecord->getPendingWetSignatures($perPage, ($page - 1) * $perPage);
-
-        foreach ($receipts as $index => $receipt) {
-            $tickets = $this->violationRecord->getReceiptTickets((string) ($receipt['receipt_number'] ?? ''));
-            $receipts[$index]['tickets']      = $tickets;
-            $receipts[$index]['first_ticket'] = $tickets[0] ?? '';
-        }
-
-        $pager = service('pager');
-        $pager->store('wet_signatures', $page, $perPage, $total, 0);
-
-        return view('admin/penalties/wet_signatures', [
-            'title'         => 'Wet-signed ORs',
-            'receipts'      => $receipts,
-            'pager'         => $pager,
-            'pending_count' => $total,
-        ]);
-    }
-
-    public function uploadWetSignature($receiptNo = null)
-    {
-        $receiptNo = (int) $receiptNo;
-        $target    = $this->wetProofRedirectTarget();
-        $db = \Config\Database::connect();
-
-        $registry = $db->table('receipt_registry')
-            ->where('receipt_no', $receiptNo)
-            ->get()
-            ->getRowArray();
-
-        if (! $registry || empty($registry['paid_at'])) {
-            return redirect()->to($target)->with('error', 'This receipt is not waiting for a wet-signed copy.');
-        }
-
-        $file = $this->request->getFile('wet_signed_image');
-        if (! $file || ! $file->isValid() || $file->hasMoved()) {
-            return redirect()->to($target)->with('error', 'Choose a photo or scan of the wet-signed OR.');
-        }
-
-        if ($file->getSize() > 6 * 1024 * 1024) {
-            return redirect()->to($target)->with('error', 'The wet-signed photo must be 6 MB or smaller.');
-        }
-
-        $mime = strtolower((string) $file->getMimeType());
-        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) {
-            return redirect()->to($target)->with('error', 'Upload a JPG, PNG, or WebP photo/scan.');
-        }
-
-        $tempPath = $file->getTempName();
-        if (@getimagesize($tempPath) === false) {
-            return redirect()->to($target)->with('error', 'The uploaded file is not a readable image.');
-        }
-
-        $bytes = file_get_contents($tempPath);
-        if ($bytes === false || $bytes === '') {
-            return redirect()->to($target)->with('error', 'The uploaded image could not be read.');
-        }
-
-        $saved = $this->violationRecord->saveWetSignature(
-            $receiptNo,
-            'data:' . $mime . ';base64,' . base64_encode($bytes)
-        );
-
-        if (! $saved) {
-            return redirect()->to($target)->with('error', 'Could not save the wet-signed copy. Please try again.');
-        }
-
-        return redirect()->to($target)->with('success', 'Wet-signed OR uploaded. The payment record is complete.');
-    }
-
-    /**
-     * Keep receipt uploads on the receipt (without auto-print) and queue uploads
-     * on the queue. Only admin proof paths are accepted as return targets.
-     */
-    private function wetProofRedirectTarget(): string
-    {
-        $returnTo = trim((string) ($this->request->getPost('return_to') ?? ''));
-        if ($returnTo !== '' && preg_match('#^penalties/(?:receipt/[A-Za-z0-9%_.~-]+|wet-signatures)$#', $returnTo) === 1) {
-            return base_url($returnTo);
-        }
-
-        return base_url('penalties/wet-signatures');
     }
 
     public function reverse($id = null)
@@ -635,7 +540,6 @@ class PenaltyController extends BaseController
             return redirect()->to(base_url('penalties/history'))->with('error', 'Violation not found or not in Paid status.');
         }
 
-        $receiptNumber = trim((string) ($violation['receipt_number'] ?? ''));
         $updateData = [
             'status'                       => 'Pending',
             'paid_date'                    => null,
@@ -655,8 +559,6 @@ class PenaltyController extends BaseController
         }
 
         if ($reversed) {
-            $this->releaseReceiptProofIfUnused($receiptNumber);
-
             return redirect()->to(base_url('penalties/history'))->with('success', 'Payment has been reversed and ticket is now Pending.');
         }
 
@@ -692,10 +594,6 @@ class PenaltyController extends BaseController
             'infractions'      => $infractions,
             'is_admin_receipt' => true,
             'auto_print'       => $this->request->getGet('print') === '1',
-            'just_recorded'    => $this->request->getGet('upload') === '1',
-            'payment_receipt'  => $receiptNumber !== ''
-                ? $this->violationRecord->getReceiptRegistryByNumber($receiptNumber)
-                : null,
         ]);
     }
 
@@ -904,7 +802,6 @@ class PenaltyController extends BaseController
         }
 
         $violatorId   = (int) ($violation['violator_id'] ?? 0);
-        $receiptNumber = trim((string) ($violation['receipt_number'] ?? ''));
         $deleted      = false;
 
         if (!empty($violation['ticket_id'])) {
@@ -915,7 +812,6 @@ class PenaltyController extends BaseController
 
         if ($deleted) {
             $this->violatorModel->pruneIfOrphan($violatorId);
-            $this->releaseReceiptProofIfUnused($receiptNumber);
 
             return redirect()->to($redirectUrl)->with('success', 'Violation ticket deleted successfully.');
         }
@@ -935,48 +831,6 @@ class PenaltyController extends BaseController
             'signature_image' => $signature,
             'updated_at'      => date('Y-m-d H:i:s'),
         ]);
-    }
-
-    /**
-     * A reversed/deleted payment no longer needs its wet-signed proof. Keep the
-     * OR number reserved but clear the receipt header so it drops out of the
-     * proof queue.
-     */
-    private function releaseReceiptProofIfUnused(string $receiptNumber): void
-    {
-        $receiptNumber = trim($receiptNumber);
-        if ($receiptNumber === '') {
-            return;
-        }
-
-        $db = \Config\Database::connect();
-        if (! $db->tableExists('receipt_registry')) {
-            return;
-        }
-
-        $stillPaid = $db->table('violations')
-            ->where('receipt_number', $receiptNumber)
-            ->where('status', 'Paid')
-            ->countAllResults();
-
-        if ($stillPaid > 0) {
-            return;
-        }
-
-        $db->table('receipt_registry')
-            ->where('receipt_number', $receiptNumber)
-            ->update([
-                'collector_id'         => null,
-                'collector_name'       => null,
-                'collector_signature'  => null,
-                'payment_method'       => null,
-                'total_amount'         => null,
-                'remarks'              => null,
-                'paid_at'              => null,
-                'wet_signed_image'     => null,
-                'wet_signed_at'        => null,
-                'updated_at'           => date('Y-m-d H:i:s'),
-            ]);
     }
 
     public function search()

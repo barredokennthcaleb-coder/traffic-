@@ -6,10 +6,11 @@ use CodeIgniter\Database\Migration;
 
 /**
  * Keeps the collector e-signature on the account and stores the receipt header
- * (collector, payment method, total, wet-signed proof) on the OR registry.
+ * (collector, payment method, total) on the OR registry.
  *
  * One OR can now cover several tickets, so the receipt-level details live in
- * `receipt_registry` instead of being repeated per violation row.
+ * `receipt_registry` instead of being repeated per violation row. The legacy
+ * wet-signed photo columns are kept so existing evidence is never dropped.
  */
 class AddPaymentReceiptDetails extends Migration
 {
@@ -82,7 +83,7 @@ class AddPaymentReceiptDetails extends Migration
             }
         }
 
-        // History joins on receipt_number; the proof queue filters paid_at.
+        // Receipt lookups use receipt_number; paid_at stays for audit queries.
         $this->addIndex('receipt_registry', 'receipt_registry_receipt_number', ['receipt_number']);
         $this->addIndex('receipt_registry', 'receipt_registry_paid_at', ['paid_at']);
     }

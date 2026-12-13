@@ -36,12 +36,6 @@
                     <option value="date" <?= ($view_mode ?? 'grouped') === 'flat' ? 'selected' : '' ?>>Latest paid</option>
                 </select>
             </div>
-            <a href="<?= base_url('penalties/wet-signatures') ?>" class="btn btn-sm btn-outline-danger text-nowrap">
-                <i class="bi bi-camera me-1"></i> Wet-signed ORs
-                <?php if (!empty($pending_wet_proofs)): ?>
-                    <span class="badge bg-danger ms-1"><?= (int) $pending_wet_proofs ?></span>
-                <?php endif; ?>
-            </a>
         </div>
         <div class="ht-header-back">
             <a href="<?= base_url('penalties') ?>" class="ht-btn-back btn-back-electric">
@@ -278,19 +272,6 @@
                                                                 <i class="bi bi-pencil"></i>
                                                             </button>
                                                         </div>
-                                                        <?php if (!empty($p['receipt_paid_at'])): ?>
-                                                            <div class="mt-1">
-                                                                <?php if (!empty($p['has_wet_proof'])): ?>
-                                                                    <a href="<?= base_url('penalties/receipt/' . rawurlencode((string) ($p['ticket_id'] ?? ''))) ?>" class="badge bg-success text-decoration-none" title="View wet-signed OR">
-                                                                        <i class="bi bi-check2-circle me-1"></i>Wet-signed
-                                                                    </a>
-                                                                <?php else: ?>
-                                                                    <a href="<?= base_url('penalties/receipt/' . rawurlencode((string) ($p['ticket_id'] ?? ''))) ?>?upload=1" class="badge bg-danger text-decoration-none">
-                                                                        <i class="bi bi-camera me-1"></i>Upload wet copy
-                                                                    </a>
-                                                                <?php endif; ?>
-                                                            </div>
-                                                        <?php endif; ?>
                                                     </td>
                                                     <td data-label="Violations">
                                                         <div class="ht-violations">
@@ -418,19 +399,6 @@
                                             <i class="bi bi-pencil"></i>
                                         </button>
                                     </div>
-                                    <?php if (!empty($p['receipt_paid_at'])): ?>
-                                        <div class="mt-1">
-                                            <?php if (!empty($p['has_wet_proof'])): ?>
-                                                <a href="<?= base_url('penalties/receipt/' . rawurlencode((string) ($p['ticket_id'] ?? ''))) ?>" class="badge bg-success text-decoration-none" title="View wet-signed OR">
-                                                    <i class="bi bi-check2-circle me-1"></i>Wet-signed
-                                                </a>
-                                            <?php else: ?>
-                                                <a href="<?= base_url('penalties/receipt/' . rawurlencode((string) ($p['ticket_id'] ?? ''))) ?>?upload=1" class="badge bg-danger text-decoration-none">
-                                                    <i class="bi bi-camera me-1"></i>Upload wet copy
-                                                </a>
-                                            <?php endif; ?>
-                                        </div>
-                                    <?php endif; ?>
                                 </td>
                                 <td data-label="Driver">
                                     <div class="ht-driver-name"><?= esc($dName) ?></div>

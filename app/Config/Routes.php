@@ -129,8 +129,6 @@ $routes->group('', ['filter' => 'admin'], function($routes) {
     $routes->post('penalties/cancel/(:num)', 'Admin\PenaltyController::cancel/$1');
     $routes->post('penalties/delete/(:num)', 'Admin\PenaltyController::delete/$1');
     $routes->get('penalties/history', 'Admin\PenaltyController::history');
-    $routes->get('penalties/wet-signatures', 'Admin\PenaltyController::wetSignatures');
-    $routes->post('penalties/wet-signatures/upload/(:num)', 'Admin\PenaltyController::uploadWetSignature/$1');
     $routes->get('penalties/receipt/(:segment)', 'Admin\PenaltyController::receipt/$1');
     $routes->post('penalties/receipt/update/(:num)', 'Admin\PenaltyController::updateReceiptNumber/$1');
     $routes->post('penalties/reverse/(:num)', 'Admin\PenaltyController::reverse/$1');
