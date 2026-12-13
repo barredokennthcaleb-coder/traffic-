@@ -361,6 +361,14 @@ class ViolatorRecord extends Model
             'updated_at',
         ]));
 
+        // A deployment that predates the receipt-header migration can still
+        // reserve the OR: the header is already stored on the violations rows.
+        $details = array_filter(
+            $details,
+            fn (string $column): bool => $this->db->fieldExists($column, 'receipt_registry'),
+            ARRAY_FILTER_USE_KEY
+        );
+
         // Re-using this ticket's own OR (for example after a reversal) is not a
         // conflict: the registry already records it against the same citation.
         $existing = $this->db->table('receipt_registry')
