@@ -385,8 +385,7 @@ try {
                 </tr>
                 <?php endfor; ?>
                 <tr class="total-row">
-                    <td class="col-nature" style="letter-spacing: 5px; text-align: center;">T O T A L</td>
-                    <td class="col-account"></td>
+                    <td class="col-nature" colspan="2" style="letter-spacing: 5px; text-align: center;">T O T A L</td>
                     <td class="col-amount" style="position: relative;">
                         <span style="position: absolute; left: 12px; font-weight: normal;">₱</span>
                         <?= number_format($receiptTotal, 2) ?>
