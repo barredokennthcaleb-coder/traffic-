@@ -1083,11 +1083,13 @@ class ViolatorRecord extends Model
                 if (($row['status'] ?? '') === 'Pending') {
                     $pendingRows[] = $row;
                     $ticketHasPending[$ticketId] = true;
-                }
 
-                // Keep 0 in the set so a legacy/no-violator ticket cannot be
-                // mixed with an identified violator on the same OR.
-                $violatorIds[(int) ($row['violator_id'] ?? 0)] = true;
+                    // Keep 0 in the set so a legacy/no-violator ticket cannot be
+                    // mixed with an identified violator on the same OR. Only
+                    // rows being paid count; a cancelled sibling may carry a
+                    // stale violator id and must not block the receipt.
+                    $violatorIds[(int) ($row['violator_id'] ?? 0)] = true;
+                }
             }
 
             foreach ($ticketIds as $ticketId) {
