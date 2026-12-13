@@ -186,9 +186,9 @@ class PenaltyController extends BaseController
 
         $collectorId = (int) (session()->get('id') ?? 0);
         $collectorSignature = '';
-        if ($collectorId > 0) {
-            $signatureRow = \Config\Database::connect()
-                ->table('users')
+        $db = \Config\Database::connect();
+        if ($collectorId > 0 && $db->fieldExists('signature_image', 'users')) {
+            $signatureRow = $db->table('users')
                 ->select('signature_image')
                 ->where('id', $collectorId)
                 ->get()
@@ -795,6 +795,10 @@ class PenaltyController extends BaseController
         }
 
         $db = \Config\Database::connect();
+        if (! $db->fieldExists('signature_image', 'users')) {
+            return; // Older/restored schema; migrations add this optional column.
+        }
+
         $db->table('users')->where('id', $userId)->update([
             'signature_image' => $signature,
             'updated_at'      => date('Y-m-d H:i:s'),

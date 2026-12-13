@@ -1180,6 +1180,10 @@ class ViolatorRecord extends Model
 
     public function getNextOrcrNumber()
     {
+        if (! $this->db->tableExists('orcr_sequences')) {
+            return null;
+        }
+
         $sequence = $this->db->table('orcr_sequences')
             ->select('last_number, number_width')
             ->where('id', 1)
