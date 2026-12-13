@@ -349,6 +349,16 @@ class ViolatorRecord extends Model
             return true;
         }
 
+        // Re-using this ticket's own OR (for example after a reversal) is not a
+        // conflict: the registry already records it against the same citation.
+        $existing = $this->db->table('receipt_registry')
+            ->where('receipt_no', (int) $number)
+            ->get()
+            ->getRowArray();
+        if ($existing) {
+            return trim((string) ($existing['ticket_id'] ?? '')) === $ticketId;
+        }
+
         try {
             return $this->db->table('receipt_registry')->insert([
                 'receipt_no'     => (int) $number,
@@ -996,7 +1006,24 @@ class ViolatorRecord extends Model
             ? 'CAST(receipt_number AS UNSIGNED)'
             : 'CAST(receipt_number AS INTEGER)';
 
-        return $query->where($numericReceiptColumn . ' =', $number, false)->countAllResults() > 0;
+        if ($query->where($numericReceiptColumn . ' =', $number, false)->countAllResults() > 0) {
+            return true;
+        }
+
+        // A receipt stays reserved in the registry even when its payment is
+        // reversed or its ticket is deleted, so the suggestions must skip it.
+        if ($this->db->tableExists('receipt_registry')) {
+            $registry = $this->db->table('receipt_registry')->where('receipt_no', $number);
+            if (! empty($violation['ticket_id'])) {
+                $registry->where('ticket_id !=', (string) $violation['ticket_id']);
+            }
+
+            if ($registry->countAllResults() > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function cancelViolation($id)
