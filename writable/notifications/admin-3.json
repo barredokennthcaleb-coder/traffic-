@@ -8,7 +8,16 @@
     ],
     "muted": [],
     "seen": [
-        "violation.record.114"
+        "violation.record.114",
+        "security.backup-password-used.9d6d11b3b6e5ae6ff940",
+        "payment.record.114",
+        "payment.record.95",
+        "payment.record.94",
+        "payment.record.87",
+        "payment.record.81",
+        "payment.record.79",
+        "payment.record.77",
+        "payment.record.75"
     ],
     "unread": []
 }
