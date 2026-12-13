@@ -284,18 +284,18 @@
                                     <div style="flex:1; text-align: center;">
                                         <div class="collecting-sig-box">
                                             <img id="collectingSigPreview" src="" alt="Collecting officer e-signature">
-                                            <span id="collectingSigPlaceholder">E-signature not yet applied</span>
+                                            <span id="collectingSigPlaceholder">Optional — sign the printed OR by hand</span>
                                         </div>
                                         <input type="text" name="collecting_officer_name" id="collecting_officer_name" class="receipt-input" style="height: 30px; text-align: center; font-size: 18px;" value="<?= esc(old('collecting_officer_name', $collectorName)) ?>" readonly>
                                         <div style="text-align: center; font-size: 14px; margin-top: 5px;">COLLECTING OFFICER</div>
                                         <div class="collecting-sig-actions">
                                             <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-0" id="openCollectingSigBtn">
-                                                <i class="bi bi-pen-fill me-1"></i><span id="collectingSigBtnLabel">Sign Here</span>
+                                                <i class="bi bi-pen-fill me-1"></i><span id="collectingSigBtnLabel">Add E-Signature</span>
                                             </button>
                                             <button type="button" class="btn btn-link text-danger btn-sm p-0 ms-1" id="clearCollectingSigBtn" style="display:none;" title="Remove signature">
                                                 <i class="bi bi-x-circle-fill fs-6"></i>
                                             </button>
-                                            <div class="small text-muted mt-2">Your saved signature is applied automatically.</div>
+                                            <div class="small text-muted mt-2">Optional. Your saved signature is applied automatically; leave blank to sign the printed OR by hand.</div>
                                         </div>
                                     </div>
                                 </div>
@@ -1041,7 +1041,7 @@
         }
         if (placeholder) placeholder.style.display = 'inline';
         if (clearBtn) clearBtn.style.display = 'none';
-        if (btnLabel) btnLabel.textContent = 'Sign Here';
+        if (btnLabel) btnLabel.textContent = 'Add E-Signature';
     }
 
     function getPos(e) {
@@ -1198,16 +1198,8 @@
     batchChecks.forEach(check => check.addEventListener('change', syncBatchSelection));
     syncBatchSelection();
 
-    // Require a signature before the payment can be recorded.
-    document.getElementById('paymentForm')?.addEventListener('submit', function (e) {
-        if (!hiddenSig || !hiddenSig.value) {
-            e.preventDefault();
-            const btn = document.getElementById('submitBtn');
-            if (btn) { btn.disabled = false; }
-            Swal.fire({ icon: 'warning', title: 'Signature required', text: 'Please apply the collecting officer e-signature before recording the payment.' });
-            openSignatureModal();
-            return;
-        }
+    // The e-signature is optional; the printed OR can be signed by hand.
+    document.getElementById('paymentForm')?.addEventListener('submit', function () {
         const btn = document.getElementById('submitBtn');
         if (btn) {
             btn.disabled = true;

@@ -214,7 +214,7 @@ class PenaltyController extends BaseController
             'payment_method'               => 'required|in_list[Cash,Check,Money Order]',
             'remarks'                      => 'permit_empty|max_length[500]',
             'collecting_officer_name'      => 'required|max_length[255]',
-            'collecting_officer_signature' => 'required|max_length[5000000]',
+            'collecting_officer_signature' => 'permit_empty|max_length[5000000]',
         ];
 
         if (! $this->validate($rules)) {
@@ -228,13 +228,14 @@ class PenaltyController extends BaseController
         $collectingOfficerName      = preg_replace('/\s+/', ' ', trim((string) $this->request->getPost('collecting_officer_name')));
         $collectingOfficerSignature = trim((string) $this->request->getPost('collecting_officer_signature'));
 
-        // Only accept an image data URL produced by the signature pad/uploader,
-        // never arbitrary posted markup that could be echoed on the receipt.
+        // The e-signature is optional; the printed OR can be signed by hand.
+        // If one is supplied, only accept an image data URL produced by the
+        // signature pad/uploader, never arbitrary posted markup.
         if (
-            $collectingOfficerSignature === ''
-            || preg_match('/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+\/=\s]+$/', $collectingOfficerSignature) !== 1
+            $collectingOfficerSignature !== ''
+            && preg_match('/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+\/=\s]+$/', $collectingOfficerSignature) !== 1
         ) {
-            return redirect()->back()->withInput()->with('error', 'Please apply the collecting officer e-signature before recording the payment.');
+            return redirect()->back()->withInput()->with('error', 'The collecting officer e-signature is invalid. Clear it and try again, or leave it blank to sign the printed OR by hand.');
         }
 
         $violation = $this->violationRecord->find($violationId);
