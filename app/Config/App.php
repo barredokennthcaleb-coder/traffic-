@@ -135,6 +135,9 @@ class App extends BaseConfig
      * The default timezone that will be used in your application to display
      * dates with the date helper, and can be retrieved through app_timezone()
      *
+     * System timestamps are stored on this same clock. Changing it again needs
+     * a database timestamp migration, or every saved time will shift.
+     *
      * @see https://www.php.net/manual/en/timezones.php for list of timezones
      *      supported by PHP.
      */
