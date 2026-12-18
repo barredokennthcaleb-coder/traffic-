@@ -300,20 +300,39 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
             border-color: rgba(52, 211, 153, 0.8) !important;
         }
 
-        .table-glass thead th {
-            background: rgba(15, 23, 42, 0.9) !important;
-            color: #94a3b8 !important;
-            font-size: 0.78rem;
+        /* The Official Receipt number issued when a citation was paid. It uses
+           the cashier's OR red, in the lighter tone that stays legible on the
+           dark portal, and is centred under its own header so it never reads
+           as part of the Status column. */
+        .lookup-or-head,
+        .lookup-or-cell {
+            text-align: center;
+        }
+
+        .lookup-or {
+            color: #f87171;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.95rem;
             font-weight: 700;
-            text-transform: uppercase;
-            letter-spacing: 0.05em;
-            padding: 1rem;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            letter-spacing: 0.04em;
             white-space: nowrap;
         }
 
+        .table-glass thead th {
+            background: rgba(15, 23, 42, 0.9) !important;
+            color: #94a3b8 !important;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 1rem 0.75rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            line-height: 1.3;
+            white-space: normal;
+        }
+
         .table-glass tbody td {
-            padding: 1rem;
+            padding: 1rem 0.75rem;
             border-bottom: 1px solid rgba(255, 255, 255, 0.05);
             vertical-align: middle;
             background-color: transparent !important;
@@ -342,8 +361,8 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
             text-align: center;
         }
 
-        /* Every offense on a ticket, priced on its own line so the reader can
-           see how the Fine Amount column adds up. */
+        /* Every offense on a ticket sits on its own line; the ticket's total
+           fine is stated once in the Fine Amount column next to it. */
         .violation-breakdown {
             list-style: none;
             margin: 0;
@@ -351,56 +370,39 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
         }
 
         .violation-breakdown li {
-            display: flex;
-            align-items: baseline;
-            gap: 0.6rem;
             padding: 0.15rem 0;
             font-size: 0.84rem;
             line-height: 1.4;
         }
 
         .violation-breakdown .vb-name {
-            display: flex;
-            align-items: baseline;
-            gap: 0.5rem;
-            flex: 1 1 auto;
-            min-width: 0;
             color: #e2e8f0;
         }
 
-        /* A dotted leader runs from the name to its price, so each amount
-           reads as belonging to its own offense instead of to the row. It is a
-           flex item of the name itself, so it fills the leftover space instead
-           of taking a line of its own. */
-        .violation-breakdown .vb-name::after {
-            content: '';
-            flex: 1 1 auto;
-            min-width: 1.25rem;
-            border-bottom: 1px dotted rgba(255, 255, 255, 0.22);
-            transform: translateY(-0.28em);
-        }
-
+        /* The fine for that offense sits at the bottom of its entry, under the
+           name, so a wrapped violation name can never separate it from its
+           price. */
         .violation-breakdown .vb-amount {
-            flex: 0 0 auto;
-            font-weight: 700;
+            display: block;
+            margin-top: 0.15rem;
             color: #a7f3d0;
+            font-size: 0.78rem;
+            font-weight: 700;
             font-variant-numeric: tabular-nums;
             white-space: nowrap;
         }
 
-        /* The Violation Type header carries both labels: the offense names sit
-           on the left, the fines on the right edge of the same column, so each
-           price reads as that offense's fine. */
-        .lookup-th-pair {
-            display: flex;
-            align-items: baseline;
-            justify-content: space-between;
-            gap: 0.6rem;
-        }
-
-        .lookup-th-pair span:last-child {
+        /* The ticket's total fine, right-aligned under its own header. */
+        .lookup-fine-head,
+        .lookup-fine-cell {
             text-align: right;
             white-space: nowrap;
+        }
+
+        .lookup-fine {
+            color: #a7f3d0;
+            font-weight: 700;
+            font-size: 0.9rem;
         }
 
         /* Sanction highlighting: only the sanction badge carries colour. A
@@ -650,18 +652,14 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                 color: #94a3b8;
                 margin-bottom: 2px;
             }
-            /* The offense list keeps its own line: name and price on one
-               row each, with the price never wrapping away from its name. */
+            /* The offense list keeps its own line, one offense per row. */
             .violation-breakdown li {
                 font-size: 0.8rem;
-                gap: 0.5rem;
             }
             .violation-breakdown .vb-name {
                 display: block;
-                flex: 1 1 auto;
                 min-width: 0;
             }
-            .violation-breakdown .vb-name::after { display: none; }
             /* The grand total is not a data column, so it does not take the
                card treatment the record rows do. */
             .lookup-table tfoot,
@@ -692,8 +690,9 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
             .lookup-table td[data-label="Plate Number"]   { order: 4; }
             .lookup-table td[data-label="MTOP #"]         { order: 5; }
             .lookup-table td[data-label="Violation Type"] { order: 6; }
-            .lookup-table td[data-label="Date & Time"]    { order: 7; }
-            .lookup-table td[data-label="Status"] .small  { display: block; }
+            .lookup-table td[data-label="Fine Amount"]    { order: 7; }
+            .lookup-table td[data-label="Date & Time"]    { order: 8; }
+            .lookup-table td[data-label="OR #"]           { order: 9; }
             /* The name is the most human part of the card, so it reads larger
                than a detail line and sits directly under the ticket number. */
             .lookup-person {
@@ -1003,12 +1002,14 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                         <div class="table-responsive">
                             <table class="table align-middle lookup-table">
                                 <colgroup>
-                                    <col style="width: 15%">
+                                    <col style="width: 13%">
                                     <col style="width: 12%">
+                                    <col style="width: 8%">
+                                    <col style="width: 13%">
+                                    <col style="width: 16%">
                                     <col style="width: 11%">
-                                    <col style="width: 18%">
-                                    <col style="width: 26%">
                                     <col style="width: 10%">
+                                    <col style="width: 9%">
                                     <col style="width: 8%">
                                 </colgroup>
                                 <thead>
@@ -1017,14 +1018,11 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                                         <th>Plate Number</th>
                                         <th>MTOP #</th>
                                         <th class="lookup-name-head">Name</th>
-                                        <th>
-                                            <div class="lookup-th-pair">
-                                                <span>Violation Type</span>
-                                                <span>Fine Amount</span>
-                                            </div>
-                                        </th>
-                                        <th>Date & Time</th>
+                                        <th>Violation Type</th>
+                                        <th class="lookup-fine-head">Fine Amount</th>
+                                        <th>Date &amp; Time</th>
                                         <th>Status</th>
+                                        <th class="lookup-or-head" title="Official Receipt number">OR #</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1128,9 +1126,10 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                                             </td>
                                             <td data-label="Violation Type">
                                                 <?php
-                                                    // Every offense on this ticket, each with its own fine, so the
-                                                    // reader can see how the ticket total was built. The plain list
-                                                    // stays as the fallback for a row without the pairing.
+                                                    // Each offense carries its own fine underneath its
+                                                    // name, so the price stays tied to the violation
+                                                    // even when the name wraps. The ticket total remains
+                                                    // in the Fine Amount column.
                                                     $breakdown = $r['breakdown'] ?? [];
                                                 ?>
                                                 <?php if ($breakdown !== []): ?>
@@ -1138,7 +1137,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                                                         <?php foreach ($breakdown as $offense): ?>
                                                             <li>
                                                                 <span class="vb-name"><?= esc($offense['type']) ?></span>
-                                                                <span class="vb-amount">₱<?= number_format($offense['amount'], 2) ?></span>
+                                                                <span class="vb-amount">₱<?= number_format((float) $offense['amount'], 2) ?></span>
                                                             </li>
                                                         <?php endforeach; ?>
                                                     </ul>
@@ -1154,6 +1153,9 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                                                     <small class="text-white-50"><i class="bi bi-geo-alt me-1"></i><?= esc($r['location']) ?></small>
                                                 <?php endif; ?>
                                             </td>
+                                            <td class="lookup-fine-cell" data-label="Fine Amount">
+                                                <span class="lookup-fine">₱<?= number_format((float) ($r['penalty_amount'] ?? 0), 2) ?></span>
+                                            </td>
                                             <td data-label="Date &amp; Time">
                                                 <div class="text-light small"><?= esc(date('M d, Y', strtotime($r['violation_date'] ?? $r['created_at']))) ?></div>
                                                 <small class="text-white-50"><?= esc(date('h:i A', strtotime($r['violation_date'] ?? $r['created_at']))) ?></small>
@@ -1168,8 +1170,12 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                                                         <i class="bi bi-hourglass-split me-1"></i>PENDING
                                                     <?php endif; ?>
                                                 </span>
+                                            </td>
+                                            <td class="lookup-or-cell" data-label="OR #">
                                                 <?php if ($st === 'paid' && !empty($r['receipt_number'])): ?>
-                                                    <div class="small text-white-50 mt-1" style="font-size:0.72rem" title="Official Receipt (OR) number">OR (Official Receipt) #: <?= esc($r['receipt_number']) ?></div>
+                                                    <span class="lookup-or" title="Official Receipt (OR) number"><?= esc($r['receipt_number']) ?></span>
+                                                <?php else: ?>
+                                                    <span class="text-white-50">&mdash;</span>
                                                 <?php endif; ?>
                                             </td>
                                         </tr>
@@ -1177,7 +1183,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                                 </tbody>
                                 <tfoot>
                                     <tr class="lookup-total-row">
-                                        <td colspan="7" data-label="Total">
+                                        <td colspan="9" data-label="Total">
                                             <div class="lookup-total-inner">
                                                 <span class="lookup-total-label">
                                                     <i class="bi bi-calculator me-2"></i>Total Pending
@@ -1215,7 +1221,7 @@ $lkIsMatch = static fn (string $value, string $term): bool => $term !== ''
                         <?php if (!empty($hasSanctionedDriver)): ?>
                             <div class="lookup-sanction-legend">
                                 <i class="bi bi-shield-exclamation"></i>
-                                <span>Badges flag the sanction on file: <strong style="color:#fcd34d;">amber</strong> = 2nd sanction, <strong style="color:#f87171;">red</strong> = 3 or more sanctions. Only pending balances are totaled.</span>
+                                <span>Badges flag the sanction on file: <strong style="color:#fcd34d;">amber</strong> = 2nd sanction, <strong style="color:#f87171;">red</strong> = 3 or more sanctions, counted across the driver's whole citation history. Only pending balances are totaled.</span>
                             </div>
                         <?php endif; ?>
                     </div>

@@ -13,6 +13,7 @@ $routes->post('login', 'AuthController::loginPost');
 $routes->get('register', 'AuthController::register');
 $routes->post('register', 'AuthController::registerPost');
 $routes->post('logout', 'AuthController::logout');
+$routes->get('csrf-token', 'AuthController::csrfToken');
 
 // Google Sign-In (existing accounts only; never creates users)
 $routes->get('auth/google', 'GoogleAuthController::start');
@@ -120,6 +121,23 @@ $routes->group('', ['filter' => 'admin'], function($routes) {
     $routes->post('settings/backup/run-auto', 'Admin\BackupController::runAuto');
     $routes->post('settings/backup/restore', 'Admin\BackupController::restore');
 
+    // Cashier: look up a printed TCT number, then collect every pending
+    // transaction for that violator.
+    $routes->get('cashier', 'Admin\PenaltyController::cashier');
+    $routes->get('cashier/pending', 'Admin\PenaltyController::cashierPending');
+    $routes->get('cashier/pending/next', 'Admin\PenaltyController::nextPending');
+    $routes->post('cashier/pending/delete/(:num)', 'Admin\PenaltyController::delete/$1');
+    $routes->get('cashier/process/(:num)', 'Admin\PenaltyController::cashierProcess/$1');
+    // OR booklets/series: one active range feeds the Cashier's OR number.
+    $routes->get('cashier/series', 'Admin\PenaltyController::orSeries');
+    $routes->post('cashier/series', 'Admin\PenaltyController::storeOrSeries');
+    $routes->post('cashier/series/update/(:num)', 'Admin\PenaltyController::updateOrSeries/$1');
+    $routes->post('cashier/series/toggle/(:num)', 'Admin\PenaltyController::toggleOrSeries/$1');
+    $routes->post('cashier/series/delete/(:num)', 'Admin\PenaltyController::deleteOrSeries/$1');
+    // One booklet's claimed numbers.
+    $routes->get('cashier/series/(:num)/issued', 'Admin\PenaltyController::orSeriesIssued/$1');
+    $routes->get('cashier/official-or', 'Admin\PenaltyController::officialOr');
+
     // Penalty & Payment Routes
     $routes->get('penalties', 'Admin\PenaltyController::index');
     $routes->get('penalties/all', 'Admin\PenaltyController::all');
@@ -129,6 +147,8 @@ $routes->group('', ['filter' => 'admin'], function($routes) {
     $routes->post('penalties/cancel/(:num)', 'Admin\PenaltyController::cancel/$1');
     $routes->post('penalties/delete/(:num)', 'Admin\PenaltyController::delete/$1');
     $routes->get('penalties/history', 'Admin\PenaltyController::history');
+    // Legacy OR-register URL; it now redirects to Payment History.
+    $routes->get('penalties/receipts', 'Admin\PenaltyController::receipts');
     $routes->get('penalties/receipt/(:segment)', 'Admin\PenaltyController::receipt/$1');
     $routes->post('penalties/receipt/update/(:num)', 'Admin\PenaltyController::updateReceiptNumber/$1');
     $routes->post('penalties/reverse/(:num)', 'Admin\PenaltyController::reverse/$1');

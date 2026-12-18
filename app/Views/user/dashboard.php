@@ -18,7 +18,7 @@
                             <p class="text-muted mb-0">Role: <span class="badge bg-info text-dark text-uppercase"><?= esc($role) ?></span></p>
                         </div>
                         <div>
-                            <form method="post" action="<?= base_url('logout') ?>" class="m-0">
+                            <form method="post" action="<?= base_url('logout') ?>" class="m-0" data-logout-form>
                                 <?= csrf_field() ?>
                                 <button type="submit" class="btn btn-outline-danger">
                                     <i class="bi bi-box-arrow-right me-1"></i> Logout

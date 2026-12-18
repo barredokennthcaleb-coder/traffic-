@@ -493,6 +493,14 @@ class UserController extends BaseController
             }
         }
 
+        // Optional account e-signature, drawn or uploaded in the modal.
+        $postedSignature = $this->request->getPost('signature_image');
+        $signature       = is_string($postedSignature) ? trim($postedSignature) : '';
+
+        if ($signature !== '' && ! app_is_signature_data_url($signature)) {
+            $errors['signature_image'] = 'The e-signature image is invalid. Use a PNG, JPG, or WebP under 5 MB.';
+        }
+
         if ($errors !== []) {
             return $this->registrationErrorResponse($errors);
         }
@@ -538,6 +546,7 @@ class UserController extends BaseController
             'license_number'       => $license,
             'assigned_station'     => $assignedStation,
             'assigned_area'        => $assignedArea,
+            'signature_image'      => $signature !== '' ? $signature : null,
         ];
 
         if (! $this->userModel->save($data)) {
@@ -547,7 +556,7 @@ class UserController extends BaseController
         }
 
         $userId   = (int) $this->userModel->getInsertID();
-        $fullName = trim(implode(' ', array_filter([$firstname, $middle, $lastname, $suffix], static fn ($part) => $part !== null && $part !== '')));
+        $fullName = trim(implode(' ', array_filter([$firstname, user_middle_initial($middle), $lastname, $suffix], static fn ($part) => $part !== null && $part !== '')));
 
         log_message('info', 'Gmail account {username} ({email}, role {role}) registered by admin {admin} from IP {ip}.', [
             'username' => $data['username'],
@@ -887,11 +896,29 @@ class UserController extends BaseController
             ]);
         }
 
+        // Account e-signature is optional on this form: an empty field leaves
+        // the saved signature alone, unless the remove box was ticked.
+        $postedSignature = $this->request->getPost('signature_image');
+        $postedSignature = is_string($postedSignature) ? trim($postedSignature) : '';
+        $removeSignature = $this->request->getPost('remove_signature') === '1';
+
+        if ($postedSignature !== '' && ! app_is_signature_data_url($postedSignature)) {
+            return redirect()->back()->withInput()->with('errors', [
+                'signature_image' => 'The e-signature image is invalid. Use a PNG, JPG, or WebP under 5 MB.',
+            ]);
+        }
+
         $data = array_merge($this->accountFieldsFromPost(), [
             'id'        => $id,
             'role'      => $newRole,
             'status'    => $newStatus,
         ]);
+
+        if ($removeSignature) {
+            $data['signature_image'] = null;
+        } elseif ($postedSignature !== '') {
+            $data['signature_image'] = $postedSignature;
+        }
 
         $changes = [];
         if ((string) ($user['role'] ?? '') !== $newRole) {

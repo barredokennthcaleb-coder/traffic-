@@ -215,11 +215,7 @@ if (! function_exists('report_generated_by')) {
      */
     function report_generated_by(): string
     {
-        $name = trim((string) (session()->get('full_name') ?? ''));
-
-        if ($name === '') {
-            $name = trim((string) (session()->get('username') ?? ''));
-        }
+        $name = session_user_full_name();
 
         return $name !== '' ? $name : 'System Administrator';
     }

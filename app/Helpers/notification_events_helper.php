@@ -548,6 +548,7 @@ if (! function_exists('app_notification_record_violation_event')) {
     function app_notification_record_violation_event(
         string $ticketId,
         int $violationId,
+        int $violatorId,
         string $driverName,
         int $infractionCount,
         float $totalFine,
@@ -581,7 +582,11 @@ if (! function_exists('app_notification_record_violation_event')) {
                 'severity'   => 'info',
                 'title'      => 'New violation ticket ' . $ticketId,
                 'message'    => implode(' · ', $parts),
-                'url'        => base_url('penalties/view/' . $violationId),
+                // The bell opens the cited violator's dossier, so the admin
+                // sees the person the enforcer cited and their ticket history.
+                'url'        => $violatorId > 0
+                    ? base_url('penalties/violator/' . $violatorId) . '?from=violators'
+                    : base_url('penalties/view/' . $violationId),
                 'icon'       => 'bi-file-earmark-text-fill',
                 'actor'      => $officerName,
                 'details'    => [

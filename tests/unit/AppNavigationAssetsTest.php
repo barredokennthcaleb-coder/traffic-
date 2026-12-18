@@ -110,6 +110,7 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
         $this->assertStringContainsString("base_url('users')", $group);
         $this->assertStringContainsString("base_url('settings/support-contact')", $group);
         $this->assertStringContainsString("base_url('settings/backup')", $group);
+        $this->assertStringNotContainsString("base_url('signature')", $group);
         $this->assertStringNotContainsString("base_url('password-reset-requests')", $group);
 
         // No duplicate top-level rows survived the restore.
@@ -119,6 +120,7 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
         $this->assertSame(0, substr_count($sidebar, "base_url('email-delivery')"));
         $this->assertSame(1, substr_count($sidebar, "base_url('settings/support-contact')"));
         $this->assertSame(1, substr_count($sidebar, "base_url('settings/backup')"));
+        $this->assertSame(0, substr_count($sidebar, "base_url('signature')"));
 
         $this->assertMatchesRegularExpression(
             '/\$onSettings\s*=\s*\$onViolationTypes\s*\|\|\s*\$onUsers\s*\|\|\s*\$onInspections\s*\|\|\s*\$onSupportContact\s*\|\|\s*\$onBackup;/',
@@ -126,6 +128,110 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
         );
         $this->assertStringContainsString('aria-expanded="<?= $onSettings', $sidebar);
         $this->assertStringContainsString('id="settingsSubmenu"', $sidebar);
+    }
+
+    public function testCashierShowsPaymentHistoryAndOrSeries(): void
+    {
+        $sidebar    = (string) file_get_contents(APPPATH . 'Views/theme/sidebar.php');
+        $controller = (string) file_get_contents(APPPATH . 'Controllers/Admin/PenaltyController.php');
+        $tabs       = (string) file_get_contents(APPPATH . 'Views/admin/penalties/_cashier_tabs.php');
+
+        $start = strpos($sidebar, 'id="paymentSubmenu"');
+        $this->assertNotFalse($start, 'Payments submenu must exist');
+
+        $end = strpos($sidebar, '</ul>', $start);
+        $this->assertNotFalse($end, 'Payments submenu must close');
+
+        $group = substr($sidebar, $start, $end - $start);
+        $this->assertStringContainsString("base_url('cashier/pending')", $group);
+        $this->assertStringContainsString('Pending Payments', $group);
+        $this->assertStringContainsString("\$onPendingPayments ? 'active' : ''", $group);
+        $this->assertStringContainsString("base_url('penalties/history')", $group);
+        $this->assertStringNotContainsString("base_url('cashier/payments')", $group);
+        $this->assertStringNotContainsString('OR Payments', $group);
+        $this->assertStringNotContainsString("base_url('penalties/receipts')", $group);
+        $this->assertStringNotContainsString('OR (Receipt No.)', $group);
+        $this->assertStringNotContainsString('$onOrReceipts', $sidebar);
+
+        // OR is a direct link, never a dropdown. The blank official receipt
+        // lives inside that section, not as its own sidebar item.
+        $this->assertStringNotContainsString('id="orSubmenu"', $sidebar);
+        $this->assertStringNotContainsString('href="#orSubmenu"', $sidebar);
+        $this->assertDoesNotMatchRegularExpression('/\$onOr\s*=/', $sidebar);
+        $this->assertStringContainsString("base_url('cashier/series')", $sidebar);
+        $this->assertStringContainsString('>OR</span>', $sidebar);
+        $this->assertStringContainsString("\$onOrSeries ? 'active' : ''", $sidebar);
+        $this->assertStringNotContainsString("base_url('cashier/official-or')", $sidebar);
+        $this->assertStringNotContainsString('$onOfficialOr', $sidebar);
+        $this->assertStringNotContainsString('$onOrPayments', $sidebar);
+        $this->assertMatchesRegularExpression('/\$onPayments\s*=\s*app_nav_section_active\(\'payments\', \$role\)\s*\|\|\s*\$onPendingPayments;/', $sidebar);
+
+        // The old OR register URL forwards to Payment History.
+        $this->assertStringContainsString('return redirect()->to(base_url(\'penalties/history\'));', $controller);
+
+        // Neither the sidebar nor the Cashier tabs still offer OR Payments.
+        $this->assertStringNotContainsString('OR Payments', $tabs);
+        $this->assertStringNotContainsString("base_url('cashier/payments')", $tabs);
+    }
+
+    public function testCashierManagesOrSeriesInsideItsTab(): void
+    {
+        $routes     = (string) file_get_contents(APPPATH . 'Config/Routes.php');
+        $controller = (string) file_get_contents(APPPATH . 'Controllers/Admin/PenaltyController.php');
+        $tabs       = (string) file_get_contents(APPPATH . 'Views/admin/penalties/_cashier_tabs.php');
+        $view       = (string) file_get_contents(APPPATH . 'Views/admin/penalties/or_series.php');
+        $helper     = (string) file_get_contents(APPPATH . 'Helpers/tct_helper.php');
+        $process    = (string) file_get_contents(APPPATH . 'Views/admin/penalties/cashier_process.php');
+
+        $this->assertStringContainsString("\$routes->get('cashier/series', 'Admin\\PenaltyController::orSeries')", $routes);
+        $this->assertStringContainsString("\$routes->post('cashier/series', 'Admin\\PenaltyController::storeOrSeries')", $routes);
+        $this->assertStringContainsString("\$routes->post('cashier/series/update/(:num)'", $routes);
+        $this->assertStringContainsString("\$routes->post('cashier/series/toggle/(:num)'", $routes);
+        $this->assertStringContainsString("\$routes->post('cashier/series/delete/(:num)'", $routes);
+        $this->assertStringContainsString("\$routes->get('cashier/series/(:num)/issued'", $routes);
+
+        $this->assertStringContainsString('function orSeries(', $controller);
+        $this->assertStringContainsString('function storeOrSeries(', $controller);
+        $this->assertStringContainsString('function updateOrSeries(', $controller);
+        $this->assertStringContainsString('function toggleOrSeries(', $controller);
+        $this->assertStringContainsString('function deleteOrSeries(', $controller);
+        $this->assertStringContainsString('function orSeriesIssued(', $controller);
+        $this->assertStringContainsString('Only one series may be Active', $view);
+
+        // The OR Cashier tab owns the booklet manager and the blank OR.
+        $this->assertStringContainsString('> OR', $tabs);
+        $this->assertStringNotContainsString('OR Series', $tabs);
+        $this->assertStringContainsString("base_url('cashier/series')", $tabs);
+        $this->assertStringContainsString("str_starts_with(\$uri, 'cashier/series')", $tabs);
+        $this->assertStringContainsString("str_starts_with(\$uri, 'cashier/official-or')", $tabs);
+        $this->assertStringContainsString("base_url('cashier/official-or')", $view);
+        $this->assertStringContainsString('Official Receipt', $view);
+
+        $this->assertStringContainsString('name="letter"', $view);
+        $this->assertStringContainsString('name="start_number"', $view);
+        $this->assertStringContainsString('name="end_number"', $view);
+        $this->assertStringContainsString('name="status"', $view);
+        $this->assertStringContainsString('Starting number', $view);
+        $this->assertLessThan(strpos($view, 'name="letter"'), strpos($view, 'name="start_number"'));
+        $this->assertLessThan(strpos($view, 'name="letter"'), strpos($view, 'name="end_number"'));
+        $this->assertStringContainsString('Cashier will prefill', $view);
+
+        // The OR sidebar also opens the blank official Accountable Form No. 51
+        // original copy, prefilled with the same next OR the Cashier uses.
+        $this->assertStringContainsString("\$routes->get('cashier/official-or', 'Admin\\PenaltyController::officialOr')", $routes);
+        $this->assertStringContainsString('function officialOr(', $controller);
+        $official = (string) file_get_contents(APPPATH . 'Views/admin/penalties/official_or.php');
+        $this->assertStringContainsString('Accountable Form No. 51', $official);
+        $this->assertStringContainsString('ORIGINAL', $official);
+        $this->assertStringContainsString('next_orcr_number', $official);
+        $this->assertStringContainsString('Print Blank OR', $official);
+        $this->assertStringContainsString("admin/penalties/_cashier_tabs", $official);
+        $this->assertStringContainsString('Back to OR', $official);
+
+        // Printed ORs carry the booklet letter; the cashier no longer edits it.
+        $this->assertStringContainsString('function or_format_number', $helper);
+        $this->assertStringContainsString('function or_number_parts', $helper);
+        $this->assertStringContainsString('readonly', $process);
     }
 
     public function testHamburgerWorksAfterAnInPlaceNavigation(): void
@@ -148,18 +254,118 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
 
         $this->assertSame(['Violations', 'My Profile'], array_column($enforcer, 0));
         $this->assertSame(['Dashboard', 'My Violations', 'History'], array_column($driver, 0));
-        $this->assertSame(['Dashboard', 'Violators', 'Reports'], array_column($admin, 0));
+        $this->assertSame(['Dashboard', 'Violators', 'Reports', 'Cashier'], array_column($admin, 0));
 
         // Lookup is the public driver portal, not an officer destination.
         $this->assertNotContains('Lookup', array_column($enforcer, 0));
         $this->assertStringEndsWith('/officer/profile', $enforcer[1][1]);
         $this->assertStringEndsWith('/user/history', $driver[2][1]);
         $this->assertStringEndsWith('/reports', $admin[2][1]);
+        $this->assertStringEndsWith('/cashier', $admin[3][1]);
 
         // The admin has no personal-profile screen; the account is shown in
         // the top bar and sidebar only.
         $this->assertNotContains('My Profile', array_column($admin, 0));
         $this->assertSame(0, substr_count($helper, "base_url('profile')"));
+    }
+
+    public function testCashierSearchesTctAndListsPendingTransactions(): void
+    {
+        $controller = (string) file_get_contents(APPPATH . 'Controllers/Admin/PenaltyController.php');
+        $routes     = (string) file_get_contents(APPPATH . 'Config/Routes.php');
+        $view       = (string) file_get_contents(APPPATH . 'Views/admin/penalties/cashier.php');
+        $helper     = (string) file_get_contents(APPPATH . 'Helpers/navigation_helper.php');
+
+        $this->assertStringContainsString('$routes->get(\'cashier\', \'Admin\\PenaltyController::cashier\')', $routes);
+        $this->assertStringContainsString('$routes->get(\'cashier/process/(:num)\'', $routes);
+        $this->assertStringContainsString('function cashier()', $controller);
+        $this->assertStringContainsString('function cashierProcess(', $controller);
+        $this->assertStringContainsString("preg_replace('/^\\s*TCT[-\\s]*/i'", $controller);
+        $this->assertStringContainsString('normalize_tct_number', $controller);
+
+        // One violator can hold several pending tickets; the cashier lists
+        // them all before opening the process screen.
+        $this->assertStringContainsString("where('violations.status', 'Pending')", $controller);
+        $this->assertStringContainsString('Pending transactions', $view);
+        $this->assertStringContainsString('name="q"', $view);
+        $this->assertStringContainsString("base_url('cashier/process/'", $view);
+
+        $this->assertStringContainsString("case 'cashier':", $helper);
+        $this->assertStringContainsString("base_url('cashier')", $helper);
+        $this->assertStringContainsString("str_starts_with(\$uri, 'cashier/')", $helper);
+    }
+
+    public function testPendingPaymentCrudLivesInCashier(): void
+    {
+        $controller = (string) file_get_contents(APPPATH . 'Controllers/Admin/PenaltyController.php');
+        $routes     = (string) file_get_contents(APPPATH . 'Config/Routes.php');
+        $view       = (string) file_get_contents(APPPATH . 'Views/admin/penalties/index.php');
+        $tabs       = (string) file_get_contents(APPPATH . 'Views/admin/penalties/_cashier_tabs.php');
+        $sidebar    = (string) file_get_contents(APPPATH . 'Views/theme/sidebar.php');
+        $helper     = (string) file_get_contents(APPPATH . 'Helpers/navigation_helper.php');
+
+        // The pending CRUD is reached under Cashier, and the old address
+        // forwards there so bookmarks and dashboard cards keep working.
+        $this->assertStringContainsString('$routes->get(\'cashier/pending\', \'Admin\\PenaltyController::cashierPending\')', $routes);
+        $this->assertStringContainsString('$routes->post(\'cashier/pending/delete/(:num)\'', $routes);
+        $this->assertStringContainsString('function cashierPending(', $controller);
+        $this->assertStringContainsString("redirect()->to(base_url('cashier/pending'))", $controller);
+
+        // The pending register is reached from the Counter queue and has no tab
+        // of its own; search, pagination and row actions still live there.
+        $this->assertStringNotContainsString("base_url('cashier/pending')", $tabs);
+        $this->assertStringNotContainsString("str_starts_with(\$uri, 'cashier/pending')", $tabs);
+        $this->assertStringContainsString("base_url('cashier/pending')", $view);
+        $this->assertStringContainsString("base_url('cashier/pending/delete')", $view);
+        $this->assertStringContainsString('?from=cashier', $view);
+        $this->assertStringNotContainsString("base_url('cashier/process/'", $view);
+
+        // Pending payments no longer sit in the Payments sidebar group; the
+        // ticket viewer opened from Cashier keeps the Cashier section active.
+        $this->assertStringNotContainsString("base_url('penalties')", $sidebar);
+        $this->assertStringContainsString('$fromCashier', $helper);
+        $this->assertStringContainsString('$cashierTicket', $helper);
+    }
+
+    public function testCashierProcessComputesReceiptAndVoidActions(): void
+    {
+        $controller = (string) file_get_contents(APPPATH . 'Controllers/Admin/PenaltyController.php');
+        $process    = (string) file_get_contents(APPPATH . 'Views/admin/penalties/cashier_process.php');
+
+        // The process screen posts the OR number from the active series; the
+        // server requires that exact next number, not any free number in range.
+        $this->assertStringContainsString("base_url('penalties/store')", $process);
+        $this->assertStringContainsString('cashierTotalDisplay', $process);
+        $this->assertStringContainsString('name="ticket_ids[]"', $process);
+        $this->assertStringContainsString('name="payment_method"', $process);
+        $this->assertStringContainsString('name="receipt_number"', $process);
+        $this->assertStringContainsString('name="cash_received"', $process);
+        $this->assertStringContainsString('next_orcr_number', $process);
+        $this->assertStringContainsString('next_orcr_number', $controller);
+        $this->assertStringContainsString('cash_received', $controller);
+        $this->assertStringContainsString('change_amount', $controller);
+        $this->assertStringContainsString('required', $process);
+        $this->assertStringNotContainsString('Auto-assign', $process);
+        $this->assertStringNotContainsString('receipt_number_edited', $process);
+        $this->assertStringNotContainsString("getPost('receipt_number_edited')", $controller);
+        $this->assertStringContainsString('or_number_parts($requestedOrNumber)', $controller);
+
+        // A stale screen must reload instead of skipping ahead in the booklet.
+        $model = (string) file_get_contents(APPPATH . 'Models/ViolatorRecord.php');
+        $this->assertStringContainsString('Reload the page and confirm the printed number.', $model);
+        $this->assertStringContainsString('Reload the page and confirm the printed number before recording the payment.', $controller);
+
+        // A receipt can still be voided from Payment History.
+        $this->assertStringContainsString("getPost('void_receipt') === '1'", $controller);
+        $this->assertStringContainsString("where('receipt_number', \$receiptNumber)", $controller);
+
+        // After printing, the OR page opens the next pending ticket directly.
+        $routes  = (string) file_get_contents(APPPATH . 'Config/Routes.php');
+        $receipt = (string) file_get_contents(APPPATH . 'Views/user/receipt.php');
+        $this->assertStringContainsString('Print Receipt', $receipt);
+        $this->assertStringContainsString('$routes->get(\'cashier/pending/next\'', $routes);
+        $this->assertStringContainsString('function nextPending(', $controller);
+        $this->assertStringContainsString("base_url('cashier/pending/next')", $receipt);
     }
 
     public function testPhoneDrawerKeepsLogoutReachableWithoutDuplicatingTheme(): void
@@ -336,6 +542,48 @@ final class AppNavigationAssetsTest extends CIUnitTestCase
 
         $history = (string) file_get_contents(APPPATH . 'Views/admin/penalties/history.php');
         $this->assertStringContainsString('window.AppNavigation.navigate(url.href, { skipCache: true })', $history);
+
+        // Reverse, delete and OR corrections post in the background and ask
+        // for JSON, then re-fetch the screen in place. The shell never tears
+        // down, and the controller's message is shown after the swap.
+        $this->assertStringContainsString('async function submitPaymentAction(form)', $history);
+        $this->assertStringContainsString("'X-App-Navigation': '1', 'Accept': 'application/json'", $history);
+        $this->assertStringContainsString("window.AppNavigation.navigate(target, { replace: true, skipCache: true })", $history);
+
+        $controller = (string) file_get_contents(APPPATH . 'Controllers/Admin/PenaltyController.php');
+        $this->assertStringContainsString('private function paymentActionResult(', $controller);
+        $this->assertStringContainsString("\$this->request->getHeaderLine('X-App-Navigation') === '1'", $controller);
+        $this->assertStringContainsString("return \$this->paymentActionResult(\$returnTo, 'Payment has been reversed", $controller);
+        $this->assertStringContainsString("return \$this->paymentActionResult(\$redirectUrl, 'Violation ticket deleted", $controller);
+    }
+
+    public function testPaymentHistoryRefreshesItsDataWithoutReloading(): void
+    {
+        $engine  = (string) file_get_contents(FCPATH . 'js/app-nav.js');
+        $history = (string) file_get_contents(APPPATH . 'Views/admin/penalties/history.php');
+
+        // A payment recorded in another tab changes these figures. The engine
+        // must never answer the screen from its in-memory copy, and the page
+        // itself swaps only the changed blocks so the shell never redraws.
+        $this->assertStringContainsString('function isLiveHtml(html)', $engine);
+        $this->assertStringContainsString("html.indexOf('data-app-live')", $engine);
+        $this->assertStringContainsString('data-app-live', $history);
+        $this->assertStringContainsString('HISTORY_REFRESH_MS = 15000', $history);
+        $this->assertStringContainsString('async function refreshHistoryData()', $history);
+        $this->assertStringContainsString("headers: { 'X-App-Navigation': '1', 'Accept': 'text/html' }", $history);
+        $this->assertStringContainsString('nextCard.innerHTML === card.innerHTML', $history);
+        $this->assertStringNotContainsString('location.reload()', $history);
+
+        // A hard reload paints the body before a trailing <style> is parsed.
+        // The page CSS has to ride in the head or the first frame is unstyled.
+        $stylesAt  = strpos($history, "section('styles')");
+        $styleAt   = strpos($history, '<style>');
+        $contentAt = strpos($history, "section('content')");
+        $this->assertNotFalse($stylesAt);
+        $this->assertNotFalse($styleAt);
+        $this->assertNotFalse($contentAt);
+        $this->assertLessThan($styleAt, $stylesAt);
+        $this->assertLessThan($contentAt, $styleAt);
     }
 
     public function testDashboardKpiCssIsDeliveredWithTheMarkup(): void

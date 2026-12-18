@@ -100,7 +100,21 @@ final class TrafficWorkflowHelpersTest extends CIUnitTestCase
         ];
 
         $this->assertSame('Juan Dela Cruz Jr.', user_full_name($user));
-        $this->assertSame('Juan D Dela Cruz Jr.', user_full_name($user, true));
+        $this->assertSame('Juan D. Dela Cruz Jr.', user_full_name($user, true));
+        $this->assertSame('D.', user_middle_initial('D'));
+        $this->assertSame('D.', user_middle_initial(' D. '));
+        $this->assertSame('', user_middle_initial(''));
+        $this->assertSame('', user_middle_initial('.'));
+
+        session()->set([
+            'firstname'      => 'Kenneth Caleb',
+            'middle_initial' => 'T',
+            'lastname'       => 'Barredo',
+            'name_suffix'    => '',
+            'full_name'      => 'Kenneth Caleb T Barredo',
+        ]);
+        $this->assertSame('Kenneth Caleb T. Barredo', session_user_full_name());
+        session()->remove(['firstname', 'middle_initial', 'lastname', 'name_suffix', 'full_name']);
     }
 
     public function testUserFullNameOmitsBlankNameParts(): void

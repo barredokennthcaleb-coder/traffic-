@@ -329,7 +329,7 @@
                                             </a>
                                         <?php endif; ?>
                                         <?php if ($ticketStatus === 'Pending' && ! empty($isAdmin)): ?>
-                                            <a href="<?= base_url('penalties/pay/' . (int) $ticket['id']) ?>" class="vp-action vp-action--pay"
+                                            <a href="<?= base_url('cashier/process/' . (int) $ticket['id']) ?>" class="vp-action vp-action--pay"
                                                title="Record payment" aria-label="Record payment for ticket <?= esc($ticket['ticket_id'], 'attr') ?>">
                                                 <i class="bi bi-credit-card"></i>
                                             </a>

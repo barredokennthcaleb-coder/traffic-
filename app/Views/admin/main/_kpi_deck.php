@@ -72,7 +72,7 @@
         </div>
     </a>
 
-    <a class="kpi-card kpi-card--cyan" href="<?= base_url('penalties') ?>">
+    <a class="kpi-card kpi-card--cyan" href="<?= base_url('cashier/pending') ?>">
         <span class="kpi-card__pointer-shine" aria-hidden="true"></span>
         <div class="kpi-card__body">
             <div class="kpi-card__top">
@@ -92,7 +92,7 @@
                     </div>
                 </div>
                 <div class="kpi-card__footer">
-                    <span class="kpi-card__footer-text">View payment records</span>
+                    <span class="kpi-card__footer-text">View pending payments</span>
                     <span class="kpi-card__arrow" aria-hidden="true"><i class="bi bi-arrow-right"></i></span>
                 </div>
             </div>

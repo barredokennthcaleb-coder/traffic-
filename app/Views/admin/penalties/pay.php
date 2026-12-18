@@ -4,7 +4,7 @@
 
 <?= $this->section('content') ?>
 
-<div class="pay-page">
+<div class="pay-page d-print-none">
 
     <!-- PAGE HEADER -->
     <div class="pay-header">
@@ -15,7 +15,7 @@
                 <p class="pay-subtitle">Issue official receipt for traffic violation</p>
             </div>
         </div>
-        <a href="<?= base_url('penalties') ?>" class="pay-btn-back btn-back-electric">
+        <a href="<?= base_url('cashier/pending') ?>" class="pay-btn-back btn-back-electric">
             <i class="bi bi-arrow-left me-1"></i> Back to Pending
         </a>
     </div>
@@ -30,6 +30,8 @@
                     $mainTicketId    = trim((string) ($violation['ticket_id'] ?? ''));
                     $mainTicketTotal = (float) ($violation['penalty_amount'] ?? 0);
                     $otherTickets    = $other_tickets ?? [];
+                    $selectedTickets = array_map('strval', (array) old('ticket_ids', [], false));
+                    $selectedMethod  = (string) old('payment_method', 'Cash', false);
                 ?>
                 <div class="pay-batch-card d-print-none">
                     <div class="pay-batch-head">
@@ -59,7 +61,8 @@
                                        value="<?= esc((string) $ticket['ticket_id'], 'attr') ?>"
                                        class="pay-batch-check"
                                        data-ticket="<?= esc((string) $ticket['ticket_id'], 'attr') ?>"
-                                       data-total="<?= number_format((float) $ticket['total_amount'], 2, '.', '') ?>">
+                                       data-total="<?= number_format((float) $ticket['total_amount'], 2, '.', '') ?>"
+                                       <?= in_array((string) $ticket['ticket_id'], $selectedTickets, true) ? 'checked' : '' ?>>
                                 <span class="pay-batch-ticket"><?= esc((string) $ticket['ticket_id']) ?></span>
                                 <span class="pay-batch-meta" title="<?= esc((string) ($ticket['violation_types'] ?? ''), 'attr') ?>">
                                     <?= esc(str_replace('||', ', ', (string) ($ticket['violation_types'] ?? ''))) ?>
@@ -102,17 +105,24 @@
                         <div class="row-flex">
                             <div class="col-flex border-right-black" style="width: 50%; display: flex; align-items: flex-end;">
                                 <div style="width: 60px;">DATE</div>
-                                <input type="text" class="receipt-input" style="flex: 1; text-align: center; font-size: 18px;" value="<?= date('M d, Y') ?>">
+                                <span class="receipt-static" style="flex: 1; text-align: center; font-size: 18px;"><?= date('M d, Y') ?></span>
                             </div>
                             <div class="col-flex" style="width: 50%; display: flex; align-items: center; justify-content: center;">
                                 <span style="font-size: 20px; margin-right: 15px;">NO.</span>
                                 <div style="text-align:center;">
-                                    <span
-                                        class="orcr-auto-number"
-                                        aria-label="Official Receipt (OR) preview"
-                                        title="Preview only. The final OR number is assigned when you confirm."
-                                    ><?= esc($next_orcr_number) ?></span>
-                                    <div style="font-size:11px;color:#64748b;margin-top:4px;">Assigned automatically when you confirm</div>
+                                    <input
+                                        type="text"
+                                        class="orcr-input"
+                                        id="orcrNumberInput"
+                                        name="receipt_number"
+                                        value="<?= esc($next_orcr_number, 'attr') ?>"
+                                        maxlength="18"
+                                        readonly
+                                        required
+                                        autocomplete="off"
+                                        aria-label="Official Receipt number"
+                                        title="Assigned automatically from the active OR series."
+                                    >
                                 </div>
                             </div>
                         </div>
@@ -121,11 +131,14 @@
                         <div class="row-flex">
                             <div class="col-flex border-right-black" style="width: 75%; display: flex; align-items: flex-end;">
                                 <div style="width: 70px;">PAYOR</div>
-                                <input type="text" class="receipt-input" style="flex: 1; padding-left: 10px; font-size: 18px; text-transform: uppercase;" value="<?= esc($violation['driver_name']) ?>">
+                                <input type="text" name="payor_name" id="payorNameInput" class="receipt-input"
+                                       style="flex: 1; padding-left: 10px; font-size: 18px; text-transform: uppercase;"
+                                       value="<?= esc(old('payor_name', $violation['driver_name'], false)) ?>"
+                                       maxlength="255" autocomplete="off" aria-label="Payor name">
                             </div>
                             <div class="col-flex" style="width: 25%; text-align: center; display: flex; flex-direction: column; justify-content: space-between;">
                                 <div>FUND</div>
-                                <input type="text" class="receipt-input" style="text-align: center; margin-top: 5px;">
+                                <span class="receipt-static" style="text-align: center; margin-top: 5px;">&nbsp;</span>
                             </div>
                         </div>
 
@@ -177,9 +190,9 @@
                                         data-amount="<?= (float) $line['penalty_amount'] ?>"
                                         <?= $group['visible'] ? '' : 'style="display:none"' ?>>
                                         <td class="col-nature">
-                                            <textarea rows="2" class="receipt-input receipt-nature" aria-label="Nature of collection and TCT number"><?= esc($line['violation_type']) ?><?= $firstLine && $group['ticket_id'] !== '' ? ' - Ticket #' . esc($group['ticket_id']) : '' ?></textarea>
+                                            <div class="receipt-nature"><?= esc($line['violation_type']) ?><?= $firstLine && $group['ticket_id'] !== '' ? ' - Ticket #' . esc($group['ticket_id']) : '' ?></div>
                                         </td>
-                                        <td class="col-account"><input type="text" class="receipt-input" style="text-align: center;"></td>
+                                        <td class="col-account"></td>
                                         <td class="col-amount">
                                             <div class="d-flex align-items-center justify-content-end">
                                                 <span class="me-1">&#8369;</span>
@@ -192,14 +205,9 @@
                                 <?php endforeach; ?>
                                 <?php for($i=0; $i<$blankRows; $i++): ?>
                                 <tr>
-                                    <td class="col-nature"><input type="text" class="receipt-input"></td>
-                                    <td class="col-account"><input type="text" class="receipt-input" style="text-align: center;"></td>
-                                    <td class="col-amount">
-                                        <div class="d-flex align-items-center justify-content-end">
-                                            <span class="me-1">&#8369;</span>
-                                            <input type="text" class="receipt-input text-end amount-row" style="width: 100px; padding: 0;">
-                                        </div>
-                                    </td>
+                                    <td class="col-nature"></td>
+                                    <td class="col-account"></td>
+                                    <td class="col-amount"><span class="me-1">&#8369;</span></td>
                                 </tr>
                                 <?php endfor; ?>
                                 <tr class="total-row">
@@ -225,20 +233,20 @@
                         <!-- Amount in Words -->
                         <div class="amount-in-words">
                             <div style="font-size: 14px; margin-bottom: 5px;">AMOUNT IN WORDS</div>
-                            <input type="text" class="receipt-input" id="amountWordsInput" style="min-height: 25px; padding-left: 10px; text-transform: uppercase; font-size: 16px;" value="<?= $amountWords ?>">
+                            <span id="amountWordsDisplay" class="receipt-static" style="display: block; min-height: 25px; padding-left: 10px; text-transform: uppercase; font-size: 16px;"><?= esc($amountWords) ?></span>
                         </div>
 
                         <!-- Bank Details Section -->
                         <div class="payment-type-bank">
                             <div class="payment-checkboxes">
                                 <label style="display: block; margin-bottom: 8px; cursor: pointer;">
-                                    <input type="radio" name="payment_method" value="Cash" class="payment-radio" required checked> Cash
+                                    <input type="radio" name="payment_method" value="Cash" class="payment-radio" required <?= $selectedMethod === 'Cash' ? 'checked' : '' ?>> Cash
                                 </label>
                                 <label style="display: block; margin-bottom: 8px; cursor: pointer;">
-                                    <input type="radio" name="payment_method" value="Check" class="payment-radio"> Check
+                                    <input type="radio" name="payment_method" value="Check" class="payment-radio" <?= $selectedMethod === 'Check' ? 'checked' : '' ?>> Check
                                 </label>
                                 <label style="display: block; cursor: pointer;">
-                                    <input type="radio" name="payment_method" value="Money Order" class="payment-radio"> Money Order
+                                    <input type="radio" name="payment_method" value="Money Order" class="payment-radio" <?= $selectedMethod === 'Money Order' ? 'checked' : '' ?>> Money Order
                                 </label>
                             </div>
                             <div class="bank-details">
@@ -248,14 +256,14 @@
                                     <div>DATE</div>
                                 </div>
                                 <div class="bank-inputs">
-                                    <div><input type="text" class="receipt-input bank-field"></div>
-                                    <div><input type="text" class="receipt-input bank-field"></div>
-                                    <div><input type="text" class="receipt-input bank-field"></div>
+                                    <div></div>
+                                    <div></div>
+                                    <div></div>
                                 </div>
-                                <div class="bank-inputs" style="border-top: 1px solid #000;">
-                                    <div><input type="text" class="receipt-input bank-field"></div>
-                                    <div><input type="text" class="receipt-input bank-field"></div>
-                                    <div><input type="text" class="receipt-input bank-field"></div>
+                                <div class="bank-inputs">
+                                    <div></div>
+                                    <div></div>
+                                    <div></div>
                                 </div>
                             </div>
                         </div>
@@ -263,12 +271,12 @@
                         <!-- Remarks Form Field -->
                         <div class="form-remarks">
                             <label for="remarks" style="font-size: 14px; font-weight: bold; margin-bottom: 5px; display: block;">REMARKS / ADDITIONAL NOTES:</label>
-                            <textarea name="remarks" id="remarks" class="receipt-input" rows="2" placeholder="Optional notes..."></textarea>
+                            <textarea name="remarks" id="remarks" class="receipt-input" rows="2" placeholder="Optional notes..."><?= esc(old('remarks', '', false)) ?></textarea>
                         </div>
 
                         <!-- Signature -->
                         <?php
-                            $collectorName = trim((string) (session()->get('full_name') ?? ''));
+                            $collectorName = session_user_full_name();
                             if ($collectorName === '') {
                                 $collectorName = trim((string) (session()->get('username') ?? 'Admin'));
                             }
@@ -283,7 +291,7 @@
                                             <img id="collectingSigPreview" src="" alt="Collecting officer e-signature">
                                             <span id="collectingSigPlaceholder">Optional — sign the printed OR by hand</span>
                                         </div>
-                                        <input type="text" name="collecting_officer_name" id="collecting_officer_name" class="receipt-input" style="height: 30px; text-align: center; font-size: 18px;" value="<?= esc(old('collecting_officer_name', $collectorName)) ?>" readonly>
+                                        <input type="text" name="collecting_officer_name" id="collecting_officer_name" class="receipt-input" style="height: 30px; text-align: center; font-size: 18px;" value="<?= esc(old('collecting_officer_name', $collectorName)) ?>" maxlength="255" autocomplete="off" title="Collecting officer name — edit if another collector is on duty">
                                         <div style="text-align: center; font-size: 14px; margin-top: 5px;">COLLECTING OFFICER</div>
                                         <div class="collecting-sig-actions">
                                             <button type="button" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-0" id="openCollectingSigBtn">
@@ -307,7 +315,7 @@
                     </div>
 
                     <div class="form-actions">
-                        <a href="<?= base_url('penalties') ?>" class="pay-btn-cancel">
+                        <a href="<?= base_url('cashier/pending') ?>" class="pay-btn-cancel">
                             <i class="bi bi-x-lg me-1"></i> Cancel
                         </a>
                         <button type="submit" class="pay-btn-submit" id="submitBtn">
@@ -318,6 +326,12 @@
             </form>
         </div>
     </div>
+</div>
+
+<!-- A browser print of the unconfirmed preview is not an OR. -->
+<div class="d-none d-print-block text-center p-5">
+    <p class="fw-bold mb-2">This page is only a preview.</p>
+    <p class="mb-0">The Official Receipt is printed after the payment is confirmed.</p>
 </div>
 
 <!-- Collecting Officer E-Signature Modal (draw or upload) -->
@@ -463,6 +477,15 @@
     position: relative;
 }
 
+/* Match the printed OR: keep padding inside the column widths so the table
+   grid stays lined up with the dividers above it. */
+.receipt-wrapper,
+.receipt-wrapper *,
+.receipt-wrapper *::before,
+.receipt-wrapper *::after {
+    box-sizing: border-box;
+}
+
 /* ── RECEIPT HEADER ─────────────────────────────────────────── */
 .receipt-header {
     display: flex;
@@ -516,11 +539,13 @@
 .table-container {
     width: 100%;
     border-collapse: collapse;
+    table-layout: fixed;
 }
 .table-container th, .table-container td {
     border: 1px solid #000;
     padding: 8px 12px;
     color: #000;
+    vertical-align: middle;
 }
 .table-container th {
     border-top: 0;
@@ -568,7 +593,7 @@
 }
 .bank-header {
     display: flex;
-    border-bottom: 1px solid #000;
+    border-bottom: 2px solid #000;
 }
 .bank-header div {
     flex: 1;
@@ -578,16 +603,19 @@
     color: #000;
 }
 .bank-header div:not(:last-child) {
-    border-right: 1px solid #000;
+    border-right: 2px solid #000;
 }
 .bank-inputs {
     display: flex;
     flex: 1;
     min-height: 30px;
 }
+.bank-inputs + .bank-inputs {
+    border-top: 2px solid #000;
+}
 .bank-inputs div {
     flex: 1;
-    border-right: 1px solid #000;
+    border-right: 2px solid #000;
 }
 .bank-inputs div:last-child {
     border-right: 0;
@@ -627,6 +655,13 @@
 }
 
 /* ── FORM INPUTS ────────────────────────────────────────────── */
+/* Values that only display (date, payor, totals): no input box, no tab stop. */
+.receipt-static {
+    display: inline-block;
+    min-height: 24px;
+    border-bottom: 1px dashed #000;
+    color: #000;
+}
 .receipt-input {
     border: none;
     border-bottom: 1px dashed #000;
@@ -640,9 +675,8 @@
 .receipt-input:focus {
     border-bottom: 1px solid #000;
 }
-/* A single-line <input> clipped the TCT number off the right edge of the
-   Nature of Collection cell. A wrapping textarea keeps the whole line visible
-   (violation type + "Ticket #<TCT number>") on screen and on print. */
+/* A wrapping cell keeps the whole line visible (violation type + "Ticket
+   #<TCT number>") on screen and on print. */
 .receipt-nature {
     resize: none;
     overflow: hidden;
@@ -652,7 +686,7 @@
     white-space: normal;
     word-break: break-word;
 }
-.orcr-auto-number {
+.orcr-input {
     display: inline-block;
     width: 155px;
     border: 0;
@@ -665,8 +699,10 @@
     line-height: 1.2;
     text-align: center;
     font-family: monospace;
-    cursor: default;
-    user-select: none;
+}
+.orcr-input:focus {
+    outline: none;
+    border-bottom: 1px solid #000;
 }
 .payment-radio {
     accent-color: #000;
@@ -680,12 +716,6 @@
     padding: 15px;
     border-top: 2px solid #000;
     color: #000;
-}
-.bank-field {
-    border-bottom: none !important;
-    width: 100%;
-    padding: 4px 6px;
-    height: 100%;
 }
 
 /* ── MULTI-TICKET SELECTION ─────────────────────────────────── */
@@ -885,8 +915,7 @@
 
 /* Form fields: invisible box with a dashed ink baseline, like the form. */
 .pay-page .receipt-container .receipt-input,
-.pay-page .receipt-container textarea.receipt-input,
-.pay-page .receipt-container .bank-field {
+.pay-page .receipt-container textarea.receipt-input {
     background-color: transparent !important;
     background-image: none !important;
     border: 0 !important;
@@ -901,20 +930,18 @@
     border-bottom: 1px solid #000000 !important;
     outline: none !important;
 }
-.pay-page .receipt-container .bank-field {
-    border-bottom: 0 !important;
-}
 .pay-page .receipt-container ::placeholder {
     color: #94a3b8 !important;
     -webkit-text-fill-color: #94a3b8 !important;
 }
 
 /* The OR number is the one red figure on the form, in both themes. */
-.pay-page .receipt-container .orcr-auto-number {
+.pay-page .receipt-container .orcr-input {
     background-color: transparent !important;
     background-image: none !important;
     color: #dc2626 !important;
     -webkit-text-fill-color: #dc2626 !important;
+    border: 0 !important;
     border-bottom: 1px dashed #000000 !important;
     box-shadow: none !important;
 }
@@ -946,7 +973,7 @@
     cursor: pointer;
 }
 .pay-page .receipt-container .bank-header {
-    border-bottom: 1px solid #000000 !important;
+    border-bottom: 2px solid #000000 !important;
 }
 .pay-page .receipt-container .bank-header div {
     font-family: 'Times New Roman', Times, serif;
@@ -993,7 +1020,7 @@
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
     }
-    .pay-page .receipt-container .orcr-auto-number {
+    .pay-page .receipt-container .orcr-input {
         color: #dc2626 !important;
     }
 }
@@ -1167,6 +1194,51 @@
         return '₱' + value.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
+    // Mirrors PHP NumberFormatter::SPELLOUT so the preview and printed OR agree.
+    const ONES = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+        'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+    const TENS = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+
+    function spellUnderThousand(n) {
+        let words = '';
+        if (n >= 100) {
+            words += ONES[Math.floor(n / 100)] + ' Hundred';
+            n %= 100;
+            if (n) words += ' ';
+        }
+        if (n >= 20) {
+            words += TENS[Math.floor(n / 10)];
+            n %= 10;
+            if (n) words += '-' + ONES[n].toLowerCase();
+        } else if (n > 0) {
+            words += ONES[n];
+        }
+        return words;
+    }
+
+    function spellNumber(n) {
+        let words = '';
+        let rest = n;
+        [[1000000000, 'Billion'], [1000000, 'Million'], [1000, 'Thousand']].forEach(([value, label]) => {
+            if (rest >= value) {
+                words += (words ? ' ' : '') + spellUnderThousand(Math.floor(rest / value)) + ' ' + label;
+                rest %= value;
+            }
+        });
+        return rest > 0 ? words + (words ? ' ' : '') + spellUnderThousand(rest) : words;
+    }
+
+    function spellPesos(amount) {
+        const [pesosRaw, centsRaw] = Number(amount).toFixed(2).split('.');
+        const pesos = parseInt(pesosRaw, 10);
+        let words = pesos ? spellNumber(pesos) : 'Zero';
+        const cents = centsRaw.replace(/0+$/, '');
+        if (cents !== '') {
+            words += ' Point ' + cents.split('').map(d => ONES[Number(d)] || 'Zero').join(' ');
+        }
+        return words + ' Pesos';
+    }
+
     function syncBatchSelection() {
         const selected = new Set(batchChecks.filter(check => check.checked).map(check => check.dataset.ticket));
         selected.add(mainTicketId);
@@ -1189,19 +1261,68 @@
         if (batchTotalEl) {
             batchTotalEl.textContent = peso(total);
         }
+        const wordsDisplay = document.getElementById('amountWordsDisplay');
+        if (wordsDisplay) {
+            wordsDisplay.textContent = spellPesos(total);
+        }
     }
 
     batchChecks.forEach(check => check.addEventListener('change', syncBatchSelection));
     syncBatchSelection();
 
-    // The e-signature is optional; the printed OR can be signed by hand.
-    document.getElementById('paymentForm')?.addEventListener('submit', function () {
+    // Marking tickets paid and consuming an OR number cannot be undone.
+    const paymentForm = document.getElementById('paymentForm');
+    const orcrInput = document.getElementById('orcrNumberInput');
+    let orConfirmed = false;
+
+    function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, ch => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        }[ch]));
+    }
+
+    paymentForm?.addEventListener('submit', function (event) {
+        if (!orConfirmed) {
+            event.preventDefault();
+            const total = document.getElementById('totalDisplay')?.textContent.trim() || '';
+            const tickets = [mainTicketId]
+                .concat(Array.from(document.querySelectorAll('.pay-batch-check:checked')).map(c => c.value))
+                .filter(Boolean);
+            const method = document.querySelector('input[name="payment_method"]:checked')?.value || 'Cash';
+            const orNumber = orcrInput?.value.trim() || '\u2014';
+            const payor = <?= json_encode((string) ($violation['driver_name'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+            Swal.fire({
+                icon: 'warning',
+                title: 'Issue OR for \u20b1' + total + '?',
+                html: '<div class="text-start small">'
+                    + '<div class="mb-1"><strong>Payor:</strong> ' + escapeHtml(document.getElementById('payorNameInput')?.value.trim() || payor) + '</div>'
+                    + '<div class="mb-1"><strong>Tickets:</strong> ' + escapeHtml(tickets.join(', ')) + '</div>'
+                    + '<div class="mb-1"><strong>OR No.:</strong> ' + escapeHtml(orNumber) + '</div>'
+                    + '<div class="mb-2"><strong>Payment:</strong> ' + escapeHtml(method) + '</div>'
+                    + '<div class="text-danger fw-semibold">The OR number cannot be reused once the payment is saved.</div>'
+                    + '</div>',
+                showCancelButton: true,
+                confirmButtonText: 'Issue OR & Print',
+                cancelButtonText: 'Review',
+                confirmButtonColor: '#15803d'
+            }).then(result => {
+                if (!result.isConfirmed) return;
+                orConfirmed = true;
+                paymentForm.requestSubmit();
+            });
+            return;
+        }
+
         const btn = document.getElementById('submitBtn');
         if (btn) {
             btn.disabled = true;
             btn.innerHTML = '<i class="bi bi-hourglass-split me-1"></i> Processing...';
         }
     });
+
+    // If the browser blocks the second submit (invalid field), ask again next time.
+    paymentForm?.addEventListener('invalid', () => { orConfirmed = false; }, true);
 })();
 </script>
 <?= $this->endSection() ?>

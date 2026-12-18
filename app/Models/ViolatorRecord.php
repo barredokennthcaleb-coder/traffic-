@@ -356,7 +356,10 @@ class ViolatorRecord extends Model
             'collector_signature',
             'payment_method',
             'total_amount',
+            'cash_received',
+            'change_amount',
             'remarks',
+            'payor_name',
             'paid_at',
             'updated_at',
         ]));
@@ -753,7 +756,7 @@ class ViolatorRecord extends Model
         return "COALESCE(NULLIF(TRIM(CONCAT_WS("
             . "' ', "
             . "NULLIF(TRIM({$table}.firstname), ''), "
-            . "NULLIF(CONCAT(NULLIF(TRIM({$table}.middle_initial), ''), '.'), '.'), "
+            . "NULLIF(CONCAT(TRIM(TRAILING '.' FROM NULLIF(TRIM({$table}.middle_initial), '')), '.'), '.'), "
             . "NULLIF(TRIM({$table}.lastname), ''), "
             . "NULLIF(TRIM({$table}.name_suffix), '')"
             . ")), ''), {$table}.username)";
@@ -912,19 +915,17 @@ class ViolatorRecord extends Model
                     ->findAll();
     }
 
-    public function recordPayment($id, $paymentMethod, $remarks = null, $requestedReceiptNumber = null, $collectingOfficerName = null, $collectingOfficerSignature = null)
+    public function recordPayment($id, $paymentMethod, $remarks = null, $requestedReceiptNumber = null, $collectingOfficerName = null, $collectingOfficerSignature = null, ?string $payorName = null)
     {
         $db = $this->db;
         $db->transBegin();
 
         try {
             $lockSuffix = strcasecmp($db->DBDriver, 'MySQLi') === 0 ? ' FOR UPDATE' : '';
-            $sequence = $db->query(
-                'SELECT last_number, number_width FROM orcr_sequences WHERE id = 1' . $lockSuffix
-            )->getRowArray();
+            $series = $this->getActiveOrSeries(true);
 
-            if (! $sequence) {
-                throw new \RuntimeException('Official Receipt (OR) sequence is not initialized. Run the database migrations.');
+            if (! $series) {
+                throw new \RuntimeException('No active Official Receipt (OR) series. Add one in Cashier > OR.');
             }
 
             $violation = $db->query(
@@ -936,49 +937,29 @@ class ViolatorRecord extends Model
                 throw new \RuntimeException('Only a pending citation can receive a payment.');
             }
 
-            if (
-                $requestedReceiptNumber !== null
-                && (! ctype_digit((string) $requestedReceiptNumber) || strlen((string) $requestedReceiptNumber) > 18)
-            ) {
-                throw new \RuntimeException('Official Receipt (OR) number must contain 1 to 18 digits.');
+            $width = max(1, (int) ($series['number_width'] ?? 6));
+            $next  = $this->nextOrNumberForSeries($series, $violation);
+            if ($next === null) {
+                throw new \RuntimeException('The active Official Receipt (OR) series is exhausted. Add the next series in Cashier > OR.');
             }
-
-            $width = max(6, (int) $sequence['number_width']);
-            $lastNumber = (int) $sequence['last_number'];
-            $nextNumber = $requestedReceiptNumber === null
-                ? $lastNumber + 1
-                : (int) $requestedReceiptNumber;
-            if ($nextNumber < 1) {
-                throw new \RuntimeException('Official Receipt (OR) number must be greater than zero.');
+            // The printed OR must be the number the Cashier screen showed. A
+            // stale screen or a crafted post may not skip ahead in the booklet.
+            if ($requestedReceiptNumber !== null
+                && $this->requestedOrNumber($series, (string) $requestedReceiptNumber) !== $next['number']) {
+                throw new \RuntimeException('The next Official Receipt (OR) is ' . $next['formatted'] . '. Reload the page and confirm the printed number.');
             }
+            $nextNumber = $next['number'];
 
-            if ($requestedReceiptNumber === null) {
-                while ($this->isOrcrNumberInUse($nextNumber, $violation)) {
-                    $nextNumber++;
-                }
-            } elseif ($this->isOrcrNumberInUse($nextNumber, $violation)) {
-                throw new \RuntimeException('That Official Receipt (OR) number is already assigned to another citation.');
-            }
-
-            $receiptNumber = str_pad(
-                (string) $nextNumber,
-                max($width, strlen((string) $requestedReceiptNumber)),
-                '0',
-                STR_PAD_LEFT
-            );
+            $receiptNumber = or_format_number((string) ($series['letter'] ?? ''), $nextNumber, $width);
 
             // Claim the number before touching the payment rows. The registry's
             // primary key rejects a number another ticket already owns, even if
             // two admins submit it in the same millisecond.
-            if (! $this->reserveReceiptNumber($nextNumber, (string) ($violation['ticket_id'] ?? ''), $receiptNumber)) {
+            if (! $this->reserveReceiptNumber($nextNumber, (string) ($violation['ticket_id'] ?? ''), $receiptNumber, ['payor_name' => $payorName])) {
                 throw new \RuntimeException('That Official Receipt (OR) number is already assigned to another citation.');
             }
 
-            $db->table('orcr_sequences')->where('id', 1)->update([
-                'last_number'  => max($lastNumber, $nextNumber),
-                'number_width' => max($width, strlen($receiptNumber)),
-                'updated_at'   => date('Y-m-d H:i:s'),
-            ]);
+            $this->advanceOrSeries($series, $nextNumber);
 
             $payload = [
                 'status'                       => 'Paid',
@@ -1036,7 +1017,10 @@ class ViolatorRecord extends Model
         ?string $remarks = null,
         ?string $collectingOfficerName = null,
         ?string $collectingOfficerSignature = null,
-        ?int $collectorId = null
+        ?int $collectorId = null,
+        ?string $payorName = null,
+        ?string $requestedReceiptNumber = null,
+        ?float $cashReceived = null
     ): ?string {
         $ticketIds = array_values(array_unique(array_filter(array_map(
             static fn ($id): string => trim((string) $id),
@@ -1053,12 +1037,10 @@ class ViolatorRecord extends Model
 
         try {
             $lockSuffix = strcasecmp($db->DBDriver, 'MySQLi') === 0 ? ' FOR UPDATE' : '';
-            $sequence = $db->query(
-                'SELECT last_number, number_width FROM orcr_sequences WHERE id = 1' . $lockSuffix
-            )->getRowArray();
+            $series = $this->getActiveOrSeries(true);
 
-            if (! $sequence) {
-                throw new \RuntimeException('Official Receipt (OR) sequence is not initialized. Run the database migrations.');
+            if (! $series) {
+                throw new \RuntimeException('No active Official Receipt (OR) series. Add one in Cashier > OR.');
             }
 
             $placeholders = implode(',', array_fill(0, count($ticketIds), '?'));
@@ -1111,27 +1093,29 @@ class ViolatorRecord extends Model
                 $pendingRows
             ));
 
-            $width      = max(6, (int) $sequence['number_width']);
-            $lastNumber = (int) $sequence['last_number'];
-            $nextNumber = $lastNumber + 1;
-
-            // The sequence is locked, so this loop only skips gaps left by
-            // manually edited or legacy OR numbers. It is not the concurrency
-            // guard; the registry primary key is.
-            while ($this->isOrcrNumberInUse($nextNumber)) {
-                $nextNumber++;
+            $changeAmount = null;
+            if ($cashReceived !== null) {
+                $cashReceived = round($cashReceived, 2);
+                if ($cashReceived < round($totalAmount, 2)) {
+                    throw new \RuntimeException('Cash received is less than the total amount due.');
+                }
+                $changeAmount = round($cashReceived - $totalAmount, 2);
             }
 
-            if ($nextNumber < 1) {
-                throw new \RuntimeException('Official Receipt (OR) number must be greater than zero.');
-            }
+            $width     = max(1, (int) ($series['number_width'] ?? 6));
+            $requested = trim((string) $requestedReceiptNumber);
 
-            $receiptNumber = str_pad(
-                (string) $nextNumber,
-                max($width, strlen((string) $nextNumber)),
-                '0',
-                STR_PAD_LEFT
-            );
+            $next = $this->nextOrNumberForSeries($series);
+            if ($next === null) {
+                throw new \RuntimeException('The active Official Receipt (OR) series is exhausted. Add the next series in Cashier > OR.');
+            }
+            if ($requested !== ''
+                && $this->requestedOrNumber($series, $requested) !== $next['number']) {
+                throw new \RuntimeException('The next Official Receipt (OR) is ' . $next['formatted'] . '. Reload the page and confirm the printed number.');
+            }
+            $nextNumber = $next['number'];
+
+            $receiptNumber = or_format_number((string) ($series['letter'] ?? ''), $nextNumber, $width);
 
             $now = date('Y-m-d H:i:s');
             $details = [
@@ -1140,7 +1124,10 @@ class ViolatorRecord extends Model
                 'collector_signature'  => $collectingOfficerSignature,
                 'payment_method'       => $paymentMethod,
                 'total_amount'         => $totalAmount,
+                'cash_received'        => $cashReceived,
+                'change_amount'        => $changeAmount,
                 'remarks'              => $remarks,
+                'payor_name'           => $payorName,
                 'paid_at'              => $now,
                 'updated_at'           => $now,
             ];
@@ -1151,11 +1138,7 @@ class ViolatorRecord extends Model
                 throw new \RuntimeException('That Official Receipt (OR) number is already assigned to another citation.');
             }
 
-            $db->table('orcr_sequences')->where('id', 1)->update([
-                'last_number'  => max($lastNumber, $nextNumber),
-                'number_width' => max($width, strlen($receiptNumber)),
-                'updated_at'   => $now,
-            ]);
+            $this->advanceOrSeries($series, $nextNumber);
 
             $payload = [
                 'status'                       => 'Paid',
@@ -1192,33 +1175,234 @@ class ViolatorRecord extends Model
         }
     }
 
-    public function getNextOrcrNumber()
+    /**
+     * The one booklet the counter is issuing from. A deployment that has not
+     * run the series migration yet falls back to the legacy id=1 counter.
+     */
+    public function getActiveOrSeries(bool $forUpdate = false): ?array
     {
         if (! $this->db->tableExists('orcr_sequences')) {
             return null;
         }
 
-        $sequence = $this->db->table('orcr_sequences')
-            ->select('last_number, number_width')
-            ->where('id', 1)
-            ->get()
-            ->getRowArray();
+        if (! $this->db->fieldExists('status', 'orcr_sequences')) {
+            $lock = $forUpdate && strcasecmp($this->db->DBDriver, 'MySQLi') === 0 ? ' FOR UPDATE' : '';
+            $row  = $this->db->query('SELECT * FROM orcr_sequences WHERE id = 1' . $lock)->getRowArray();
+            if (! $row) {
+                return null;
+            }
 
-        if (! $sequence) {
+            return array_merge($row, [
+                'letter'       => '',
+                'start_number' => 1,
+                'end_number'   => 999999999,
+                'status'       => 'Active',
+            ]);
+        }
+
+        $lock = $forUpdate && strcasecmp($this->db->DBDriver, 'MySQLi') === 0 ? ' FOR UPDATE' : '';
+        $row  = $this->db->query(
+            'SELECT * FROM orcr_sequences WHERE status = ? ORDER BY id ASC LIMIT 1' . $lock,
+            ['Active']
+        )->getRowArray();
+
+        return $row ?: null;
+    }
+
+    /**
+     * The next free OR in a series, formatted for printing. Null means the
+     * booklet is exhausted.
+     *
+     * @param array<string, mixed> $violation Rows to ignore when checking use.
+     *
+     * @return array{number: int, formatted: string}|null
+     */
+    public function nextOrNumberForSeries(array $series, array $violation = []): ?array
+    {
+        $start = max(1, (int) ($series['start_number'] ?? 1));
+        $end   = max($start, (int) ($series['end_number'] ?? 999999999));
+        $width = max(1, (int) ($series['number_width'] ?? 6));
+        $next  = max($start, (int) ($series['last_number'] ?? 0) + 1);
+
+        while ($next <= $end && $this->isOrcrNumberInUse($next, $violation)) {
+            $next++;
+        }
+
+        if ($next > $end) {
             return null;
         }
 
-        $nextNumber = (int) $sequence['last_number'] + 1;
-        while ($this->isOrcrNumberInUse($nextNumber)) {
-            $nextNumber++;
+        return [
+            'number'    => $next,
+            'formatted' => or_format_number((string) ($series['letter'] ?? ''), $next, $width),
+        ];
+    }
+
+    /**
+     * The series that owns an OR number, so corrections stay inside a booklet.
+     */
+    public function findOrSeriesForNumber(int $number, string $letter = '', bool $forUpdate = false): ?array
+    {
+        if (! $this->db->tableExists('orcr_sequences') || ! $this->db->fieldExists('start_number', 'orcr_sequences')) {
+            return null;
         }
 
-        return str_pad(
-            (string) $nextNumber,
-            max(6, (int) $sequence['number_width']),
-            '0',
-            STR_PAD_LEFT
-        );
+        $letter = strtoupper(trim($letter));
+        if ($forUpdate && strcasecmp($this->db->DBDriver, 'MySQLi') === 0) {
+            $sql    = 'SELECT * FROM orcr_sequences WHERE start_number <= ? AND end_number >= ?';
+            $params = [$number, $number];
+            if ($this->db->fieldExists('letter', 'orcr_sequences')) {
+                $sql .= ' AND letter = ?';
+                $params[] = $letter;
+            }
+            $row = $this->db->query($sql . ' ORDER BY id DESC LIMIT 1 FOR UPDATE', $params)->getRowArray();
+
+            return $row ?: null;
+        }
+
+        $builder = $this->db->table('orcr_sequences')
+            ->where('start_number <=', $number)
+            ->where('end_number >=', $number)
+            ->orderBy('id', 'DESC');
+        if ($this->db->fieldExists('letter', 'orcr_sequences')) {
+            $builder->where('letter', $letter);
+        }
+        $row = $builder->limit(1)->get()->getRowArray();
+
+        return $row ?: null;
+    }
+
+    /**
+     * Advance a series' high-water mark after an OR is issued. Filling the
+     * range closes it and opens the next booklet, so the Cashier keeps issuing
+     * instead of stopping at a finished series.
+     */
+    public function advanceOrSeries(array $series, int $number): void
+    {
+        $last   = max((int) ($series['last_number'] ?? 0), $number);
+        $end    = max(1, (int) ($series['end_number'] ?? 999999999));
+        $active = (string) ($series['status'] ?? '') === 'Active';
+        $data   = [
+            'last_number' => $last,
+            'updated_at'  => date('Y-m-d H:i:s'),
+        ];
+        if ($this->db->fieldExists('status', 'orcr_sequences')) {
+            $data['status'] = $last >= $end ? 'Exhausted' : (string) ($series['status'] ?? 'Active');
+        }
+
+        $this->db->table('orcr_sequences')->where('id', (int) ($series['id'] ?? 0))->update($data);
+
+        if ($active && $last >= $end) {
+            $this->startNextOrSeries($series);
+        }
+    }
+
+    /**
+     * Open the range that follows an exhausted booklet. The old row is already
+     * Exhausted, so the new row can hold the table's single Active slot.
+     */
+    private function startNextOrSeries(array $series): void
+    {
+        if (! $this->db->fieldExists('start_number', 'orcr_sequences')) {
+            return;
+        }
+
+        $now = date('Y-m-d H:i:s');
+
+        while (true) {
+            $next = or_next_series_range($series);
+            if ($next === null) {
+                log_message('warning', 'OR series #{id} is full and no further printed range fits.', [
+                    'id' => (int) ($series['id'] ?? 0),
+                ]);
+
+                return;
+            }
+
+            $prepared = $this->db->table('orcr_sequences')
+                ->where('letter', $next['letter'])
+                ->where('start_number', $next['start_number'])
+                ->get()
+                ->getRowArray();
+
+            if ($prepared !== null) {
+                $status = (string) ($prepared['status'] ?? '');
+                $isFull = $status === 'Exhausted'
+                    || (int) ($prepared['last_number'] ?? 0) >= max(1, (int) ($prepared['end_number'] ?? $next['end_number']));
+
+                // The admin already set up this range: make it the live
+                // booklet instead of creating a duplicate beside it.
+                if (! $isFull) {
+                    if ($status !== 'Active') {
+                        $this->db->table('orcr_sequences')->where('id', (int) $prepared['id'])->update([
+                            'status'     => 'Active',
+                            'updated_at' => $now,
+                        ]);
+                    }
+
+                    return;
+                }
+
+                // That prepared range is used up too; continue after it.
+                $series = $prepared;
+                continue;
+            }
+
+            try {
+                $this->db->table('orcr_sequences')->insert($next + [
+                    'last_number' => $next['start_number'] - 1,
+                    'status'      => 'Active',
+                    'remarks'     => 'Created automatically when series #' . (int) ($series['id'] ?? 0) . ' ran out.',
+                    'created_at'  => $now,
+                    'updated_at'  => $now,
+                ]);
+            } catch (\Throwable $e) {
+                log_message('error', 'Could not create the next OR series automatically: {message}', [
+                    'message' => $e->getMessage(),
+                ]);
+            }
+
+            return;
+        }
+    }
+
+    public function getNextOrcrNumber()
+    {
+        $series = $this->getActiveOrSeries();
+        if (! $series) {
+            return null;
+        }
+
+        $next = $this->nextOrNumberForSeries($series);
+        if ($next === null) {
+            // Heal a booklet that filled up before the rollover existed, then
+            // show the number the freshly opened series is ready to print.
+            $this->advanceOrSeries($series, (int) ($series['end_number'] ?? 0));
+            $series = $this->getActiveOrSeries();
+            $next   = $series ? $this->nextOrNumberForSeries($series) : null;
+        }
+
+        return $next['formatted'] ?? null;
+    }
+
+    /**
+     * Reject an OR that does not belong to the active booklet.
+     */
+    private function requestedOrNumber(array $series, string $requested): int
+    {
+        $parts  = or_number_parts($requested);
+        $letter = strtoupper(trim((string) ($series['letter'] ?? '')));
+        if ($parts === null || $parts['letter'] !== $letter) {
+            throw new \RuntimeException('Use an Official Receipt (OR) number from the active series.');
+        }
+
+        $start = max(1, (int) ($series['start_number'] ?? 1));
+        $end   = max($start, (int) ($series['end_number'] ?? 999999999));
+        if ($parts['number'] < $start || $parts['number'] > $end) {
+            throw new \RuntimeException('That Official Receipt (OR) number is outside the active series.');
+        }
+
+        return $parts['number'];
     }
 
     /**
@@ -1238,6 +1422,138 @@ class ViolatorRecord extends Model
             ->orderBy('ticket_id', 'ASC')
             ->orderBy('id', 'ASC')
             ->findAll();
+    }
+
+    /**
+     * The issued OR registry, newest number first. Ticket ids and the total are
+     * filled from the paid violations so legacy receipts with only the number
+     * still show what was covered.
+     *
+     * @param bool $includeHidden Keep receipts hidden from the OR history page;
+     *                            the Cashier still needs them for corrections.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function getReceiptRegister(string $keyword = '', int $perPage = 20, bool $includeHidden = false): array
+    {
+        if (! $this->db->tableExists('receipt_registry')) {
+            return [];
+        }
+
+        $builder = $this->db->table('receipt_registry');
+
+        // Old receipts can leave the OR history without losing their header
+        // data. The cashier still needs them for reprints and corrections.
+        if (! $includeHidden && $this->db->fieldExists('hidden_from_history', 'receipt_registry')) {
+            $builder->where('hidden_from_history', 0);
+        }
+
+        if ($keyword !== '') {
+            $builder->groupStart()
+                ->like('receipt_number', $keyword)
+                ->orLike('ticket_id', $keyword);
+            // Older deployments may not have the receipt-header column yet.
+            if ($this->db->fieldExists('payor_name', 'receipt_registry')) {
+                $builder->orLike('payor_name', $keyword);
+            }
+            $builder->groupEnd();
+        }
+
+        $pager = service('pager');
+        $page  = max(1, (int) $pager->getCurrentPage('receipts'));
+        $this->pager = $pager->store('receipts', $page, $perPage, $builder->countAllResults(false), 0);
+
+        $rows = $builder->orderBy('receipt_no', 'DESC')
+            ->get($perPage, ($page - 1) * $perPage)
+            ->getResultArray();
+
+        if ($rows === []) {
+            return [];
+        }
+
+        $paid = $this->db->table('violations')
+            ->select('id, receipt_number, ticket_id, penalty_amount, paid_date, driver_name')
+            ->whereIn('receipt_number', array_column($rows, 'receipt_number'))
+            ->where('status', 'Paid')
+            ->orderBy('ticket_id', 'ASC')
+            ->get()
+            ->getResultArray();
+
+        $byReceipt = [];
+        foreach ($paid as $ticket) {
+            $number = trim((string) ($ticket['receipt_number'] ?? ''));
+            if ($number === '') {
+                continue;
+            }
+
+            $byReceipt[$number]['tickets'][(string) $ticket['ticket_id']] = true;
+            $byReceipt[$number]['violation_id'] = $byReceipt[$number]['violation_id'] ?? (int) $ticket['id'];
+            $byReceipt[$number]['total']  = ($byReceipt[$number]['total'] ?? 0.0) + (float) $ticket['penalty_amount'];
+            $byReceipt[$number]['paid_at'] = max($byReceipt[$number]['paid_at'] ?? '', (string) $ticket['paid_date']);
+            $byReceipt[$number]['driver']  = $byReceipt[$number]['driver'] ?? trim((string) $ticket['driver_name']);
+        }
+
+        foreach ($rows as &$row) {
+            $key = trim((string) ($row['receipt_number'] ?? ''));
+            $row['ticket_ids']       = array_keys($byReceipt[$key]['tickets'] ?? []);
+            $row['ticket_count']     = count($row['ticket_ids']);
+            $row['violation_id']     = $byReceipt[$key]['violation_id'] ?? 0;
+            $row['computed_total']   = $byReceipt[$key]['total'] ?? 0.0;
+            $row['computed_paid_at'] = $byReceipt[$key]['paid_at'] ?? '';
+            $row['driver_name']      = $byReceipt[$key]['driver'] ?? '';
+        }
+        unset($row);
+
+        return $rows;
+    }
+
+    /**
+     * The payor typed on the OR, if one was recorded. Older receipts fall back
+     * to the citation's driver name.
+     */
+    /**
+     * Cash handed over and change returned for a cash OR. Returns an empty
+     * array for check/money-order and legacy receipts without stored tender.
+     *
+     * @return array{cash_received?: string|null, change_amount?: string|null}
+     */
+    public function getReceiptTender(string $receiptNumber): array
+    {
+        if (
+            ! $this->db->tableExists('receipt_registry')
+            || ! $this->db->fieldExists('cash_received', 'receipt_registry')
+            || ! $this->db->fieldExists('change_amount', 'receipt_registry')
+        ) {
+            return [];
+        }
+
+        $row = $this->db->table('receipt_registry')
+            ->select('cash_received, change_amount')
+            ->where('receipt_number', trim($receiptNumber))
+            ->get()
+            ->getRowArray();
+
+        return $row ?: [];
+    }
+
+    public function getReceiptPayor(string $receiptNumber): ?string
+    {
+        if (
+            ! $this->db->tableExists('receipt_registry')
+            || ! $this->db->fieldExists('payor_name', 'receipt_registry')
+        ) {
+            return null;
+        }
+
+        $row = $this->db->table('receipt_registry')
+            ->select('payor_name')
+            ->where('receipt_number', trim($receiptNumber))
+            ->get()
+            ->getRowArray();
+
+        $payor = trim((string) ($row['payor_name'] ?? ''));
+
+        return $payor !== '' ? $payor : null;
     }
 
     private function isOrcrNumberInUse(int $number, array $violation = []): bool

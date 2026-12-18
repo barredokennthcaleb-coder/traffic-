@@ -2796,9 +2796,9 @@
         }, 20000);
     }
 
-    // Auto-open the form for validation errors or when recording another
-    // violation for a prefilled violator.
-    <?php if (session()->getFlashdata('error') || session()->getFlashdata('errors') || ! empty($prefillViolator)): ?>
+    // Auto-open the form when recording another violation for a prefilled
+    // violator. Failed record submissions reopen it from the shared script.
+    <?php if (! empty($prefillViolator)): ?>
         bootstrap.Modal.getOrCreateInstance(document.getElementById('recordViolationModal')).show();
     <?php endif; ?>
 

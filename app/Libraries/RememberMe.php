@@ -115,7 +115,7 @@ class RememberMe
     {
         $nameParts = array_filter([
             (string) ($user['firstname'] ?? ''),
-            (string) ($user['middle_initial'] ?? ''),
+            user_middle_initial((string) ($user['middle_initial'] ?? '')),
             (string) ($user['lastname'] ?? ''),
             (string) ($user['name_suffix'] ?? ''),
         ], static fn ($part) => trim($part) !== '');

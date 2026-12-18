@@ -183,6 +183,11 @@ class AuthController extends BaseController
         return $this->redirectByRole((string) $user['role']);
     }
 
+    public function csrfToken()
+    {
+        return $this->response->setJSON(['token' => csrf_hash()]);
+    }
+
     public function logout()
     {
         $userId = session()->get('id');

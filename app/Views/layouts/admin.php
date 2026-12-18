@@ -3,20 +3,8 @@
     $isAdminDashboard = $layoutRole === 'admin' && uri_string() === 'dashboard';
 
     // The top-bar badge shows who is actually signed in, not just the login
-    // handle. Sign-in stores the full name; older sessions may only carry the
-    // separate name parts, so fall back to those and finally to the username.
-    $topDisplayName = trim((string) (session()->get('full_name') ?? ''));
-    if ($topDisplayName === '') {
-        $topDisplayName = trim((string) preg_replace('/\s+/', ' ', implode(' ', array_filter([
-            (string) session()->get('firstname'),
-            (string) session()->get('middle_initial'),
-            (string) session()->get('lastname'),
-            (string) session()->get('name_suffix'),
-        ], static fn ($part) => trim($part) !== ''))));
-    }
-    if ($topDisplayName === '') {
-        $topDisplayName = (string) session()->get('username');
-    }
+    // handle, built from the stored name parts so the middle initial has a dot.
+    $topDisplayName = session_user_full_name();
 
     // On phones, the primary destinations live in the drawer opened by the
     // hamburger button in the top bar (theme/sidebar.php). There is no bottom
@@ -1663,7 +1651,6 @@
 
         .table tbody tr:hover {
             background-color: var(--surface-muted) !important;
-            transform: scale(1.01);
         }
 
         /* Modern Sleek Scrollbar for Responsive Tables */
@@ -2704,10 +2691,6 @@
 
             .sidebar a {
                 padding: 16px 20px;
-            }
-
-            .table tbody tr:hover {
-                transform: none;
             }
         }
 
@@ -4708,6 +4691,35 @@
                     });
                 }, 15000);
             }, 0);
+        });
+
+        // The logout form lives in the persistent sidebar, so its CSRF field can
+        // outlive the token cookie. Fetch a fresh token before the real POST.
+        // Bind on body: app-nav drops document/window listeners after a swap.
+        document.body.addEventListener('submit', function(event) {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-logout-form')) return;
+
+            event.preventDefault();
+            if (form.dataset.csrfRefresh === 'busy') return;
+            form.dataset.csrfRefresh = 'busy';
+
+            fetch(<?= json_encode(base_url('csrf-token')) ?>, {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            }).then(function(response) {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return response.json();
+            }).then(function(data) {
+                if (!data || !data.token) throw new Error('Missing CSRF token');
+                form.querySelectorAll('input[name="csrf_test_name"]').forEach(function(input) {
+                    input.value = data.token;
+                });
+            }).catch(function() {
+                // Fall back to the existing token; the server still verifies it.
+            }).then(function() {
+                form.submit();
+            });
         });
     });
 </script>

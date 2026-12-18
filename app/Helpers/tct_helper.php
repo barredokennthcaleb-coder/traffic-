@@ -508,6 +508,19 @@ if (! function_exists('user_name_suffix')) {
     }
 }
 
+if (! function_exists('user_middle_initial')) {
+    /**
+     * Format a middle initial for display with exactly one trailing period.
+     */
+    function user_middle_initial(?string $initial): string
+    {
+        $initial = trim((string) preg_replace('/\s+/', ' ', (string) $initial));
+        $bare    = rtrim($initial, '.');
+
+        return $bare === '' ? '' : $bare . '.';
+    }
+}
+
 if (! function_exists('user_full_name')) {
     /**
      * Compose a user account's display name from its stored name parts.
@@ -519,12 +532,37 @@ if (! function_exists('user_full_name')) {
     {
         $parts = array_filter([
             trim((string) ($user['firstname'] ?? '')),
-            $includeMiddle ? trim((string) ($user['middle_initial'] ?? '')) : '',
+            $includeMiddle ? user_middle_initial((string) ($user['middle_initial'] ?? '')) : '',
             trim((string) ($user['lastname'] ?? '')),
             trim((string) ($user['name_suffix'] ?? '')),
         ], static fn (string $part): bool => $part !== '');
 
         return trim((string) preg_replace('/\s+/', ' ', implode(' ', $parts)));
+    }
+}
+
+if (! function_exists('session_user_full_name')) {
+    /**
+     * The signed-in user's display name, preferring the stored name parts so a
+     * stale session full_name cannot drop the middle-initial period.
+     */
+    function session_user_full_name(): string
+    {
+        $session = session();
+        $name    = user_full_name([
+            'firstname'      => (string) ($session->get('firstname') ?? ''),
+            'middle_initial' => (string) ($session->get('middle_initial') ?? ''),
+            'lastname'       => (string) ($session->get('lastname') ?? ''),
+            'name_suffix'    => (string) ($session->get('name_suffix') ?? ''),
+        ], true);
+
+        if ($name !== '') {
+            return $name;
+        }
+
+        $name = trim((string) ($session->get('full_name') ?? ''));
+
+        return $name !== '' ? $name : trim((string) ($session->get('username') ?? ''));
     }
 }
 
@@ -552,5 +590,81 @@ if (! function_exists('tricycle_icon')) {
             . '<path fill-rule="evenodd" d="M7.6 5.9h5.6c.6 0 1 .4 1 1v3.2c0 .6-.4 1-1 1H7.6c-.6 0-1-.4-1-1V6.9c0-.6.4-1 1-1Zm1.1 1.2v2h2.5v-2H8.7Z"/>'
             . '<rect x="6.3" y="4.3" width="7.7" height="1.6" rx=".8"/>'
             . '</svg>';
+    }
+}
+
+if (! function_exists('or_format_number')) {
+    /**
+     * Format an OR number the way it is printed: optional letter, hyphen,
+     * zero-padded serial (e.g. A-234581).
+     */
+    function or_format_number(?string $letter, int $number, int $width = 6): string
+    {
+        $digits = str_pad((string) max(0, $number), max(1, min(18, $width)), '0', STR_PAD_LEFT);
+        $letter = strtoupper(trim((string) $letter));
+
+        return $letter !== '' ? $letter . '-' . $digits : $digits;
+    }
+}
+
+if (! function_exists('or_next_series_range')) {
+    /**
+     * The booklet after the given one: same letter and page count, serials
+     * continuing where the finished series stopped. Null when the printed OR
+     * would outgrow the 18-character limit.
+     *
+     * @param array<string, mixed> $series
+     *
+     * @return array{letter: string, start_number: int, end_number: int, number_width: int}|null
+     */
+    function or_next_series_range(array $series): ?array
+    {
+        $start  = max(1, (int) ($series['start_number'] ?? 1));
+        $end    = max($start, (int) ($series['end_number'] ?? $start));
+        $letter = strtoupper(trim((string) ($series['letter'] ?? '')));
+        $width  = max(1, (int) ($series['number_width'] ?? 6));
+
+        $nextStart = $end + 1;
+        if (! is_int($nextStart)) {
+            return null;
+        }
+
+        $nextEnd = $nextStart + ($end - $start);
+        if (! is_int($nextEnd) || strlen(or_format_number($letter, $nextEnd, $width)) > 18) {
+            return null;
+        }
+
+        return [
+            'letter'       => $letter,
+            'start_number' => $nextStart,
+            'end_number'   => $nextEnd,
+            'number_width' => $width,
+        ];
+    }
+}
+
+if (! function_exists('or_number_parts')) {
+    /**
+     * Parse a printed OR number into its letter and numeric parts.
+     *
+     * @return array{letter: string, number: int, digits: string}|null
+     */
+    function or_number_parts(?string $value): ?array
+    {
+        $value = strtoupper(trim((string) $value));
+        if ($value === '' || preg_match('/^([A-Z]{0,6})[\s-]*([0-9]{1,18})$/', $value, $matches) !== 1) {
+            return null;
+        }
+
+        $number = (int) $matches[2];
+        if ($number < 1) {
+            return null;
+        }
+
+        return [
+            'letter' => $matches[1],
+            'number' => $number,
+            'digits' => $matches[2],
+        ];
     }
 }

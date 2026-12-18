@@ -60,7 +60,7 @@
                 </a>
             <?php endif; ?>
             <?php if (($violation['status'] ?? '') === 'Pending'): ?>
-                <a href="<?= base_url('penalties/pay/' . $violation['id']) ?>" class="btn btn-success btn-sm shadow-sm">
+                <a href="<?= base_url('cashier/process/' . $violation['id']) ?>" class="btn btn-success btn-sm shadow-sm">
                     <i class="bi bi-cash-coin me-1"></i> Record Payment
                 </a>
                 <button type="button" class="btn btn-outline-danger btn-sm shadow-sm" data-bs-toggle="modal" data-bs-target="#cancelModal">

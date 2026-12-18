@@ -1,25 +1,33 @@
 <?= $this->extend('layouts/admin') ?>
 
-<?= $this->section('title') ?>Penalty Management - Admin<?= $this->endSection() ?>
+<?= $this->section('title') ?>Pending Payments - Admin<?= $this->endSection() ?>
 
 <?= $this->section('content') ?>
 
 <div class="container-fluid py-4">
     <div id="copyStatus" class="visually-hidden" role="status" aria-live="polite"></div>
+    <?= $this->include('admin/penalties/_cashier_tabs') ?>
     <div class="row mb-4 align-items-center">
         <div class="col-md-4">
-            <h4 class="mb-0"><i class="bi bi-hourglass-split me-2" style="color: #059669;"></i>Payment Penalties</h4>
+            <h4 class="mb-0"><i class="bi bi-hourglass-split me-2" style="color: #059669;"></i>Pending Payments</h4>
         </div>
         <div class="col-md-5">
             <label class="visually-hidden" for="searchInput">Filter pending payment records</label>
-            <div class="input-group shadow-sm">
+            <form class="input-group shadow-sm" role="search" method="get" action="<?= base_url('cashier/pending') ?>">
                 <span class="input-group-text bg-white border-end-0" aria-hidden="true">
                     <i class="bi bi-search text-muted"></i>
                 </span>
-                <input type="search" id="searchInput" name="search" class="form-control border-start-0 ps-0"
-                       placeholder="Filter pending records…"
-                       autocomplete="off" aria-controls="pendingTable">
-            </div>
+                <input type="search" id="searchInput" name="q" class="form-control border-start-0 ps-0"
+                       placeholder="Search ticket, driver, or plate…"
+                       autocomplete="off" aria-controls="pendingTable"
+                       value="<?= esc($keyword ?? '', 'attr') ?>">
+            </form>
+            <?php if (($keyword ?? '') !== ''): ?>
+                <div class="small text-muted mt-1">
+                    Pending matches for “<?= esc($keyword) ?>” across all pages.
+                    <a href="<?= base_url('cashier/pending') ?>">Clear</a>
+                </div>
+            <?php endif; ?>
         </div>
         <div class="col-md-3 text-end">
             <a href="<?= base_url('penalties/history') ?>" class="btn shadow-sm" style="background: linear-gradient(135deg, #059669 0%, #047857 100%); color: white; border: 2px solid #059669; font-weight: 600; transition: transform .2s ease, box-shadow .2s ease;">
@@ -49,8 +57,14 @@
                         <?php if (empty($pending_violations)): ?>
                             <tr id="noDataRow">
                                 <td colspan="8" class="text-center py-5 text-muted">
-                                    <i class="bi bi-check-circle fs-1 d-block mb-2 text-success"></i>
-                                    No pending penalties found. All clear!
+                                    <?php if (($keyword ?? '') !== ''): ?>
+                                        <i class="bi bi-search fs-1 d-block mb-2"></i>
+                                        No pending tickets match “<?= esc($keyword) ?>”.
+                                        <a href="<?= base_url('cashier/pending') ?>">Clear search</a>
+                                    <?php else: ?>
+                                        <i class="bi bi-check-circle fs-1 d-block mb-2 text-success"></i>
+                                        No pending penalties found. All clear!
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                         <?php else: ?>
@@ -134,24 +148,11 @@
                                 </td>
                                 <td class="text-end pe-4 col-actions" data-label="Actions">
                                     <div class="pn-action-group">
-                                        <a href="<?= base_url('penalties/pay/' . $v['id']) ?>"
-                                           class="pn-action-btn pn-action--pay"
-                                           title="Record Payment"
-                                           aria-label="Record payment for ticket <?= esc($v['ticket_id'] ?? '', 'attr') ?>">
-                                            <i class="bi bi-cash-coin" aria-hidden="true"></i>
-                                        </a>
-                                        <a href="<?= base_url('penalties/view/' . $v['id']) ?>"
+                                        <a href="<?= base_url('penalties/view/' . $v['id']) ?>?from=cashier"
                                            class="pn-action-btn pn-action--view"
                                            title="View Details"
                                            aria-label="View ticket <?= esc($v['ticket_id'] ?? '', 'attr') ?>">
                                             <i class="bi bi-eye" aria-hidden="true"></i>
-                                        </a>
-                                        <a href="<?= base_url('penalties/receipt/' . rawurlencode((string) $v['ticket_id'])) ?>?print=1"
-                                           class="pn-action-btn pn-action--print"
-                                           title="Print Official Receipt (OR)"
-                                           aria-label="Print official receipt for ticket <?= esc($v['ticket_id'] ?? '', 'attr') ?>"
-                                           target="_blank" rel="noopener">
-                                            <i class="bi bi-printer" aria-hidden="true"></i>
                                         </a>
                                         <button type="button" class="pn-action-btn pn-action--delete btn-delete"
                                                 data-id="<?= $v['id'] ?>"
@@ -375,11 +376,8 @@
 }
 .pn-action-btn:hover,
 .pn-action-btn:focus-visible { transform: translateY(-2px); box-shadow: 0 5px 12px rgba(15,23,42,0.16); }
-.pn-action--pay   { color: #047857; border-color: #86efac; }
-.pn-action--pay:hover,
-.pn-action--pay:focus-visible { background: #059669; border-color: #059669; color: #ffffff; box-shadow: 0 5px 14px rgba(5,150,105,.32); }
-/* View stays neutral so it does not read as a second "pay" button, which
-   is the green one next to it. */
+/* Payments are recorded at the Cashier counter, so this register only
+   offers inspection and cleanup. */
 .pn-action--view  { color: #475569; border-color: #cbd5e1; }
 .pn-action--view:hover,
 .pn-action--view:focus-visible  { background: #2563eb; border-color: #2563eb; color: #ffffff; box-shadow: 0 5px 14px rgba(37,99,235,.32); }
@@ -516,7 +514,7 @@
                 if (result.isConfirmed) {
                     const form = document.createElement('form');
                     form.method = 'POST';
-                    form.action = `<?= base_url('penalties/delete') ?>/${id}`;
+                    form.action = `<?= base_url('cashier/pending/delete') ?>/${id}`;
                     
                     const csrfInput = document.createElement('input');
                     csrfInput.type = 'hidden';

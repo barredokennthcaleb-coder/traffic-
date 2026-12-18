@@ -118,6 +118,11 @@
         window.addEventListener('load', () => {
             navigator.serviceWorker.register(swUrl, { scope: swScope })
                 .then((registration) => {
+                    // Check on every load so a reload after a deployment
+                    // installs the new worker (and drops the old caches)
+                    // instead of serving the previous shell for hours.
+                    registration.update().catch(() => null);
+
                     let lastCheck = Date.now();
 
                     // Pick up a new deployment when the app is brought back to
@@ -153,6 +158,20 @@
         || storageGet(INSTALLED_KEY) === '1';
 
     const isInstallDismissed = () => storageGet(INSTALL_DISMISS_KEY, 'sessionStorage') === '1';
+
+    // The cookie notice owns the bottom slot until the visitor makes a choice;
+    // showing the install card on top hides the consent text and buttons.
+    const cookieChoicePending = () => {
+        const banner = document.getElementById('traffic-cookie-banner');
+
+        if (!banner || banner.hidden) {
+            return false;
+        }
+
+        const choice = storageGet('cookie_consent') || storageGet('posthog_consent');
+
+        return choice !== 'granted' && choice !== 'denied';
+    };
 
     const setInstallVisible = (visible) => {
         document.querySelectorAll('[data-pwa-install]').forEach((button) => {
@@ -207,6 +226,10 @@
         }
 
         if (!force && (isInstallDismissed() || storageGet(INSTALL_SHOWN_KEY, 'sessionStorage') === '1')) {
+            return;
+        }
+
+        if (!force && cookieChoicePending()) {
             return;
         }
 
@@ -281,6 +304,12 @@
         getNoticeStack().appendChild(banner);
         installBanner = banner;
     };
+
+    // The consent notice fires this once a choice is made; the install card
+    // waited for it instead of covering the consent text.
+    window.addEventListener('traffic:consent', () => {
+        showInstallBanner(forceInstall);
+    });
 
     const scheduleInstallBanner = () => {
         if (isPrintMode || isInstalled() || !window.isSecureContext) {

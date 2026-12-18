@@ -587,7 +587,7 @@ class OfficerController extends BaseController
             session()->set('name_suffix', $updateData['name_suffix']);
             session()->set('full_name', trim(implode(' ', array_filter([
                 $updateData['firstname'],
-                $updateData['middle_initial'],
+                user_middle_initial($updateData['middle_initial']),
                 $updateData['lastname'],
                 $updateData['name_suffix'],
             ], static fn ($part) => trim((string) $part) !== ''))));
@@ -830,6 +830,7 @@ class OfficerController extends BaseController
             app_notification_record_violation_event(
                 (string) $sharedTicketId,
                 (int) $firstInsertedId,
+                (int) $violatorId,
                 $driverName,
                 count($selectedViolationTypes),
                 (float) array_sum(array_map(
@@ -1073,7 +1074,7 @@ class OfficerController extends BaseController
         $nameSuffix     = trim((string) ($officerAccount['name_suffix'] ?? ''));
         $officerPrintName = trim(implode(' ', array_filter([
             trim((string) ($officerAccount['firstname'] ?? '')),
-            $middleInitial !== '' ? $middleInitial . '.' : '',
+            user_middle_initial($middleInitial),
             trim((string) ($officerAccount['lastname'] ?? '')),
             $nameSuffix,
         ]))) ?: (string) session()->get('username');

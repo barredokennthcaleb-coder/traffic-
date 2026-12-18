@@ -22,7 +22,7 @@ if (! function_exists('app_nav_section_active')) {
     /**
      * True when $uri belongs to $section for $role.
      *
-     * @param string $section dashboard|violators|reports|payments|settings|
+     * @param string $section dashboard|violators|reports|payments|cashier|settings|
      *                        users|violations|lookup|profile|inspections|history|
      *                        support_contact|backup
      */
@@ -39,16 +39,19 @@ if (! function_exists('app_nav_section_active')) {
         $requestFrom  = (string) (service('request')->getGet('from') ?? '');
         $fromViolators = $requestFrom === 'violators';
         $fromPayment   = $requestFrom === 'payment';
+        $fromCashier   = $requestFrom === 'cashier';
         // A profile opened from Payment History stays under Payment; otherwise
         // it belongs to the Violators registry.
         $violatorProfile = strpos($uri, 'penalties/violator/') === 0 && ! $fromPayment;
         $violatorTicket  = strpos($uri, 'penalties/view/') === 0 && $fromViolators;
+        $cashierTicket   = strpos($uri, 'penalties/view/') === 0 && $fromCashier;
         $legacyList      = $uri === 'penalties/all';
         $onPayments      = $uri === 'penalties'
             || $uri === 'penalties/history'
             || (strpos($uri, 'penalties/') === 0
                 && ! $violatorProfile
                 && ! $violatorTicket
+                && ! $cashierTicket
                 && ! $legacyList);
 
         if ($role === 'admin') {
@@ -63,6 +66,8 @@ if (! function_exists('app_nav_section_active')) {
                         || $legacyList;
                 case 'reports':
                     return strpos($uri, 'reports') === 0;
+                case 'cashier':
+                    return $uri === 'cashier' || str_starts_with($uri, 'cashier/') || $cashierTicket;
                 case 'payments':
                     return $onPayments;
                 case 'settings':
@@ -724,6 +729,7 @@ if (! function_exists('app_nav_primary_links')) {
                 ['Dashboard', base_url('dashboard'), 'bi-speedometer2', app_nav_section_active('dashboard', $role)],
                 ['Violators', base_url('violators'), 'bi-person-vcard', app_nav_section_active('violators', $role)],
                 ['Reports', base_url('reports'), 'bi-file-earmark-bar-graph', app_nav_section_active('reports', $role)],
+                ['Cashier', base_url('cashier'), 'bi-cash-coin', app_nav_section_active('cashier', $role)],
             ];
         }
 

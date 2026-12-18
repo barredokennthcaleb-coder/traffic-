@@ -5,10 +5,7 @@
 <?= $this->section('content') ?>
 <div class="container-fluid py-4">
     <?php
-        $mi = !empty($officer['middle_initial']) ? trim((string) $officer['middle_initial']) : '';
-        if ($mi !== '' && strlen($mi) === 1) {
-            $mi .= '.';
-        }
+        $mi = user_middle_initial($officer['middle_initial'] ?? '');
         
         $nameSuffix = user_name_suffix($officer['name_suffix'] ?? '');
         $fullName = trim((string) (($officer['firstname'] ?? '') . ' ' . ($mi !== '' ? $mi . ' ' : '') . ($officer['lastname'] ?? '') . ($nameSuffix !== '' ? ' ' . $nameSuffix : '')));

@@ -12,10 +12,12 @@
     $currentUri           = app_nav_uri();
     $onViolatorProfile    = strpos($currentUri, 'penalties/violator/') === 0;
     $onLegacyViolatorList = $currentUri === 'penalties/all';
-    $onPendingPayments    = $currentUri === 'penalties';
     $fromPaymentHistory   = service('request')->getGet('from') === 'payment';
     $onPaidHistory        = $currentUri === 'penalties/history'
         || (strpos($currentUri, 'penalties/violator/') === 0 && $fromPaymentHistory);
+    $onOrSeries           = $currentUri === 'cashier/series'
+        || strpos($currentUri, 'cashier/series/') === 0
+        || $currentUri === 'cashier/official-or';
 ?>
 
 <!-- Sidebar -->
@@ -82,13 +84,14 @@
 
             <?php if ($role === 'admin'): ?>
                 <?php
-                    // Payment opens a group instead of navigating: the two money
-                    // screens live one level down, so the sidebar stays short and
-                    // clicking the row never reloads the page.
-                    $onPendingPayments = $currentUri === 'penalties';
+                    // Payments opens a group instead of navigating, so the money
+                    // screens live one level down and clicking the row never
+                    // reloads the page. OR is a direct link to its section.
+                    $onPendingPayments = $currentUri === 'cashier/pending'
+                        || strpos($currentUri, 'cashier/process/') === 0;
                     $onPaidHistory     = $currentUri === 'penalties/history'
                         || (strpos($currentUri, 'penalties/violator/') === 0 && $fromPaymentHistory);
-                    $onPayments        = app_nav_section_active('payments', $role);
+                    $onPayments        = app_nav_section_active('payments', $role) || $onPendingPayments;
                 ?>
                 <li class="nav-item mb-1">
                     <a class="nav-link nav-group-link <?= $onPayments ? 'active' : '' ?>"
@@ -105,7 +108,7 @@
                     <div class="collapse <?= $onPayments ? 'show' : '' ?>" id="paymentSubmenu">
                         <ul class="nav flex-column sidebar-subnav">
                             <li class="nav-item">
-                                <a class="nav-link <?= $onPendingPayments ? 'active' : '' ?>" href="<?= base_url('penalties') ?>" aria-label="Pending payments">
+                                <a class="nav-link <?= $onPendingPayments ? 'active' : '' ?>" href="<?= base_url('cashier/pending') ?>" aria-label="Pending payments">
                                     <i class="bi bi-hourglass-split nav-icon" aria-hidden="true"></i>
                                     <span class="nav-text ms-2">Pending Payments</span>
                                 </a>
@@ -118,6 +121,15 @@
                             </li>
                         </ul>
                     </div>
+                </li>
+
+                <li class="nav-item mb-1">
+                    <a class="nav-link <?= $onOrSeries ? 'active' : '' ?>"
+                       href="<?= base_url('cashier/series') ?>"
+                       aria-label="Official Receipts">
+                        <i class="bi bi-receipt-cutoff nav-icon" aria-hidden="true"></i>
+                        <span class="nav-text ms-2">OR</span>
+                    </a>
                 </li>
 
                 <?php
@@ -190,7 +202,7 @@
             </li>
 
             <li class="nav-item nav-item-logout mt-auto pt-3 pb-4">
-                <form method="post" action="<?= base_url('logout') ?>" class="m-0">
+                <form method="post" action="<?= base_url('logout') ?>" class="m-0" data-logout-form>
                     <?= csrf_field() ?>
                     <button type="submit" class="nav-link nav-link-logout w-100 border-0 bg-transparent text-start" aria-label="Logout">
                         <i class="bi bi-box-arrow-right nav-icon"></i>

@@ -49,7 +49,9 @@ class LookupController extends Controller
             // violator_id travels with each ticket so the repeat-offender count
             // can be looked up per person; the name on the ticket is shown with
             // the citation, but only as output — it is not a search key.
-            $builder->select('ticket_id, MAX(violator_id) as violator_id, MAX(driver_name) as driver_name, MAX(owner_name) as owner_name, MAX(license_plate) as license_plate, MAX(location) as location, MAX(violation_date) as violation_date, MAX(created_at) as created_at, GROUP_CONCAT(violation_type SEPARATOR \', \') as violation_type, SUM(penalty_amount) as penalty_amount, MAX(status) as status, MAX(receipt_number) as receipt_number');
+            $citationSelect = 'ticket_id, MAX(violator_id) as violator_id, MAX(driver_name) as driver_name, MAX(owner_name) as owner_name, MAX(license_plate) as license_plate, MAX(location) as location, MAX(violation_date) as violation_date, MAX(created_at) as created_at, GROUP_CONCAT(violation_type SEPARATOR \', \') as violation_type, SUM(penalty_amount) as penalty_amount, MAX(status) as status, MAX(receipt_number) as receipt_number';
+
+            $builder->select($citationSelect);
             // Public lookup is keyed on the citation itself: a ticket number,
             // a plate number or an MTOP number. The MTOP can be stored on the
             // ticket (older rows) or only on the linked driver record, so both
@@ -87,6 +89,51 @@ class LookupController extends Controller
             // a broad query must not be able to materialize the whole table.
             $builder->limit(200);
             $records = $builder->get()->getResultArray();
+
+            // A ticket lookup shows the whole citation history of the person
+            // behind the matched ticket, not only the row whose number matched:
+            // the sanction badge already counts every ticket on that person's
+            // record, so the table must list those tickets too. Legacy rows
+            // without a violator link are expanded by the name on the ticket.
+            $matchedViolatorIds = [];
+            $matchedNames       = [];
+
+            foreach ($records as $matched) {
+                $violatorId = (int) ($matched['violator_id'] ?? 0);
+
+                if ($violatorId > 0) {
+                    $matchedViolatorIds[$violatorId] = true;
+                } else {
+                    $matchedName = trim((string) ($matched['driver_name'] ?? ''));
+
+                    if ($matchedName !== '') {
+                        $matchedNames[$matchedName] = true;
+                    }
+                }
+            }
+
+            if ($matchedViolatorIds !== [] || $matchedNames !== []) {
+                $history = $db->table('violations');
+                $history->select($citationSelect);
+                $history->groupStart();
+
+                if ($matchedViolatorIds !== []) {
+                    $history->whereIn('violator_id', array_keys($matchedViolatorIds));
+                }
+
+                if ($matchedNames !== []) {
+                    $history->orWhereIn('driver_name', array_keys($matchedNames));
+                }
+
+                // Keep the ticket that matched the search even when a legacy
+                // row has no violator link or driver name to expand from.
+                $history->orWhereIn('ticket_id', array_column($records, 'ticket_id'));
+                $history->groupEnd();
+                $history->groupBy('ticket_id');
+                $history->orderBy('MAX(id)', 'DESC');
+                $history->limit(200);
+                $records = $history->get()->getResultArray();
+            }
 
             // Every offense on each found ticket, in the order it was written,
             // so each fine can be shown against the name it belongs to.

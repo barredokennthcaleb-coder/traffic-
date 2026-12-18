@@ -26,6 +26,13 @@ $fieldState = static function (string $field) use ($fieldValue): string {
         ? '<span class="field-state field-state-filled"><i class="bi bi-check-circle-fill"></i>Filled</span>'
         : '<span class="field-state field-state-empty"><i class="bi bi-circle"></i>Not set</span>';
 };
+
+// Account e-signature: reuse a valid signature from a failed submission,
+// otherwise show the one already saved on this account.
+$storedSignature = trim((string) ($user['signature_image'] ?? ''));
+$postedSignature = (string) old('signature_image', '');
+$postedSignature = app_is_signature_data_url($postedSignature) ? trim($postedSignature) : '';
+$signatureImage  = $postedSignature !== '' ? $postedSignature : $storedSignature;
 ?>
 
 <style>
@@ -181,6 +188,37 @@ $fieldState = static function (string $field) use ($fieldValue): string {
         justify-content: center;
         font-size: 0.85rem;
         transition: transform 0.2s ease;
+    }
+
+    /* Account e-signature preview and draw pad */
+    .user-signature-preview {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 116px;
+        padding: 0.85rem;
+        border: 1px dashed #cbd5e1;
+        border-radius: 12px;
+        background: #ffffff;
+    }
+
+    .user-signature-preview img {
+        max-width: 100%;
+        max-height: 92px;
+        object-fit: contain;
+    }
+
+    #userSigCanvas {
+        display: block;
+        width: 100%;
+        max-width: 520px;
+        height: auto;
+        margin: 0 auto;
+        border: 1px dashed #cbd5e1;
+        border-radius: 8px;
+        background: #ffffff;
+        cursor: crosshair;
+        touch-action: none;
     }
 
     /* Labels */
@@ -875,10 +913,51 @@ $fieldState = static function (string $field) use ($fieldValue): string {
                     </div>
                 </div>
 
-                <!-- 4. PASSWORD SECURITY -->
+                <!-- 4. E-SIGNATURE -->
+                <div class="section-divider">
+                    <span class="section-icon bg-danger bg-opacity-10 text-danger"><i class="bi bi-pen-fill"></i></span>
+                    4. E-Signature
+                </div>
+
+                <div class="p-3 p-md-4 rounded-4 border bg-light bg-opacity-50 mb-4">
+                    <div class="row g-3 align-items-center">
+                        <div class="col-12 col-md-5">
+                            <div class="user-signature-preview" id="userSignaturePreviewBox">
+                                <img id="userSignaturePreview" src="<?= esc($signatureImage) ?>" alt="Registered e-signature"
+                                     <?= $signatureImage === '' ? 'style="display:none;"' : '' ?>>
+                                <span id="userSignatureEmpty" class="text-muted small text-center"<?= $signatureImage !== '' ? ' style="display:none;"' : '' ?>>
+                                    No e-signature registered yet.
+                                </span>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-7">
+                            <p class="text-muted small mb-2">
+                                Register this account's signature once. It is applied automatically to every
+                                citation, report, and Official Receipt printed for this user.
+                            </p>
+                            <button type="button" class="btn btn-primary btn-sm rounded-pill px-3"
+                                    data-bs-toggle="modal" data-bs-target="#userSignatureModal">
+                                <i class="bi bi-pen me-1" aria-hidden="true"></i>
+                                <span id="userSignatureBtnLabel"><?= $signatureImage !== '' ? 'Change E-Signature' : 'Apply E-Signature' ?></span>
+                            </button>
+
+                            <div class="form-check mt-3" id="removeSignatureWrap"<?= $signatureImage === '' ? ' style="display:none;"' : '' ?>>
+                                <input class="form-check-input" type="checkbox" value="1" id="removeSignature" name="remove_signature">
+                                <label class="form-check-label small text-muted" for="removeSignature">
+                                    Remove the saved e-signature when I click Update Account
+                                </label>
+                            </div>
+
+                            <input type="hidden" name="signature_image" id="userSignatureInput" value="<?= esc($postedSignature) ?>">
+                            <div class="form-text">PNG, JPG, or WebP up to 5 MB. Draw with a mouse, pen, or finger.</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5. PASSWORD SECURITY -->
                 <div class="section-divider">
                     <span class="section-icon bg-secondary bg-opacity-10 text-secondary"><i class="bi bi-key-fill"></i></span>
-                    4. Password Security
+                    5. Password Security
                 </div>
 
                 <div class="p-3 p-md-4 rounded-4 border bg-light bg-opacity-50 mb-4">
@@ -910,6 +989,66 @@ $fieldState = static function (string $field) use ($fieldValue): string {
                     </button>
                 </div>
             </form>
+        </div>
+    </div>
+</div>
+
+<!-- E-signature capture modal: drawing or uploading writes the data URL into
+     #userSignatureInput, which the Update Account form posts. -->
+<div class="modal fade" id="userSignatureModal" tabindex="-1" aria-labelledby="userSignatureModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow border-0 rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold" id="userSignatureModalLabel">
+                    <i class="bi bi-pen-fill text-primary me-2" aria-hidden="true"></i>Apply E-Signature
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <ul class="nav nav-pills nav-justified mb-3" id="userSigTab" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-bold" id="userSigDrawTab" data-bs-toggle="tab"
+                                data-bs-target="#userSigDrawPanel" type="button" role="tab">
+                            <i class="bi bi-fingerprint me-1" aria-hidden="true"></i> Draw Signature
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold" id="userSigUploadTab" data-bs-toggle="tab"
+                                data-bs-target="#userSigUploadPanel" type="button" role="tab">
+                            <i class="bi bi-upload me-1" aria-hidden="true"></i> Upload Image
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="userSigDrawPanel" role="tabpanel">
+                        <p class="text-muted small mb-2">Use a mouse, touch pen, or finger to draw inside the pad.</p>
+                        <canvas id="userSigCanvas" width="520" height="200" aria-label="Signature drawing pad">
+                            Your browser does not support the signature pad. Please upload an image instead.
+                        </canvas>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="userSigClearPad">
+                                <i class="bi bi-eraser-fill me-1" aria-hidden="true"></i> Clear Pad
+                            </button>
+                            <span class="text-muted small"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Smooth digital ink</span>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade" id="userSigUploadPanel" role="tabpanel">
+                        <p class="text-muted small mb-2">Select a PNG, JPG, or WebP image of the signature (max 5 MB).</p>
+                        <input type="file" id="userSigFileInput" class="form-control" accept="image/png,image/jpeg,image/webp">
+                        <div class="text-center mt-3 p-3 border rounded-3 bg-light" id="userSigUploadPreviewBox" style="display:none;">
+                            <img id="userSigUploadPreview" src="" alt="Uploaded signature preview" style="max-height:100px; max-width:100%;">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary fw-bold px-4" id="userSigApplyBtn">
+                    <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i> Apply Signature
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -995,6 +1134,158 @@ $fieldState = static function (string $field) use ($fieldValue): string {
         if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             document.querySelectorAll('.form-wrapper, .anim-fade-up').forEach(el => {
                 el.style.animation = 'none';
+            });
+        }
+
+        // ---- Account e-signature ----
+        const sigCanvas = document.getElementById('userSigCanvas');
+        const sigInput = document.getElementById('userSignatureInput');
+        const sigPreview = document.getElementById('userSignaturePreview');
+        const sigEmpty = document.getElementById('userSignatureEmpty');
+        const sigLabel = document.getElementById('userSignatureBtnLabel');
+        const removeWrap = document.getElementById('removeSignatureWrap');
+        const removeCheck = document.getElementById('removeSignature');
+        const sigFileInput = document.getElementById('userSigFileInput');
+
+        if (sigCanvas && sigInput) {
+            const sigCtx = sigCanvas.getContext('2d');
+            let sigDrawing = false;
+            let sigHasDrawn = false;
+            let sigUploaded = '';
+
+            function sigPoint(event) {
+                const rect = sigCanvas.getBoundingClientRect();
+                const touch = event.touches && event.touches.length > 0 ? event.touches[0] : null;
+                const clientX = touch ? touch.clientX : event.clientX;
+                const clientY = touch ? touch.clientY : event.clientY;
+
+                return {
+                    x: (clientX - rect.left) * (sigCanvas.width / rect.width),
+                    y: (clientY - rect.top) * (sigCanvas.height / rect.height)
+                };
+            }
+
+            function sigStart(event) {
+                event.preventDefault();
+                sigDrawing = true;
+                sigHasDrawn = true;
+                sigCtx.lineWidth = 2.5;
+                sigCtx.lineCap = 'round';
+                sigCtx.lineJoin = 'round';
+                sigCtx.strokeStyle = '#0f172a';
+                const pos = sigPoint(event);
+                sigCtx.beginPath();
+                sigCtx.moveTo(pos.x, pos.y);
+            }
+
+            function sigDraw(event) {
+                if (!sigDrawing) return;
+                event.preventDefault();
+                const pos = sigPoint(event);
+                sigCtx.lineTo(pos.x, pos.y);
+                sigCtx.stroke();
+            }
+
+            function sigStop() {
+                sigDrawing = false;
+            }
+
+            sigCanvas.addEventListener('mousedown', sigStart);
+            sigCanvas.addEventListener('mousemove', sigDraw);
+            sigCanvas.addEventListener('mouseup', sigStop);
+            sigCanvas.addEventListener('mouseleave', sigStop);
+            sigCanvas.addEventListener('touchstart', sigStart, { passive: false });
+            sigCanvas.addEventListener('touchmove', sigDraw, { passive: false });
+            sigCanvas.addEventListener('touchend', sigStop);
+
+            document.getElementById('userSigClearPad')?.addEventListener('click', function () {
+                sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+                sigHasDrawn = false;
+            });
+
+            // Scale uploads down before storing, so a phone photo of a
+            // signature does not post megabytes back to the server.
+            sigFileInput?.addEventListener('change', function () {
+                sigUploaded = '';
+                const previewBox = document.getElementById('userSigUploadPreviewBox');
+                const previewImg = document.getElementById('userSigUploadPreview');
+                const file = sigFileInput.files[0];
+                if (previewBox) previewBox.style.display = 'none';
+                if (!file) return;
+
+                if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+                    Swal.fire({ icon: 'warning', title: 'Unsupported file', text: 'Choose a PNG, JPG, or WebP image.' });
+                    sigFileInput.value = '';
+                    return;
+                }
+
+                if (file.size > 5 * 1024 * 1024) {
+                    Swal.fire({ icon: 'warning', title: 'Image too large', text: 'Choose an image under 5 MB.' });
+                    sigFileInput.value = '';
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onload = function (event) {
+                    const image = new Image();
+                    image.onload = function () {
+                        const scale = Math.min(1, 900 / image.width);
+                        const scaled = document.createElement('canvas');
+                        scaled.width = Math.round(image.width * scale);
+                        scaled.height = Math.round(image.height * scale);
+                        scaled.getContext('2d').drawImage(image, 0, 0, scaled.width, scaled.height);
+
+                        sigUploaded = scaled.toDataURL('image/png');
+                        if (previewImg) previewImg.src = sigUploaded;
+                        if (previewBox) previewBox.style.display = 'block';
+                    };
+                    image.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+
+            document.getElementById('userSigApplyBtn')?.addEventListener('click', function () {
+                const onUploadTab = document.getElementById('userSigUploadTab')?.classList.contains('active');
+                let signature = '';
+
+                if (onUploadTab) {
+                    if (!sigUploaded) {
+                        Swal.fire({ icon: 'warning', title: 'No file selected', text: 'Please select an image of the signature first.' });
+                        return;
+                    }
+                    signature = sigUploaded;
+                } else {
+                    if (!sigHasDrawn) {
+                        Swal.fire({ icon: 'warning', title: 'Empty signature pad', text: 'Please draw the signature before applying it.' });
+                        return;
+                    }
+                    signature = sigCanvas.toDataURL('image/png');
+                }
+
+                sigInput.value = signature;
+                if (sigPreview) {
+                    sigPreview.src = signature;
+                    sigPreview.style.display = '';
+                }
+                if (sigEmpty) sigEmpty.style.display = 'none';
+                if (sigLabel) sigLabel.textContent = 'Change E-Signature';
+                if (removeWrap) removeWrap.style.display = '';
+                if (removeCheck) removeCheck.checked = false;
+
+                if (typeof bootstrap !== 'undefined') {
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('userSignatureModal')).hide();
+                }
+            });
+
+            // Checking "remove" wins over the hidden value on submit.
+            removeCheck?.addEventListener('change', function () {
+                if (removeCheck.checked && sigLabel) {
+                    sigLabel.textContent = 'Apply a New E-Signature';
+                } else if (!removeCheck.checked && sigLabel) {
+                    sigLabel.textContent = sigPreview && sigPreview.style.display !== 'none' && sigPreview.getAttribute('src')
+                        ? 'Change E-Signature'
+                        : 'Apply E-Signature';
+                }
             });
         }
     });

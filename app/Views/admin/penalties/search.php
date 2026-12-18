@@ -95,6 +95,11 @@
                                 </td>
                                 <td><?= date('M d, Y', strtotime($v['violation_date'])) ?></td>
                                 <td class="text-end">
+                                    <?php if ($v['status'] === 'Pending'): ?>
+                                        <a href="<?= base_url('cashier/process/' . $v['id']) ?>" class="btn btn-sm btn-outline-success" title="Record Payment">
+                                            <i class="bi bi-cash-coin"></i>
+                                        </a>
+                                    <?php endif; ?>
                                     <a href="<?= base_url('penalties/view/' . $v['id']) ?>" class="btn btn-sm btn-outline-primary" title="View Details">
                                         <i class="bi bi-eye"></i>
                                     </a>

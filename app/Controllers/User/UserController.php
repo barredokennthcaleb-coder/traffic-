@@ -141,10 +141,23 @@ class UserController extends BaseController
 
         // The receipt lists every infraction on the ticket on its own line,
         // each with the fine that was actually collected for it.
+        $receiptNumber = (string) ($violation['receipt_number'] ?? '');
+        $tender        = $this->violationRecord->getReceiptTender($receiptNumber);
+
+        // Remaining balance on the driver's other pending citations.
+        $balance = array_sum(array_column(
+            $this->violationRecord->getOtherPendingTickets((int) ($violation['violator_id'] ?? 0)),
+            'total_amount'
+        ));
         $data = [
-            'title'       => 'Payment Receipt',
-            'violation'   => $violation,
-            'infractions' => $this->violationRecord->getTicketInfractions($violation['ticket_id'] ?? ''),
+            'title'         => 'Payment Receipt',
+            'violation'     => $violation,
+            'infractions'   => $this->violationRecord->getTicketInfractions($violation['ticket_id'] ?? ''),
+            'payor_name'    => $this->violationRecord->getReceiptPayor($receiptNumber)
+                ?? trim((string) ($violation['driver_name'] ?? '')),
+            'cash_received' => $tender['cash_received'] ?? null,
+            'change_amount' => $tender['change_amount'] ?? null,
+            'balance'       => (float) $balance,
         ];
 
         return view('user/receipt', $data);
@@ -201,7 +214,7 @@ class UserController extends BaseController
 
         $parts = array_filter([
             (string) $session->get('firstname'),
-            (string) $session->get('middle_initial'),
+            user_middle_initial((string) $session->get('middle_initial')),
             (string) $session->get('lastname'),
             (string) $session->get('name_suffix'),
         ], static fn ($part) => trim($part) !== '');

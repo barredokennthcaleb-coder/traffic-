@@ -898,9 +898,9 @@
         return timedRequest
             .then(function (result) {
                 if (seq !== navGeneration) return false;
-                // Keep the freshly fetched screen for the next visit. Live data
-                // is refreshed by the page's own partial endpoints, so a short
-                //-lived shell cache does not make the screen stale.
+                // Keep the freshly fetched screen for the next visit. Screens
+                // that mark themselves data-app-live are refused by
+                // rememberPrefetch, so their figures are never replayed stale.
                 if (result && result.html && !options.skipCache) {
                     rememberPrefetch(url, result);
                 }
@@ -1073,7 +1073,15 @@
         return true;
     }
 
+    // Screens that poll their own data must never be answered from RAM. A copy
+    // captured before a payment would paint the old figures and read as a
+    // glitch, so the page marks itself with data-app-live and skips the cache.
+    function isLiveHtml(html) {
+        return typeof html === 'string' && html.indexOf('data-app-live') !== -1;
+    }
+
     function rememberPrefetch(url, result) {
+        if (result && isLiveHtml(result.html)) return;
         if (prefetchCache.size >= MAX_PREFETCH) {
             prefetchCache.delete(prefetchCache.keys().next().value);
         }

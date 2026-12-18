@@ -945,6 +945,62 @@ $usersPath          = $routePath('users');
         color: var(--text-muted);
     }
 
+    /* Optional account e-signature inside the Add New User modal. */
+    .add-user-signature-panel {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        padding: 0.75rem;
+        border: 1px solid var(--border-soft);
+        border-radius: 12px;
+        background: rgba(148, 163, 184, 0.06);
+    }
+    .add-user-signature-preview {
+        display: flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        width: 190px;
+        min-height: 64px;
+        padding: 0.35rem;
+        border: 1px dashed #cbd5e1;
+        border-radius: 8px;
+        background: #ffffff;
+    }
+    .add-user-signature-preview img {
+        max-width: 100%;
+        max-height: 56px;
+        object-fit: contain;
+    }
+    .add-user-signature-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    #addUserSigCanvas {
+        display: block;
+        width: 100%;
+        max-width: 520px;
+        height: auto;
+        margin: 0 auto;
+        border: 1px dashed #cbd5e1;
+        border-radius: 8px;
+        background: #ffffff;
+        cursor: crosshair;
+        touch-action: none;
+    }
+    [data-bs-theme="dark"] .add-user-signature-preview,
+    [data-bs-theme="dark"] #addUserSigCanvas {
+        background: #0f172a;
+    }
+    @media (max-width: 575.98px) {
+        .add-user-signature-preview {
+            width: 100%;
+        }
+    }
+
     /* Role cards — native radios keep keyboard + screen-reader semantics. */
     .add-user-role-grid {
         display: grid;
@@ -1466,16 +1522,28 @@ $usersPath          = $routePath('users');
 
                     <div class="mb-3">
                         <label class="form-label small fw-bold text-uppercase text-muted" for="changePasswordNew">New password</label>
-                        <input type="password" class="form-control" name="new_password" id="changePasswordNew"
-                               minlength="10" required autocomplete="new-password"
-                               aria-describedby="changePasswordHelp">
+                        <div class="input-group">
+                            <input type="password" class="form-control" name="new_password" id="changePasswordNew"
+                                   minlength="10" required autocomplete="new-password"
+                                   aria-describedby="changePasswordHelp">
+                            <button type="button" class="btn btn-outline-secondary" data-password-toggle="changePasswordNew"
+                                    aria-label="Show password" aria-pressed="false">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
                         <div class="form-text" id="changePasswordHelp">At least 10 characters. Hand it to the account owner; they can ask you to change it again.</div>
                     </div>
 
                     <div class="mb-0">
                         <label class="form-label small fw-bold text-uppercase text-muted" for="changePasswordConfirm">Confirm new password</label>
-                        <input type="password" class="form-control" name="confirm_password" id="changePasswordConfirm"
-                               minlength="10" required autocomplete="new-password">
+                        <div class="input-group">
+                            <input type="password" class="form-control" name="confirm_password" id="changePasswordConfirm"
+                                   minlength="10" required autocomplete="new-password">
+                            <button type="button" class="btn btn-outline-secondary" data-password-toggle="changePasswordConfirm"
+                                    aria-label="Show password" aria-pressed="false">
+                                <i class="bi bi-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
                     </div>
                 </div>
                 <div class="modal-footer bg-light border-0 py-3">
@@ -1670,6 +1738,34 @@ $usersPath          = $routePath('users');
                         </fieldset>
                     </div>
 
+                    <div class="add-user-step">
+                        <span class="add-user-step-num" aria-hidden="true">5</span>
+                        <span class="add-user-step-text"><span class="visually-hidden">Step 5: </span>E-Signature</span>
+                        <span class="text-muted fw-normal">(optional)</span>
+                    </div>
+                    <div class="add-user-signature-panel">
+                        <div class="add-user-signature-preview">
+                            <img id="addUserSignaturePreview" src="" alt="Account e-signature preview" style="display:none;">
+                            <span id="addUserSignatureEmpty" class="text-muted small text-center">
+                                No e-signature set.<br>It auto-applies to citations, reports, and receipts.
+                            </span>
+                        </div>
+                        <div class="add-user-signature-actions">
+                            <button type="button" class="btn btn-outline-primary btn-sm fw-semibold"
+                                    id="addUserSignatureBtn" data-bs-toggle="modal" data-bs-target="#addUserSignatureModal">
+                                <i class="bi bi-pen me-1" aria-hidden="true"></i>
+                                <span id="addUserSignatureBtnLabel">Apply E-Signature</span>
+                            </button>
+                            <button type="button" class="btn btn-link btn-sm text-danger text-decoration-none d-none" id="addUserSigClear">
+                                Clear
+                            </button>
+                        </div>
+                        <div class="form-text w-100">
+                            Optional. Draw or upload it now; you can change it later on the user's Edit Account page.
+                        </div>
+                        <input type="hidden" name="signature_image" id="addUserSignatureInput" value="">
+                    </div>
+
                 </div>
 
                 <div class="modal-footer">
@@ -1714,6 +1810,66 @@ $usersPath          = $routePath('users');
                         <button type="button" class="btn btn-primary px-4 fw-bold" id="addUserDoneBtn">Done</button>
                     </div>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- E-signature capture for a new account. Kept outside #addUserModal so
+     Bootstrap can layer it over the registration dialog without nesting forms. -->
+<div class="modal fade" id="addUserSignatureModal" tabindex="-1" aria-labelledby="addUserSignatureModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content shadow border-0 rounded-4">
+            <div class="modal-header border-0 pb-0">
+                <h5 class="modal-title fw-bold" id="addUserSignatureModalLabel">
+                    <i class="bi bi-pen-fill text-primary me-2" aria-hidden="true"></i>Apply E-Signature
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4">
+                <ul class="nav nav-pills nav-justified mb-3" id="addUserSigTab" role="tablist">
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link active fw-bold" id="addUserSigDrawTab" data-bs-toggle="tab"
+                                data-bs-target="#addUserSigDrawPanel" type="button" role="tab">
+                            <i class="bi bi-fingerprint me-1" aria-hidden="true"></i> Draw Signature
+                        </button>
+                    </li>
+                    <li class="nav-item" role="presentation">
+                        <button class="nav-link fw-bold" id="addUserSigUploadTab" data-bs-toggle="tab"
+                                data-bs-target="#addUserSigUploadPanel" type="button" role="tab">
+                            <i class="bi bi-upload me-1" aria-hidden="true"></i> Upload Image
+                        </button>
+                    </li>
+                </ul>
+
+                <div class="tab-content">
+                    <div class="tab-pane fade show active" id="addUserSigDrawPanel" role="tabpanel">
+                        <p class="text-muted small mb-2">Use a mouse, touch pen, or finger to draw inside the pad.</p>
+                        <canvas id="addUserSigCanvas" width="520" height="200" aria-label="Signature drawing pad">
+                            Your browser does not support the signature pad. Please upload an image instead.
+                        </canvas>
+                        <div class="d-flex justify-content-between align-items-center mt-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="addUserSigClearPad">
+                                <i class="bi bi-eraser-fill me-1" aria-hidden="true"></i> Clear Pad
+                            </button>
+                            <span class="text-muted small"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Smooth digital ink</span>
+                        </div>
+                    </div>
+
+                    <div class="tab-pane fade" id="addUserSigUploadPanel" role="tabpanel">
+                        <p class="text-muted small mb-2">Select a PNG, JPG, or WebP image of the signature (max 5 MB).</p>
+                        <input type="file" id="addUserSigFileInput" class="form-control" accept="image/png,image/jpeg,image/webp">
+                        <div class="text-center mt-3 p-3 border rounded-3 bg-light" id="addUserSigUploadPreviewBox" style="display:none;">
+                            <img id="addUserSigUploadPreview" src="" alt="Uploaded signature preview" style="max-height:100px; max-width:100%;">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary fw-bold px-4" id="addUserSigApplyBtn">
+                    <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i> Apply Signature
+                </button>
             </div>
         </div>
     </div>
@@ -1984,11 +2140,38 @@ $usersPath          = $routePath('users');
         const changePasswordConfirm = document.getElementById('changePasswordConfirm');
         const changePasswordBtn = document.getElementById('changePasswordBtn');
 
+        const resetChangePasswordVisibility = function () {
+            if (!changePasswordModalEl) return;
+            changePasswordModalEl.querySelectorAll('[data-password-toggle]').forEach(function (btn) {
+                const input = document.getElementById(btn.dataset.passwordToggle);
+                if (input) input.type = 'password';
+                btn.setAttribute('aria-label', 'Show password');
+                btn.setAttribute('aria-pressed', 'false');
+                const icon = btn.querySelector('i');
+                if (icon) icon.className = 'bi bi-eye';
+            });
+        };
+
         document.addEventListener('click', function (e) {
+            const passwordToggle = e.target.closest('[data-password-toggle]');
+            if (passwordToggle) {
+                const input = document.getElementById(passwordToggle.dataset.passwordToggle);
+                if (input) {
+                    const show = input.type === 'password';
+                    input.type = show ? 'text' : 'password';
+                    passwordToggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+                    passwordToggle.setAttribute('aria-pressed', show ? 'true' : 'false');
+                    const icon = passwordToggle.querySelector('i');
+                    if (icon) icon.className = show ? 'bi bi-eye-slash' : 'bi bi-eye';
+                }
+                return;
+            }
+
             const changePasswordTrigger = e.target.closest('.btn-change-password');
             if (changePasswordTrigger) {
                 if (changePasswordForm) {
                     changePasswordForm.reset();
+                    resetChangePasswordVisibility();
                     changePasswordForm.action = `${USERS_PATH}/change-password/${changePasswordTrigger.dataset.id}`;
                 }
                 if (changePasswordUsername) changePasswordUsername.textContent = changePasswordTrigger.dataset.username;
@@ -2059,6 +2242,7 @@ $usersPath          = $routePath('users');
                     if (data.success) {
                         if (changePasswordModal) changePasswordModal.hide();
                         this.reset();
+                        resetChangePasswordVisibility();
                         Swal.fire({ icon: 'success', title: 'Password changed', text: data.message });
                     } else {
                         restore();
@@ -2519,6 +2703,7 @@ $usersPath          = $routePath('users');
 
             setAddUserProfileEnabled(false);
             refreshAddUserRoleFields();
+            resetAddUserSignature();
         }
 
         function startAnotherAddUser() {
@@ -2664,6 +2849,172 @@ $usersPath          = $routePath('users');
                 if (window.AppNavigation) window.AppNavigation.navigate(targetUrl, { skipCache: true });
                 else window.location.href = targetUrl;
             });
+        }
+
+        /* ============================================================
+           Optional account e-signature while creating a user.
+           ============================================================ */
+        const addUserSigCanvas = document.getElementById('addUserSigCanvas');
+        const addUserSigInput = document.getElementById('addUserSignatureInput');
+        const addUserSigPreview = document.getElementById('addUserSignaturePreview');
+        const addUserSigEmpty = document.getElementById('addUserSignatureEmpty');
+        const addUserSigLabel = document.getElementById('addUserSignatureBtnLabel');
+        const addUserSigClearBtn = document.getElementById('addUserSigClear');
+        const addUserSigFileInput = document.getElementById('addUserSigFileInput');
+
+        let addUserSigDrawing = false;
+        let addUserSigHasDrawn = false;
+        let addUserSigUploaded = '';
+
+        function resetAddUserSignature() {
+            if (addUserSigInput) addUserSigInput.value = '';
+            if (addUserSigPreview) {
+                addUserSigPreview.removeAttribute('src');
+                addUserSigPreview.style.display = 'none';
+            }
+            if (addUserSigEmpty) addUserSigEmpty.style.display = '';
+            if (addUserSigLabel) addUserSigLabel.textContent = 'Apply E-Signature';
+            if (addUserSigClearBtn) addUserSigClearBtn.classList.add('d-none');
+            if (addUserSigCanvas) {
+                addUserSigCanvas.getContext('2d').clearRect(0, 0, addUserSigCanvas.width, addUserSigCanvas.height);
+            }
+            if (addUserSigFileInput) addUserSigFileInput.value = '';
+
+            const uploadBox = document.getElementById('addUserSigUploadPreviewBox');
+            if (uploadBox) uploadBox.style.display = 'none';
+
+            addUserSigDrawing = false;
+            addUserSigHasDrawn = false;
+            addUserSigUploaded = '';
+        }
+
+        if (addUserSigCanvas && addUserSigInput) {
+            const addUserSigCtx = addUserSigCanvas.getContext('2d');
+
+            function addUserSigPoint(event) {
+                const rect = addUserSigCanvas.getBoundingClientRect();
+                const touch = event.touches && event.touches.length > 0 ? event.touches[0] : null;
+                const clientX = touch ? touch.clientX : event.clientX;
+                const clientY = touch ? touch.clientY : event.clientY;
+
+                return {
+                    x: (clientX - rect.left) * (addUserSigCanvas.width / rect.width),
+                    y: (clientY - rect.top) * (addUserSigCanvas.height / rect.height)
+                };
+            }
+
+            function addUserSigStart(event) {
+                event.preventDefault();
+                addUserSigDrawing = true;
+                addUserSigHasDrawn = true;
+                addUserSigCtx.lineWidth = 2.5;
+                addUserSigCtx.lineCap = 'round';
+                addUserSigCtx.lineJoin = 'round';
+                addUserSigCtx.strokeStyle = '#0f172a';
+                const pos = addUserSigPoint(event);
+                addUserSigCtx.beginPath();
+                addUserSigCtx.moveTo(pos.x, pos.y);
+            }
+
+            function addUserSigDraw(event) {
+                if (!addUserSigDrawing) return;
+                event.preventDefault();
+                const pos = addUserSigPoint(event);
+                addUserSigCtx.lineTo(pos.x, pos.y);
+                addUserSigCtx.stroke();
+            }
+
+            function addUserSigStop() {
+                addUserSigDrawing = false;
+            }
+
+            addUserSigCanvas.addEventListener('mousedown', addUserSigStart);
+            addUserSigCanvas.addEventListener('mousemove', addUserSigDraw);
+            addUserSigCanvas.addEventListener('mouseup', addUserSigStop);
+            addUserSigCanvas.addEventListener('mouseleave', addUserSigStop);
+            addUserSigCanvas.addEventListener('touchstart', addUserSigStart, { passive: false });
+            addUserSigCanvas.addEventListener('touchmove', addUserSigDraw, { passive: false });
+            addUserSigCanvas.addEventListener('touchend', addUserSigStop);
+
+            document.getElementById('addUserSigClearPad')?.addEventListener('click', function () {
+                addUserSigCtx.clearRect(0, 0, addUserSigCanvas.width, addUserSigCanvas.height);
+                addUserSigHasDrawn = false;
+            });
+
+            // Scale uploads down before storing, so a phone photo of a
+            // signature does not post megabytes back to the server.
+            addUserSigFileInput?.addEventListener('change', function () {
+                addUserSigUploaded = '';
+                const previewBox = document.getElementById('addUserSigUploadPreviewBox');
+                const previewImg = document.getElementById('addUserSigUploadPreview');
+                const file = addUserSigFileInput.files[0];
+                if (previewBox) previewBox.style.display = 'none';
+                if (!file) return;
+
+                if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+                    Swal.fire({ icon: 'warning', title: 'Unsupported file', text: 'Choose a PNG, JPG, or WebP image.' });
+                    addUserSigFileInput.value = '';
+                    return;
+                }
+
+                if (file.size > 5 * 1024 * 1024) {
+                    Swal.fire({ icon: 'warning', title: 'Image too large', text: 'Choose an image under 5 MB.' });
+                    addUserSigFileInput.value = '';
+                    return;
+                }
+
+                const reader = new FileReader();
+                reader.onload = function (event) {
+                    const image = new Image();
+                    image.onload = function () {
+                        const scale = Math.min(1, 900 / image.width);
+                        const scaled = document.createElement('canvas');
+                        scaled.width = Math.round(image.width * scale);
+                        scaled.height = Math.round(image.height * scale);
+                        scaled.getContext('2d').drawImage(image, 0, 0, scaled.width, scaled.height);
+
+                        addUserSigUploaded = scaled.toDataURL('image/png');
+                        if (previewImg) previewImg.src = addUserSigUploaded;
+                        if (previewBox) previewBox.style.display = 'block';
+                    };
+                    image.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            });
+
+            document.getElementById('addUserSigApplyBtn')?.addEventListener('click', function () {
+                const onUploadTab = document.getElementById('addUserSigUploadTab')?.classList.contains('active');
+                let signature = '';
+
+                if (onUploadTab) {
+                    if (!addUserSigUploaded) {
+                        Swal.fire({ icon: 'warning', title: 'No file selected', text: 'Please select an image of the signature first.' });
+                        return;
+                    }
+                    signature = addUserSigUploaded;
+                } else {
+                    if (!addUserSigHasDrawn) {
+                        Swal.fire({ icon: 'warning', title: 'Empty signature pad', text: 'Please draw the signature before applying it.' });
+                        return;
+                    }
+                    signature = addUserSigCanvas.toDataURL('image/png');
+                }
+
+                addUserSigInput.value = signature;
+                if (addUserSigPreview) {
+                    addUserSigPreview.src = signature;
+                    addUserSigPreview.style.display = '';
+                }
+                if (addUserSigEmpty) addUserSigEmpty.style.display = 'none';
+                if (addUserSigLabel) addUserSigLabel.textContent = 'Change E-Signature';
+                if (addUserSigClearBtn) addUserSigClearBtn.classList.remove('d-none');
+
+                if (typeof bootstrap !== 'undefined') {
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('addUserSignatureModal')).hide();
+                }
+            });
+
+            addUserSigClearBtn?.addEventListener('click', resetAddUserSignature);
         }
 
         /* ============================================================

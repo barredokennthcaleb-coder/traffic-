@@ -135,7 +135,7 @@ class ViolatorController extends BaseController
         $nameSuffix     = trim((string) ($officerAccount['name_suffix'] ?? ''));
         $officerPrintName = trim(implode(' ', array_filter([
             trim((string) ($officerAccount['firstname'] ?? '')),
-            $middleInitial !== '' ? $middleInitial . '.' : '',
+            user_middle_initial($middleInitial),
             trim((string) ($officerAccount['lastname'] ?? '')),
             $nameSuffix,
         ]))) ?: (string) $session->get('username');

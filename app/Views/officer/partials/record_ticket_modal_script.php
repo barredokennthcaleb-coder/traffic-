@@ -5,7 +5,9 @@
  */
 $tctNumberEndpoint = (string) ($tctNumberEndpoint ?? base_url('officer/next-tct-number'));
 $hasPrefillViolator = ! empty($prefillViolator ?? null);
-$reopenFormOnError  = (bool) (session()->getFlashdata('error') || session()->getFlashdata('errors'));
+$reopenFormOnError  = old('submission_token', null, false) !== null;
+// Registered on the officer's account: applied to every new citation by default.
+$accountOfficerSignature = app_user_signature();
 ?>
 (function () {
     'use strict';
@@ -183,6 +185,7 @@ $reopenFormOnError  = (bool) (session()->getFlashdata('error') || session()->get
 
     // Signature capture: the same draw/upload e-signature dialog used by the
     // report sign-off, wired to the driver and apprehending-officer fields.
+    const accountOfficerSignature = <?= json_encode($accountOfficerSignature) ?>;
     const tctSigState = { role: 'driver', drawing: false, hasDrawn: false, uploaded: '' };
     let tctSigCanvas = null;
     let tctSigCtx = null;
@@ -225,7 +228,7 @@ $reopenFormOnError  = (bool) (session()->getFlashdata('error') || session()->get
     }
 
     function restoreSavedOfficerSignature() {
-        const saved = localStorage.getItem('tct_sig_officer');
+        const saved = accountOfficerSignature || localStorage.getItem('tct_sig_officer');
         if (saved) setTctSignature('officer', saved);
     }
 

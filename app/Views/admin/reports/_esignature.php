@@ -62,6 +62,11 @@
     let hasDrawnOnPad = false;
     let uploadedSigDataUrl = '';
 
+    // Registered once on the account's Edit User page: the default sign-off on every
+    // report. A per-page override in localStorage is still honoured when the
+    // account has no signature yet.
+    const registeredSignature = <?= json_encode(app_user_signature()) ?>;
+
     function initReportSigCanvas() {
         canvas = document.getElementById('reportSigCanvas');
         if (!canvas) return;
@@ -181,7 +186,7 @@
         bsModal.show();
     }
 
-    function applySignatureToRole(role, dataUrl) {
+    function applySignatureToRole(role, dataUrl, persist = true) {
         const capitalizedRole = role.charAt(0).toUpperCase() + role.slice(1);
         const imgEl = document.getElementById(`img${capitalizedRole}Sig`);
         const labelEl = document.getElementById(`btn${capitalizedRole}Label`);
@@ -195,7 +200,7 @@
         if (clearBtn) clearBtn.style.display = 'inline-block';
 
         // Shared across every report page: sign once, it appears everywhere.
-        localStorage.setItem(`report_sig_${role}`, dataUrl);
+        if (persist) localStorage.setItem(`report_sig_${role}`, dataUrl);
     }
 
     function clearSignature(role) {
@@ -215,6 +220,12 @@
     }
 
     function loadSavedSignatures() {
+        if (registeredSignature) {
+            applySignatureToRole('prepared', registeredSignature, false);
+            applySignatureToRole('approved', registeredSignature, false);
+            return;
+        }
+
         const prepData = localStorage.getItem('report_sig_prepared');
         if (prepData) applySignatureToRole('prepared', prepData);
 
